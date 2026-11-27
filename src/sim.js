@@ -50,8 +50,8 @@ export const randomSeed = () => (Math.random() * 2 ** 32) >>> 0;
 // ---------------- world ----------------
 export const FLOORS = [
   { name: 'Meadow Outpost', theme: 0, bosses: ['gatekeeper', 'broodmother'] },
-  { name: 'Ember Canyon', theme: 2, bosses: ['broodmother', 'warden'] },
-  { name: 'Frost Keep', theme: 1, bosses: ['warden', 'stormidol'] },
+  { name: 'Ember Canyon', theme: 1, bosses: ['broodmother', 'warden'] },
+  { name: 'Frost Keep', theme: 2, bosses: ['warden', 'stormidol'] },
   { name: 'Storm Spire', theme: 3, bosses: ['stormidol', 'colossus'] },
   { name: 'Iron Citadel', theme: 4, bosses: ['colossus', 'warden'] },
   { name: 'The Heart', theme: 5, bosses: ['heart'] },
@@ -264,7 +264,7 @@ function makeGates(st) {
     add(flip ? 150 : 390, 285, 90, 'mul', 2, 60, 1.6 + R() * 0.6);
     add(flip ? 380 : 160, 285, 210, 'div', 2);
   }
-  const extraY = [752, 548, 360];
+  const extraY = [752, 592, 482];
   for (let k = 0; k < Math.min(3, s.extraGates); k++) add(270, extraY[k], 130, 'mul', 2, 150, 1.2 + k * 0.3);
   if (s.jackpot) {
     const muls = gates.filter((g) => g.op === 'mul');
@@ -272,6 +272,155 @@ function makeGates(st) {
     if (g) { g.v = 5; g.w *= 0.72; g.jackpot = true; }
   }
   return gates;
+}
+
+// ---------------- obstacles ----------------
+// Room layouts (seeded) plus one hazard that belongs to each floor.
+export const LAYOUTS = ['open', 'pillars', 'crates', 'bumpers', 'mover', 'funnel'];
+export const FLOOR_HAZARD = ['hedge', 'lava', 'icepillar', 'pylon', 'piston', 'flesh'];
+const ROW_A = 540, ROW_B = 355;
+
+function layoutObstacles(st, name, y) {
+  const R = st.R, f = st.def.floor, out = [];
+  const wall = (x, w, h, extra = {}) => out.push({ kind: 'wall', x, y, w, h, ...extra });
+  if (name === 'pillars') {
+    const xs = f >= 2 ? [120, 270, 420] : [165, 375];
+    for (const x of xs) wall(x + (R() - 0.5) * 30, 44, 58);
+  } else if (name === 'crates') {
+    const n = 7, w = 62, gap = 1 + Math.floor(R() * (n - 2));
+    for (let k = 0; k < n; k++) if (k !== gap && k !== gap + 1) out.push({ kind: 'crate', x: LANE_L + 36 + k * 69, y, w, h: 36, hp: 6 + 3 * f });
+  } else if (name === 'bumpers') {
+    for (let k = 0; k < 3; k++) out.push({ kind: 'bumper', x: 100 + k * 170 + (R() - 0.5) * 60, y: y + (R() - 0.5) * 30, r: 20 });
+  } else if (name === 'mover') {
+    wall(W / 2, 150, 26, { bx: W / 2, range: 160, speed: 0.8 + R() * 0.4, phase: R() * 6.28 });
+  } else if (name === 'funnel') {
+    wall(LANE_L + 75, 150, 24); wall(LANE_R - 75, 150, 24);
+  }
+  return out;
+}
+
+function hazardAt(st, type, x, y) {
+  const f = st.def.floor;
+  if (type === 'hedge') return { kind: 'crate', style: 'hedge', x, y, w: 74, h: 34, hp: 5 + 2 * f };
+  if (type === 'lava') return { kind: 'lava', x, y, w: 120, h: 64 };
+  if (type === 'icepillar') return { kind: 'crate', style: 'ice', x, y, w: 50, h: 56, hp: 16 + 4 * f };
+  if (type === 'pylon') return { kind: 'pylon', x, y, r: 18, zapT: 2 + st.R() * 2 };
+  if (type === 'piston') return { kind: 'wall', style: 'metal', x, y, w: 110, h: 24, bx: x, range: 170, speed: 1.3, phase: st.R() * 6.28 };
+  return { kind: 'crate', style: 'flesh', x, y, w: 66, h: 40, hp: 10 + 3 * f, regrowT: 6 };
+}
+
+function makeObstacles(st) {
+  const R = st.R, def = st.def, out = [];
+  const tutorial = def.floor === 0 && def.room === 0;
+  if (!tutorial && def.type !== 'boss') {
+    const pick = LAYOUTS[1 + Math.floor(R() * (LAYOUTS.length - 1))];
+    out.push(...layoutObstacles(st, R() < 0.15 ? 'open' : pick, ROW_A));
+  }
+  // the floor's own hazard
+  const n = tutorial ? 0 : def.type === 'elite' ? 2 : def.type === 'boss' ? (def.floor === 0 ? 0 : 1) : 1;
+  for (let k = 0; k < n; k++) {
+    for (let tries = 0; tries < 12; tries++) {
+      const y = [ROW_B, ROW_A, 470][tries % 3] + (R() - 0.5) * 16;
+      const x = 100 + R() * 340;
+      const clear = out.every((o) => Math.abs(o.y - y) > 60 || Math.abs(o.x - x) > (o.w || 2 * o.r) / 2 + 75);
+      const gateClear = st.gates.every((g) => Math.abs(g.y - y) > 52);
+      if (clear && gateClear) { out.push(hazardAt(st, FLOOR_HAZARD[def.floor], x, y)); break; }
+    }
+  }
+  for (const o of out) { o.maxHp = o.hp; o.flash = 0; o.hit = -1; }
+  return out;
+}
+
+function rectHit(o, u) {
+  const hw = o.w / 2, hh = o.h / 2, dx = u.x - o.x, dy = u.y - o.y;
+  const px = clamp(dx, -hw, hw), py = clamp(dy, -hh, hh);
+  const ex = dx - px, ey = dy - py, d2 = ex * ex + ey * ey;
+  if (d2 >= u.r * u.r) return null;
+  if (d2 > 1e-4) { const d = Math.sqrt(d2); return [ex / d, ey / d, u.r - d]; }
+  const ox = hw - Math.abs(dx), oy = hh - Math.abs(dy);
+  return ox < oy ? [Math.sign(dx) || 1, 0, ox + u.r] : [0, Math.sign(dy) || 1, oy + u.r];
+}
+function circleHit(o, u) {
+  const dx = u.x - o.x, dy = u.y - o.y, rr = o.r + u.r, d2 = dx * dx + dy * dy;
+  if (d2 >= rr * rr) return null;
+  const d = Math.sqrt(d2) || 1;
+  return [dx / d, dy / d, rr - d];
+}
+
+function breakCrate(st, o) {
+  const run = st.run, R = st.R;
+  st.coins += gainCoins(run, 2 + st.def.floor);
+  ev(st, { t: 'crate', x: o.x, y: o.y, style: o.style || 'crate' });
+  if (o.style === 'flesh') { o.dead = true; o.regrow = o.regrowT; return; }
+  o.dead = true;
+  if (R() < 0.15) st.pickups.push({ type: R() < 0.5 ? 'heart' : 'coins', bx: o.x, x: o.x, y: o.y, hp: 1, maxHp: 1, r: 20, life: 9, phase: 0, born: st.t, hit: 0, still: true });
+}
+
+function updateObstacles(st, dt) {
+  const R = st.R;
+  for (const o of st.obstacles) {
+    o.flash = Math.max(0, o.flash - dt * 4);
+    if (o.range) o.x = clamp(o.bx + Math.sin(st.t * o.speed + o.phase) * o.range, LANE_L + o.w / 2, LANE_R - o.w / 2);
+    if (o.regrow) { o.regrow -= dt; if (o.regrow <= 0) { o.regrow = 0; o.dead = false; o.hp = o.maxHp; ev(st, { t: 'regrow', x: o.x, y: o.y }); } }
+    if (o.kind === 'pylon') {
+      o.zapT -= dt;
+      o.warn = o.zapT < 0.7;
+      if (o.zapT <= 0) {
+        o.zapT = 2.6;
+        const pts = [[o.x, o.y]];
+        const near = st.players.filter((u) => !u.dead && !u.champ && Math.hypot(u.x - o.x, u.y - o.y) < 100);
+        for (let k = 0; k < 5 && near.length; k++) {
+          const u = near.splice(Math.floor(R() * near.length), 1)[0];
+          pts.push([u.x, u.y]);
+          hurtPlayer(st, u, 1, 'pylon');
+        }
+        ev(st, { t: 'bzap', pts: pts.length > 1 ? pts : [[o.x, o.y], [o.x, o.y - 30]] });
+      }
+    }
+  }
+}
+
+// soldiers vs obstacles; returns true if the soldier is used up
+function playerObstacles(st, u, dt) {
+  for (const o of st.obstacles) {
+    if (o.dead) continue;
+    if (o.kind === 'lava') {
+      if (Math.abs(u.x - o.x) < o.w / 2 && Math.abs(u.y - o.y) < o.h / 2) {
+        u.lavaT = (u.lavaT || 0) + dt;
+        if (u.lavaT >= 0.4) { u.lavaT = 0; hurtPlayer(st, u, 1, 'lava'); if (u.dead) return true; }
+      }
+      continue;
+    }
+    if (o.kind === 'bumper') {
+      const h = circleHit(o, u);
+      if (h && !u.rev && !u.champ) { u.rev = true; u.vx = h[0] * u.sp * 0.6; u.x += h[0] * h[2]; u.y += h[1] * h[2]; o.flash = 1; ev(st, { t: 'bump', x: o.x, y: o.y }); }
+      continue;
+    }
+    const h = o.kind === 'pylon' ? circleHit(o, u) : rectHit(o, u);
+    if (!h) continue;
+    if (o.kind === 'crate') {
+      const d = Math.min(u.hp, o.hp);
+      o.hp -= d; o.hit = st.t; o.flash = 1;
+      if (o.hp <= 0) breakCrate(st, o);
+      hurtPlayer(st, u, d, 'crate');
+      if (u.dead) return true;
+      continue;
+    }
+    u.x += h[0] * h[2]; u.y += h[1] * h[2];
+    if (h[1] > 0.5) u.vx = (u.x < o.x ? -1 : 1) * u.sp * 0.8;       // hit the underside: slide to the nearer edge
+    else if (Math.abs(h[0]) > 0.5) u.vx = h[0] * Math.max(Math.abs(u.vx), u.sp * 0.3);
+  }
+  return false;
+}
+
+function enemyObstacles(st, e) {
+  for (const o of st.obstacles) {
+    if (o.dead || o.kind === 'lava' || o.kind === 'bumper') continue;
+    const h = o.kind === 'pylon' ? circleHit(o, e) : rectHit(o, e);
+    if (!h) continue;
+    e.x += h[0] * h[2]; e.y += h[1] * h[2];
+    if (h[1] < -0.5) { e.slideT = 0.35; e.slideDir = e.x < o.x ? -1 : 1; }
+  }
 }
 
 export function gateMult(g, s) {
@@ -297,6 +446,7 @@ export function newStage(run) {
     phase: 0, shield: null, enemyHaste: 1, stunUntil: 0, stunWarn: 0, pickups: [], pickupTimes: [],
   };
   st.gates = makeGates(st);
+  st.obstacles = makeObstacles(st);
   // floating pickups: shoot them to collect (costs the soldiers that hit them)
   const R = st.R;
   let n = def.type === 'boss' ? 1 : def.type === 'elite' ? 2 : R() < 0.65 ? 1 : 0;
@@ -706,16 +856,20 @@ export function step(st, dt, input) {
   if (s.coldSnap) { st.snapT -= dt; if (st.snapT <= 0) { st.snapT = 7; chill(st, W / 2, H / 2, 2000, 1.2, 0); ev(st, { t: 'freeze' }); } }
   if (s.frostPulse) { st.pulseT -= dt; if (st.pulseT <= 0) { st.pulseT = 3; chill(st, st.cannon.x, CANNON_Y, 230, 2); } }
 
+  updateObstacles(st, dt);
+
   // move enemies
   const cx = st.cannon.x;
   for (const e of st.enemies) {
     if (e.dead) continue;
     const slow = (st.t < (e.freezeUntil || 0) ? 0 : st.t < e.slowUntil ? e.slowF : 1) * s.enemySlow * st.enemyHaste;
-    if (e.y > 500) e.vx += (Math.sign(cx - e.x) * e.sp * 0.4 - e.vx) * Math.min(1, dt * 1.5);
+    if (e.slideT > 0) { e.slideT -= dt; e.vx = e.slideDir * e.sp * 0.9; }
+    else if (e.y > 500) e.vx += (Math.sign(cx - e.x) * e.sp * 0.4 - e.vx) * Math.min(1, dt * 1.5);
     else e.vx = Math.sin(st.t * 1.7 + e.phase) * 14;
     e.x = clamp(e.x + e.vx * dt * slow, LANE_L + e.r, LANE_R - e.r);
     e.py = e.y;
     e.y += e.sp * dt * slow;
+    if (st.obstacles.length) enemyObstacles(st, e);
     if (s.iceLine && e.py < ICE_Y && e.y >= ICE_Y && e.type !== 'warded') { e.slowUntil = st.t + 3; e.slowF = s.chill; }
     if (e.y >= LEAK_Y) {
       e.dead = true;
@@ -756,12 +910,16 @@ export function step(st, dt, input) {
       }
     }
     u.vx = clamp(u.vx, -u.sp * 0.8, u.sp * 0.8);
-    u.vy = -Math.sqrt(u.sp * u.sp - u.vx * u.vx);
+    u.vy = (u.rev ? 1 : -1) * Math.sqrt(u.sp * u.sp - u.vx * u.vx);
     u.py = u.y;
     u.x += u.vx * dt; u.y += u.vy * dt;
     if (u.x < LANE_L + u.r) { u.x = LANE_L + u.r; u.vx = Math.abs(u.vx); }
     if (u.x > LANE_R - u.r) { u.x = LANE_R - u.r; u.vx = -Math.abs(u.vx); }
-    for (const g of st.gates) {
+    if (st.obstacles.length && playerObstacles(st, u, dt)) continue;
+    if (u.rev) {
+      // turned around by a bumper: marches back and still fights on the way
+      if (u.y > CANNON_Y - 30) { u.dead = true; st.pDeaths.push([u, 'silent']); ev(st, { t: 'returned', x: u.x }); continue; }
+    } else for (const g of st.gates) {
       const bit = 1 << g.id;
       if (u.mask & bit) continue;
       if (u.py > g.y && u.y <= g.y && Math.abs(u.x - g.x) < g.w / 2) { u.mask |= bit; passGate(st, u, g); if (u.dead) break; }

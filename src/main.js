@@ -4,7 +4,7 @@ import {
   advanceRoom, roomDef, autoAim, shopPrice, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
 } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT } from './items.js';
-import { draw, FX } from './render.js';
+import { draw, FX, THEMES } from './render.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -85,6 +85,7 @@ function hud(on) { $('hud').classList.toggle('hidden', !on); $('bottomHud').clas
 
 function titleScreen() {
   mode = 'title';
+  $('frame').style.background = '';
   hud(false);
   const stats = [];
   if (save.runs) stats.push(`<span>BEST FLOOR ${save.best}</span>`, `<span>WINS ${save.wins}</span>`);
@@ -171,6 +172,9 @@ function openMap() {
   const f = FLOORS[run.floor];
   $('mapKicker').textContent = `FLOOR ${run.floor + 1} / ${run.floorsMax}` + (run.daily ? ' · DAILY' : run.custom ? ' · SEEDED' : '');
   $('mapTitle').textContent = f.name.toUpperCase();
+  const T = THEMES[f.theme];
+  $('mapScreen').style.background = `radial-gradient(circle at 50% 30%, ${T.outA}cc, ${T.tint}ee 55%, #0E1030f2)`;
+  $('frame').style.background = `radial-gradient(circle at 50% 30%, ${T.outA}, ${T.tint} 60%, #0E1030)`;
   $('floorTrack').innerHTML = FLOORS.map((_, i) => `<span class="${i < run.floor ? 'done' : i === run.floor ? 'cur' : i >= run.floorsMax ? 'locked' : ''}"></span>`).join('');
   const path = $('mapPath');
   path.innerHTML = `<div class="fill" style="width:0"></div>` + ROOMS.map((t, i) => {
@@ -682,6 +686,15 @@ function handleEvents(s, live) {
       case 'bzap': fx.zap(e.pts, true); fx.addShake(5); if (live) sfx.zap(); break;
       case 'shieldBreak': fx.burst(e.x, FORT_Y + 40, '#C9A8FF', 24, 260, 5, 0.6); fx.text(e.x, FORT_Y + 80, 'SHIELD BROKEN!', '#C9A8FF', 24); fx.addShake(6); if (live) sfx.boom(); break;
       case 'shieldUp': if (live) sfx.block(); break;
+      case 'crate': {
+        const col = e.style === 'hedge' ? '#7CD86A' : e.style === 'ice' ? '#CFEFFF' : e.style === 'flesh' ? '#FF7FA8' : '#E0A35A';
+        fx.burst(e.x, e.y, col, 16, 220, 5, 0.55, 300); fx.ring(e.x, e.y, 46, col, 0.3, 5);
+        fx.text(e.x, e.y - 20, '+' + (2 + (st ? st.def.floor : 0)), C.gold, 20);
+        if (live) { sfx.boom(); sfx.coin(); }
+        break;
+      }
+      case 'bump': if (Math.random() < 0.3) fx.ring(e.x, e.y, 30, '#FF9AD5', 0.25, 4); if (live) sfx.block(); break;
+      case 'regrow': fx.burst(e.x, e.y, '#FF7FA8', 8, 100, 4, 0.4); break;
       case 'shock': fx.addShake(8); if (live) { sfx.shock(); vibrate(30); } break;
       case 'split': if (Math.random() < 0.5) fx.burst(e.x, e.y, C.green, 2, 70, 3, 0.3); break;
       case 'pod': fx.ring(e.x, e.y, 46, C.green, 0.35, 5); fx.burst(e.x, e.y, C.green, 8, 160, 4, 0.4); break;
@@ -755,4 +768,5 @@ window.__hb = {
   win() { if (st && !st.result) st.fort.hp = 0; },
   lose() { if (run) run.coreHp = 0; },
   give(id) { addItem(run, id); renderStrip(); },
+  goto(f, r) { run.floor = f; run.room = r; startStage(); },
 };
