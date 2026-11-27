@@ -754,7 +754,7 @@ function makePuzzleStage(st) {
   const perfect = st.run.cur && st.run.cur.reward === 'item';
   const kind = perfect ? 'perfect' : ['crystals', 'gallery', 'sequence'][Math.floor(L() * 3)];
   st.fort.w = 0; st.fort.x = W / 2; st.fort.hp = st.fort.maxHp = 1e9;
-  st.rate = 0; st.hexSlots = [];
+  st.rate = 0; st.hexSlots = []; st.turrets = [];
   const n = kind === 'perfect' ? 3 : kind === 'gallery' ? 3 + (f >= 2 ? 1 : 0) : 4 + (f >= 2 ? 1 : 0);
   const targets = [];
   const ys = [215, 300, 386, 470, 560].sort(() => L() - 0.5);
@@ -938,7 +938,7 @@ export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
   const mult = def.type === 'boss' ? (def.floor === 0 ? 0.7 : 0.85) : def.type === 'elite' ? 0.75 : 1;
-  const fortHp = Math.round(52 * Math.pow(d, 2.05) * mult);
+  const fortHp = Math.round(60 * Math.pow(d, 2.05) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -946,7 +946,7 @@ export function newStage(run) {
     shotTimer: 0, shotIdx: 0, spawnAcc: 0, surge: run.activeCharge || 0, events: [], result: null, endT: 0,
     overdriveUntil: 0, twinUntil: 0, goldUntil: 0, superUntil: 0, holes: [], bombs: [],
     blocked: 0, waves: [], columns: [], warn: 0, teslaT: 0, tempestT: 0, snapT: 6, pulseT: 3, kills: 0, coins: 0, midasAcc: 0,
-    enraged: false, rate: 0.85 * Math.pow(d, 1.38) * (def.type === 'elite' ? 1.15 : def.type === 'boss' ? 0.7 : 1), mix: enemyMix(def),
+    enraged: false, rate: 1.25 * Math.pow(d, 1.38) * (def.type === 'elite' ? 0.8 : def.type === 'boss' ? 0.7 : 1), mix: enemyMix(def),
     grid: Array.from({ length: GC * GR }, () => []), dmgTaken: 0, waveId: 0,
     bossAtk: def.boss ? BOSSES[def.boss].phases[0].attacks.map((a) => ({ ...a, t: a.every * 0.55 })) : [],
     phase: 0, shield: null, enemyHaste: 1, stunUntil: 0, stunWarn: 0, pickups: [], pickupTimes: [], shells: [], formT: 3, formRows: 0, formStepT: 0,
@@ -969,6 +969,7 @@ export function newStage(run) {
   }
   if (def.curses.includes('haste')) st.enemyHaste = 1.2;
   st.pads = makePads(st);
+  st.turrets = makeTurrets(st);
   st.gates = makeGates(st);
   st.obstacles = makeObstacles(st);
   // floating pickups: shoot them to collect (costs the soldiers that hit them)
@@ -1206,19 +1207,40 @@ function updateEnemyTricks(st, dt) {
   st.shells = st.shells.filter((sh) => sh.t > 0);
 }
 
-function spawnGroup(st, forced) {
+// Each fort has 1-3 turrets; each one fires its own kind of enemy on its own timer.
+export const TURRET_ROLES = {
+  swarm: { name: 'Swarm', types: ['grunt', 'runner'], color: '#8E97AA' },
+  heavy: { name: 'Heavy', types: ['brute', 'shield', 'splitter', 'warded'], color: '#E0402E' },
+  special: { name: 'Special', types: ['bomber', 'shaman', 'charger', 'summoner', 'ghost', 'mortar'], color: '#9A5CFF' },
+};
+function makeTurrets(st) {
+  const def = st.def, mix = st.mix;
+  const has = (role) => TURRET_ROLES[role].types.some((t) => mix[t]);
+  const roles = ['swarm'];
+  if (!(def.floor === 0 && def.room === 0) && has('heavy')) roles.push('heavy');
+  if (has('special')) roles.push('special');
+  const n = roles.length;
+  return roles.map((role, i) => {
+    const sub = {};
+    for (const t of TURRET_ROLES[role].types) if (mix[t]) sub[t] = mix[t];
+    const share = role === 'swarm' ? 0.5 : role === 'heavy' ? 0.3 : 0.2;
+    return { role, off: n === 1 ? 0 : (i / (n - 1) - 0.5) * (st.fort.w - 70), mix: sub, share: n === 1 ? 1 : share / (roles.reduce((a, r) => a + (r === 'swarm' ? 0.5 : r === 'heavy' ? 0.3 : 0.2), 0)), acc: -st.R() * 2, x: st.fort.x };
+  });
+}
+
+function spawnGroup(st, forced, turret) {
   const R = st.R;
   let type = forced;
   if (!type) {
-    const entries = Object.entries(st.mix);
+    const entries = Object.entries(turret ? turret.mix : st.mix);
     let tot = 0; for (const [, w] of entries) tot += w;
     let roll = R() * tot; type = 'grunt';
     for (const [k, w] of entries) { roll -= w; if (roll <= 0) { type = k; break; } }
   }
   const n = type === 'grunt' ? 3 + Math.floor(R() * 3) : type === 'runner' ? 2 + Math.floor(R() * 2) : 1;
-  const cx = st.nextSpawnX !== undefined ? st.nextSpawnX : st.fort.x;
-  st.nextSpawnX = st.fort.x + (R() - 0.5) * (st.fort.w - 60);
-  ev(st, { t: 'spawn', x: cx });
+  const cx = turret ? turret.x : st.fort.x;
+  if (turret) turret.flash = 1;
+  ev(st, { t: 'spawn', x: cx, role: turret && turret.role });
   // deeper floors: tougher basic enemies, so a 1-HP swarm alone stops being enough
   const extra = type === 'brute' ? Math.floor(st.def.floor * 1.5 + st.def.room / 3) : (type === 'grunt' || type === 'runner') ? (st.def.floor >= 5 ? 2 : st.def.floor >= 3 ? 1 : 0) : 0;
   for (let k = 0; k < n; k++) mkEnemy(st, type, clamp(cx + (R() - 0.5) * 70, LANE_L + 12, LANE_R - 12), FORT_Y + 4 + R() * 16, extra);
@@ -1470,7 +1492,8 @@ function bossAttack(st, a) {
     st.waves.push({ id: st.waveId++, y: FORT_Y + 6, py: FORT_Y + 6, sp: dmg >= 3 ? 260 : 230, dmg, gap: [gx - gapW / 2, gx + gapW / 2] });
     ev(st, { t: 'shock' });
   } else if (a.k === 'escort') {
-    for (let k = 0; k < (a.n || 1); k++) mkEnemy(st, 'brute', (st.nextSpawnX !== undefined ? st.nextSpawnX : st.fort.x) + (k - ((a.n || 1) - 1) / 2) * 40, FORT_Y + 10, 2 + st.def.floor * 2);
+    const tu = (st.turrets || []).find((q) => q.role === 'heavy') || { x: st.fort.x };
+    for (let k = 0; k < (a.n || 1); k++) mkEnemy(st, 'brute', tu.x + (k - ((a.n || 1) - 1) / 2) * 40, FORT_Y + 10, 2 + st.def.floor * 2);
   } else if (a.k === 'burst') {
     const n = st.def.floor === 0 ? 5 : 8;
     for (let k = 0; k < n; k++) mkEnemy(st, 'runner', 60 + k * (420 / (n - 1)) + (R() - 0.5) * 20, FORT_Y + 6 + R() * 12);
@@ -1507,13 +1530,54 @@ function bossAttack(st, a) {
   }
 }
 
+// The arena changes at each boss phase: new obstacles, moved bounce pads.
+function rebuildArena(st, idx) {
+  const R = st.R, f = st.def.floor;
+  // drop old phase pieces, keep floor hazards
+  st.obstacles = st.obstacles.filter((o) => !o.phasePiece);
+  const add = (o) => { o.phasePiece = true; o.maxHp = o.hp; o.flash = 1; o.hit = -1; st.obstacles.push(o); };
+  const free = (x, y, pad) => st.obstacles.every((o) => Math.hypot(o.x - x, o.y - y) > pad);
+  const pieces = idx === 1 ? 3 : 4;
+  for (let k = 0, tries = 0; k < pieces && tries < 40; tries++) {
+    const x = 80 + R() * 380, y = 330 + R() * 330;
+    if (!free(x, y, 80)) continue;
+    const q = R();
+    if (q < 0.35) add({ kind: 'wall', style: 'metal', x, y, w: 40 + R() * 30, h: 34 });
+    else if (q < 0.6) add({ kind: 'bumper', x, y, r: 20 });
+    else if (q < 0.8 || idx === 1) add({ kind: 'crate', x, y, w: 62, h: 30, hp: 6 + 3 * f });
+    else add({ kind: 'wall', style: 'metal', x: W / 2, y, w: 120, h: 22, bx: W / 2, range: 150, speed: 0.9, phase: R() * 6.28 });
+    k++;
+  }
+  if (idx === 2 && !st.run.stats.anchor) {
+    // a Hex sigil appears on the field
+    const slot = Math.floor(R() * 9);
+    if (!st.gates.some((g) => g.slot === slot)) {
+      const [x, y] = slotPos(slot);
+      st.gates.push({ id: st.gates.length, slot, type: 'hex', bx: x, x, y, r: RUNE_R, w: RUNE_R * 2, flash: 1, count: 0, pulse: 0, temp: true });
+    }
+  }
+  // the bounce pads move; in the last phase one side goes dark
+  if (st.pads) {
+    const len = st.pads[0] ? st.pads[0].y1 - st.pads[0].y0 : 90;
+    const c = () => [640, 560, 480, 420][Math.floor(R() * 4)];
+    st.pads = [true, false].map((left) => { const m = c(); return { left, y0: m - len / 2, y1: m + len / 2 }; });
+    if (idx === 2) st.pads.splice(Math.floor(R() * 2), 1);
+  }
+  ev(st, { t: 'arena', n: idx + 1 });
+}
+
 function enterPhase(st, idx) {
   const s = st.run.stats, R = st.R;
   const ph = BOSSES[st.def.boss].phases[idx];
   st.phase = idx;
-  st.bossAtk = ph.attacks.map((a) => ({ ...a, t: a.every * 0.5 }));
-  st.fort.shieldT = 1.4;
-  st.waves = [];
+  st.bossAtk = ph.attacks.map((a) => ({ ...a, t: a.every * 0.5 + 2.4 }));
+  // the boss transforms: invincible for a moment, every soldier on the field is wiped, firing pauses
+  st.fort.shieldT = 2.6;
+  st.transformUntil = st.t + 2.4;
+  for (const u of st.players) if (!u.dead) { u.dead = true; ev(st, { t: 'pdie', x: u.x, y: u.y, r: u.r }); }
+  st.players = [];
+  st.waves = []; st.columns = [];
+  rebuildArena(st, idx);
   for (const e of ph.enter || []) {
     if (e === 'shuffle' && !s.anchor) {
       const pos = st.gates.map((g) => [g.bx, g.y]);
@@ -1568,12 +1632,12 @@ export function step(st, dt, input) {
   const ta = clamp(want, -1.48, 1.48);
   st.cannon.ang += clamp(ta - st.cannon.ang, -5 * dt, 5 * dt);
   if (st.puzzle) { if (input.shoot && !st.result) { st.cannon.ang = ta; fire(st); } }
-  else if (input.firing && st.t >= st.stunUntil) {
+  else if (input.firing && st.t >= st.stunUntil && !(st.t < (st.transformUntil || 0))) {
     st.shotTimer -= dt;
     let guard = 0;
     while (st.shotTimer <= 0 && guard++ < 4) { fire(st); st.shotTimer += 1 / fireRate(st); }
   } else st.shotTimer = Math.max(0, st.shotTimer - dt);
-  if (input.surge && st.surge >= 1) { st.surge = 0; useActive(st); }
+  if (input.surge && st.surge >= 1 && !(st.t < (st.transformUntil || 0))) { st.surge = 0; useActive(st); }
   updateActives(st, dt);
 
   // gates
@@ -1583,9 +1647,12 @@ export function step(st, dt, input) {
   if (st.t > 1.2) {
     let rate = st.rate;
     if (st.t > 30) { rate *= 1 + 0.04 * (st.t - 30); if (!st.enraged) { st.enraged = true; ev(st, { t: 'enrage' }); } }
-    st.spawnAcc += rate * (st.formOn ? 0.5 : 1) * dt;
-    let guard = 0;
-    while (st.spawnAcc > 0 && guard++ < 6) st.spawnAcc -= spawnGroup(st);
+    const total = rate * (st.formOn ? 0.5 : 1) * dt;
+    for (const tu of st.turrets) {
+      tu.acc += total * tu.share;
+      let guard = 0;
+      while (tu.acc > 0 && guard++ < 4) tu.acc -= spawnGroup(st, null, tu);
+    }
     if (st.formOn) updateFormations(st, dt);
   }
   updateEnemyTricks(st, dt);
@@ -1606,9 +1673,7 @@ export function step(st, dt, input) {
   }
   st.fort.shieldT = Math.max(0, (st.fort.shieldT || 0) - dt);
   if (st.def.boss && st.phase >= 1) st.fort.x = st.fort.bx + Math.sin(st.t * (0.35 + 0.15 * st.phase)) * 110;
-  if (st.nextSpawnX === undefined) st.nextSpawnX = st.fort.x;
-  st.nextSpawnX = clamp(st.nextSpawnX, st.fort.x - st.fort.w / 2 + 30, st.fort.x + st.fort.w / 2 - 30);
-  st.turretX = st.turretX === undefined ? st.nextSpawnX : st.turretX + (st.nextSpawnX - st.turretX) * Math.min(1, dt * 6);
+  for (const tu of st.turrets || []) { tu.x = st.fort.x + tu.off; tu.flash = Math.max(0, (tu.flash || 0) - dt * 3); }
   if (st.stunWarn > 0) { st.stunWarn -= dt; if (st.stunWarn <= 0) { st.stunUntil = st.t + 1.6; ev(st, { t: 'stun' }); } }
   for (const g of st.gates) {
     if (g.curseWarn) { g.curseWarn -= dt; if (g.curseWarn <= 0) { g.curseWarn = 0; g.cursed = true; g.curseT = 4.5; ev(st, { t: 'curse', x: g.x, y: g.y }); } }
@@ -1887,7 +1952,7 @@ export function onPad(st, left, y) {
 }
 function makePads(st) {
   const L = st.L, s = st.run.stats, f = st.def.floor;
-  const len = 150 * (1 + 0.6 * (s.gatePull || 0));
+  const len = 90 * (1 + 0.6 * (s.gatePull || 0));
   const pick = () => [600, 530, 670, 460][Math.floor(L() * 4)];
   const pads = [];
   const oneSide = f >= 2 && L() < 0.25;

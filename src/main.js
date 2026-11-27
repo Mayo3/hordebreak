@@ -273,15 +273,15 @@ function openMap(skipIntro) {
   hud(false);
   saveCurrent();
   const f = FLOORS[run.floor];
-  $('mapKicker').textContent = `FLOOR ${run.floor + 1} / ${run.floorsMax}` + (run.daily ? ' · DAILY' : run.custom ? ' · SEEDED' : '');
+  $('mapKicker').textContent = `FLOOR ${run.floor + 1} OF ${run.floorsMax}` + (run.daily ? ' · DAILY' : run.custom ? ' · SEEDED' : '');
   $('mapTitle').textContent = f.name.toUpperCase();
   const T = THEMES[f.theme];
   $('mapScreen').style.background = `radial-gradient(circle at 50% 30%, ${T.outA}cc, ${T.tint}ee 55%, #0E1030f2)`;
   $('frame').style.background = `radial-gradient(circle at 50% 30%, ${T.outA}, ${T.tint} 60%, #0E1030)`;
   $('floorTrack').innerHTML = FLOORS.map((_, i) => `<span class="${i < run.floor ? 'done' : i === run.floor ? 'cur' : i >= run.floorsMax ? 'locked' : ''}"></span>`).join('');
-  $('mapStepLabel').textContent = run.room >= STEPS - 1 ? 'BOSS FIGHT' : `STEP ${run.room + 1} OF ${STEPS}` + (run.side ? ' · SIDE ROOM DONE' : '');
+  $('mapStepLabel').innerHTML = run.room >= STEPS - 1 ? 'NEXT: <b>BOSS FIGHT</b>' : `ROOM <b>${run.room + 1}</b> OF ${STEPS}` + (run.side ? ' · side room done' : '');
   $('mapCurses').innerHTML = floorCurses(run).map((c) => `<span class="curse-chip">${CURSE_ICON[c]} ${CURSES[c].name}</span>`).join('');
-  $('mapSteps').innerHTML = Array.from({ length: STEPS }, (_, i) => `<i class="${i === STEPS - 1 ? 'boss ' : ''}${i < run.room ? 'done' : i === run.room ? 'cur' : ''}"></i>`).join('');
+  $('mapSteps').innerHTML = Array.from({ length: STEPS }, (_, i) => `<i class="${i === STEPS - 1 ? 'boss ' : ''}${i < run.room ? 'done' : i === run.room ? 'cur' : ''}">${i < run.room ? '✓' : i === STEPS - 1 ? '♛' : i + 1}</i>`).join('');
   if (selDoor >= (run.doors || []).length) selDoor = 0;
   renderDoors();
   $('mapCore').textContent = `${run.coreHp}/${run.coreMax}`;
@@ -360,7 +360,7 @@ function startStage() {
   mode = 'play';
   show(null);
   hud(true);
-  $('stageNum').textContent = `${run.floor + 1}-${run.room + 1}`;
+  $('stageNum').textContent = run.room >= STEPS - 1 ? `${run.floor + 1} · BOSS` : `${run.floor + 1} · ROOM ${run.room + 1}/${STEPS}`;
   updateHud(true);
   const def = st.def;
   const kick = def.type === 'boss' ? 'BOSS' : def.type === 'elite' ? 'ELITE' : def.type === 'puzzle' ? 'PUZZLE' : `FLOOR ${def.floor + 1} · ROOM ${def.room + 1}`;
@@ -917,7 +917,7 @@ function handleEvents(s, live) {
       case 'phase':
         fx.flash = 0.5; fx.addShake(12);
         fx.ring(W / 2, FORT_Y - 40, 300, '#C9A8FF', 0.6, 10);
-        if (live) { banner('PHASE ' + e.n, e.n === 3 ? 'FINAL PHASE' : 'BOSS ENRAGED', e.tip, 'boss', 1800); sfx.shock(); sfx.warn(); vibrate([30, 30, 60]); }
+        if (live) { banner('PHASE ' + e.n, e.n === 3 ? 'FINAL PHASE' : 'BOSS ENRAGED', e.tip + ' The arena shifts!', 'boss', 2200); sfx.shock(); sfx.warn(); vibrate([30, 30, 60]); }
         break;
       case 'pickupSpawn': if (live) sfx.coin(); break;
       case 'pickup': {
@@ -964,6 +964,7 @@ function handleEvents(s, live) {
       case 'switch': fx.ring(e.x, e.y, 60, '#35E0B8', 0.4, 6); fx.text(e.x, e.y - 26, 'DOOR OPEN!', '#35E0B8', 20); if (live) { sfx.block(); sfx.coin(); } break;
       case 'absorb': fx.burst(e.x, e.y, '#8E97AA', 3, 60, 2.5, 0.3); break;
       case 'padHit': st && (st.padFlash = st.padFlash || {}, st.padFlash[e.left ? 'L' : 'R'] = performance.now() / 1000 + 0.12); if (live && Math.random() < 0.3) sfx.gate(); break;
+      case 'arena': fx.flash = 0.6; fx.addShake(14); if (live) sfx.shock(); break;
       case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
       case 'crate': {
         const col = e.style === 'hedge' ? '#7CD86A' : e.style === 'ice' ? '#CFEFFF' : e.style === 'flesh' ? '#FF7FA8' : '#E0A35A';

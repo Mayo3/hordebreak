@@ -502,6 +502,13 @@ export function draw(ctx, st, fx, now) {
     ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
   }
   if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${fx.flash * 0.7})`; ctx.fillRect(0, 0, W, H); }
+  if (st.t < (st.transformUntil || 0)) {
+    const k = Math.min(1, (st.transformUntil - st.t) / 2.4);
+    ctx.fillStyle = `rgba(40,10,80,${0.35 * k})`; ctx.fillRect(0, 0, W, H);
+    ctx.font = '30px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = PAL.navy;
+    const y = CANNON_Y - 120;
+    ctx.strokeText('THE BOSS TRANSFORMS…', W / 2, y); ctx.fillStyle = '#C9A8FF'; ctx.fillText('THE BOSS TRANSFORMS…', W / 2, y);
+  }
   if (st.warn) {
     const a = 0.25 + 0.25 * Math.sin(now * 22);
     ctx.fillStyle = `rgba(255,60,60,${a})`; ctx.fillRect(LANE_L, FORT_Y, LANE_R - LANE_L, 14);
@@ -761,16 +768,20 @@ function drawFort(ctx, st, now) {
     ctx.fillStyle = 'rgba(255,120,40,.85)'; ctx.beginPath(); ctx.ellipse(bx, by, fl * 0.7, fl * 1.3, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(255,230,120,.9)'; ctx.beginPath(); ctx.ellipse(bx, by + 3, fl * 0.35, fl * 0.7, 0, 0, Math.PI * 2); ctx.fill();
   }
-  // the enemy cannon: shows where the next group will come out
-  if (st.turretX !== undefined) {
-    const tx = st.turretX, ty = bot - 2;
-    const hot = 0.5 + 0.5 * Math.sin(now * 8);
-    ctx.fillStyle = PAL.navy; roundRect(ctx, tx - 17, ty - 16, 34, 22, 8); ctx.fill();
-    ctx.fillStyle = '#5A3A3A'; roundRect(ctx, tx - 14, ty - 14, 28, 18, 7); ctx.fill();
-    ctx.fillStyle = PAL.navy; roundRect(ctx, tx - 9, ty - 4, 18, 22, 6); ctx.fill();
-    ctx.fillStyle = `rgba(255,${80 + hot * 60},60,${0.6 + 0.4 * hot})`; ctx.beginPath(); ctx.arc(tx, ty + 16, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = `rgba(255,90,70,${0.25 + 0.25 * hot})`; ctx.lineWidth = 3; ctx.setLineDash([6, 8]);
-    ctx.beginPath(); ctx.moveTo(tx, ty + 24); ctx.lineTo(tx, ty + 80); ctx.stroke(); ctx.setLineDash([]);
+  // enemy turrets: each fires its own kind of enemy; they glow up just before they fire
+  const ROLE_COL = { swarm: '#8E97AA', heavy: '#E0402E', special: '#9A5CFF' };
+  for (const tu of st.turrets || []) {
+    const tx = tu.x, ty = bot - 2, col = ROLE_COL[tu.role];
+    const ready = Math.max(0, Math.min(1, 1 + tu.acc / 3));          // closer to firing = brighter
+    const kick = (tu.flash || 0) * 5;
+    ctx.fillStyle = PAL.navy; roundRect(ctx, tx - 19, ty - 18, 38, 24, 9); ctx.fill();
+    ctx.fillStyle = col; roundRect(ctx, tx - 16, ty - 16, 32, 20, 8); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.3)'; roundRect(ctx, tx - 13, ty - 14, 26, 5, 3); ctx.fill();
+    ctx.fillStyle = PAL.navy; roundRect(ctx, tx - 10, ty - 4 + kick, 20, 24, 6); ctx.fill();
+    ctx.fillStyle = `rgba(255,${120 + ready * 100},90,${0.35 + 0.65 * ready})`;
+    ctx.beginPath(); ctx.arc(tx, ty + 17 + kick, 4 + ready * 3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = col; ctx.globalAlpha = 0.25 + 0.45 * ready; ctx.lineWidth = 3; ctx.setLineDash([6, 8]);
+    ctx.beginPath(); ctx.moveTo(tx, ty + 26); ctx.lineTo(tx, ty + 90); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
   // cracks
   if (ratio < 0.66) crack(ctx, FX - 70, bot - 60, 3);

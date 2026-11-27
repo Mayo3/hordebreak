@@ -384,3 +384,14 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .door.blind .dt { color: #C9A8FF; }
 
 .card.mini .nm { font-size: 17px; } .card.mini .ds { font-size: 12px; }
+
+/* clearer progress on the map */
+.steps { gap: 10px; margin: 4px 0 8px; }
+.steps i { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 16px; color: rgba(255,255,255,.6); background: rgba(255,255,255,.12); box-shadow: inset 0 0 0 2px rgba(255,255,255,.15); }
+.steps i.done { background: var(--mint); color: var(--navy); }
+.steps i.cur { background: var(--gold); color: var(--navy); box-shadow: 0 0 0 5px rgba(255,200,61,.35); animation: breathe 1.4s infinite; }
+.steps i.boss { width: 40px; height: 40px; border-radius: 12px; background: #6C4FD6; color: #FFE16B; font-size: 20px; }
+.steps i.boss.cur { background: #FFC83D; color: #6C4FD6; }
+.step-label { font-size: 20px; opacity: 1; margin: 2px 0 10px; letter-spacing: .08em; }
+.step-label b { color: var(--gold); font-weight: normal; }
+#mapKicker { font-size: 20px; padding: 6px 20px; }
