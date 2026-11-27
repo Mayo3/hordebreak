@@ -2,7 +2,7 @@
 // Pure data + functions: no DOM, so the balance bot can use it in Node.
 
 export const TAGS = {
-  gate:  { name: 'Rune',  color: '#4D8BFF', set: 'Runesmith',  bonus: 'Splitter, Trident and Mirror runes make +1 copy, and a free Splitter appears every room' },
+  gate:  { name: 'Split', color: '#4D8BFF', set: 'Splitmaster', bonus: 'Every split makes 1 more copy and soldiers can split on 2 more wall bounces' },
   swarm: { name: 'Swarm', color: '#22C97E', set: 'Hivemind',   bonus: 'Every death +30% chance to split; minis are faster' },
   fire:  { name: 'Fire',  color: '#FF7A2E', set: 'Inferno',    bonus: 'Death explosions are twice as big and deal 2 damage' },
   storm: { name: 'Storm', color: '#A866FF', set: 'Tempest',    bonus: 'Lightning strikes the densest enemy group every 1.5 s' },
@@ -29,12 +29,12 @@ export const ITEMS = [
   { id: 'glass', name: 'Glass Cannon', rarity: 'rare', tags: [], desc: 'Fire rate +60%, fort damage +50%. Max Core -40%.', apply: (s) => { s.fireRate *= 1.6; s.siege *= 1.5; },
     pick: (run) => { run.coreMax = Math.max(3, Math.ceil(run.coreMax * 0.6)); run.coreHp = Math.min(run.coreHp, run.coreMax); } },
 
-  { id: 'hotglass', name: 'Hot Glass', rarity: 'uncommon', tags: ['gate'], desc: 'Splitter, Trident and Mirror runes make 1 more copy.', apply: (s) => { s.mulBonus += 1; } },
-  { id: 'prism', name: 'Wide Sigils', rarity: 'uncommon', tags: ['gate'], desc: 'All runes are 35% bigger and easier to hit.', apply: (s) => { s.gateWidth *= 1.35; } },
-  { id: 'midas', name: 'Gold Leaf', rarity: 'uncommon', tags: ['gate'], desc: 'Every 8 soldiers created by runes drop a coin.', apply: (s) => { s.midas += 1; } },
-  { id: 'anchor', name: 'Sealed Board', rarity: 'common', tags: ['gate'], desc: 'Bosses can\'t shuffle or curse your runes, and no Hex sigils appear.', apply: (s) => { s.anchor = true; } },
-  { id: 'charger', name: 'Rune Charger', rarity: 'uncommon', tags: ['gate', 'titan'], desc: 'Soldiers gain +1 HP at every rune they pass.', apply: (s) => { s.gateHp += 1; } },
-  { id: 'conduit', name: 'Conduit', rarity: 'uncommon', tags: ['gate', 'storm'], desc: 'Rune passes may fire a lightning bolt.', apply: (s) => { s.gateZap += 0.08; } },
+  { id: 'hotglass', name: 'Hot Glass', rarity: 'uncommon', tags: ['gate'], desc: 'Every split makes 1 more copy.', apply: (s) => { s.mulBonus += 1; } },
+  { id: 'prism', name: 'Prism Lens', rarity: 'uncommon', tags: ['gate'], desc: '20% of splits make 2 extra copies.', apply: (s) => { s.prismChance += 0.2; } },
+  { id: 'midas', name: 'Gold Leaf', rarity: 'uncommon', tags: ['gate'], desc: 'Every 8 soldiers created by splits drop a coin.', apply: (s) => { s.midas += 1; } },
+  { id: 'anchor', name: 'Hex Ward', rarity: 'common', tags: ['guard'], desc: 'No enemy Hex sigils appear, and bosses can\'t curse the field.', apply: (s) => { s.anchor = true; } },
+  { id: 'charger', name: 'Split Charger', rarity: 'uncommon', tags: ['gate', 'titan'], desc: 'Every split gives +1 HP to both halves.', apply: (s) => { s.gateHp += 1; } },
+  { id: 'conduit', name: 'Conduit', rarity: 'uncommon', tags: ['gate', 'storm'], desc: 'Splits may fire a lightning bolt.', apply: (s) => { s.gateZap += 0.15; } },
 
   { id: 'mitosis', name: 'Mitosis', rarity: 'common', tags: ['swarm'], desc: 'Soldiers killed in a fight: 35% to split into 2 minis.', apply: (s) => { s.splitChance += 0.35; } },
   { id: 'pool', name: 'Spawn Pool', rarity: 'common', tags: ['swarm'], desc: 'Every shot also releases a fast mini.', apply: (s) => { s.miniPerShot += 1; } },
@@ -67,11 +67,11 @@ export const ITEMS = [
   { id: 'coldsnap', name: 'Cold Snap', rarity: 'rare', tags: ['frost'], desc: 'Every 7 s all enemies freeze for a moment.', apply: (s) => { s.coldSnap = true; } },
   { id: 'glacial', name: 'Glacial Core', rarity: 'common', tags: ['frost'], desc: 'The cannon chills enemies near the bottom every 3 s.', apply: (s) => { s.frostPulse = true; } },
 
-  { id: 'lucky', name: 'Lucky Clover', rarity: 'common', tags: [], desc: '12% of rune passes trigger twice.', apply: (s) => { s.luckyGate += 0.12; } },
-  { id: 'jackpot', name: 'Supercharge', rarity: 'uncommon', tags: ['gate'], desc: 'One random rune each room is supercharged and triggers twice.', apply: (s) => { s.jackpot = true; } },
-  { id: 'fork', name: 'Fork', rarity: 'uncommon', tags: ['gate'], desc: 'A free Splitter appears on an empty slot every room.', apply: (s) => { s.extraGates += 1; } },
-  { id: 'magnetgate', name: 'Rune Magnet', rarity: 'common', tags: ['gate'], desc: 'Soldiers near a multiplying rune are pulled into it.', apply: (s) => { s.gatePull += 1; } },
-  { id: 'momentum', name: 'Momentum', rarity: 'common', tags: [], desc: 'Soldiers move 35% faster after their first rune.', apply: (s) => { s.momentum = true; } },
+  { id: 'lucky', name: 'Lucky Clover', rarity: 'common', tags: [], desc: '12% of splits happen twice.', apply: (s) => { s.luckyGate += 0.12; } },
+  { id: 'jackpot', name: 'Jackpot', rarity: 'uncommon', tags: ['gate'], desc: 'Every 10th shot is a golden soldier that splits on every bounce.', apply: (s) => { s.jackpot = true; } },
+  { id: 'fork', name: 'Fork Shot', rarity: 'uncommon', tags: ['gate'], desc: 'Soldiers split in two after flying a short distance.', apply: (s) => { s.forkDist = 260; } },
+  { id: 'magnetgate', name: 'Wall Magnet', rarity: 'common', tags: ['gate'], desc: 'Soldiers curve toward the nearest wall until they bounce.', apply: (s) => { s.gatePull += 1; } },
+  { id: 'momentum', name: 'Momentum', rarity: 'common', tags: [], desc: 'Soldiers move 35% faster after their first split.', apply: (s) => { s.momentum = true; } },
   { id: 'tri', name: 'Tri-Shot', rarity: 'rare', tags: [], desc: '+2 soldiers per shot. Fire rate -20%.', apply: (s) => { s.shots += 2; s.fireRate *= 0.8; } },
   { id: 'echo', name: 'Echo Barrel', rarity: 'uncommon', tags: [], desc: '20% of shots fire twice.', apply: (s) => { s.echo += 0.2; } },
   { id: 'bloodlust', name: 'Bloodlust', rarity: 'uncommon', tags: [], desc: '+2% fire rate per kill in this room (max +50%).', apply: (s) => { s.bloodlust += 1; } },
@@ -93,7 +93,7 @@ export const UNLOCKS = [
   { id: 'coldsnap', hint: 'Beat the floor 4 boss' }, { id: 'tri', hint: 'Beat the floor 4 boss' },
   { id: 'secondwind', hint: 'Beat the floor 5 boss' }, { id: 'jackpot', hint: 'Beat the floor 5 boss' },
   { id: 'bloodlust', hint: 'Defeat 500 enemies (all runs)' }, { id: 'echo', hint: 'Defeat 3000 enemies (all runs)' },
-  { id: 'fork', hint: 'Complete the Runesmith set' }, { id: 'bigbang', hint: 'Complete the Inferno set' },
+  { id: 'fork', hint: 'Complete the Splitmaster set' }, { id: 'bigbang', hint: 'Complete the Inferno set' },
   { id: 'recycler', hint: 'Complete the Hivemind set' }, { id: 'overflow', hint: 'Complete the Juggernaut set' },
   { id: 'vampire', hint: 'Complete the Fortress set' }, { id: 'magnetgate', hint: 'Complete the Tempest set' },
   { id: 'permafrost', hint: 'Complete the Glacier set' }, { id: 'laststand', hint: 'Lose 3 runs' },
@@ -124,7 +124,12 @@ export const RUNES = [
 ITEMS.push(
   { id: 'rubbersoldiers', name: 'Rubber Soldiers', rarity: 'uncommon', tags: ['titan'], desc: 'Soldiers glance off the first enemy they hit (lose only 1 HP) and keep going.', apply: (s) => { s.glance = Math.max(s.glance || 0, 1); } },
   { id: 'pinball', name: 'Pinball Core', rarity: 'rare', tags: ['swarm'], desc: 'Soldiers glance off up to 3 enemies, losing only 1 HP each time.', apply: (s) => { s.glance = 3; } },
-  { id: 'ricochet', name: 'Ricochet Rounds', rarity: 'uncommon', tags: ['swarm'], desc: 'The first time a soldier bounces off a wall it splits in two.', apply: (s) => { s.wallSplit = true; } },
+  { id: 'ricochet', name: 'Ricochet Rounds', rarity: 'uncommon', tags: ['gate'], desc: 'Soldiers split on 2 more wall bounces.', apply: (s) => { s.wallSplits += 2; } },
+  { id: 'bounty', name: 'Bounty Split', rarity: 'common', tags: ['swarm'], desc: 'A soldier that kills an enemy splits in two.', apply: (s) => { s.bountySplit = true; } },
+  { id: 'mirrorshot', name: 'Mirror Shot', rarity: 'uncommon', tags: ['gate'], desc: 'Every shot also fires a mirrored shot at the opposite angle.', apply: (s) => { s.mirrorShot = true; } },
+  { id: 'staticrounds', name: 'Static Rounds', rarity: 'common', tags: ['storm'], desc: '30% of soldiers are charged: their first hit sets off chain lightning.', apply: (s) => { s.chargedChance += 0.3; } },
+  { id: 'wardshells', name: 'Ward Shells', rarity: 'uncommon', tags: ['guard'], desc: '30% of soldiers carry a shield that blocks one hit.', apply: (s) => { s.wardChance += 0.3; } },
+  { id: 'echostrike', name: 'Echo Strike', rarity: 'rare', tags: [], desc: 'Soldiers hit the fort twice.', apply: (s) => { s.echoAll = true; } },
   { id: 'sparkwall', name: 'Spark Walls', rarity: 'uncommon', tags: ['storm'], desc: 'Wall bounces fire a bolt at the nearest enemy.', apply: (s) => { s.wallZap = true; } },
   { id: 'firewall', name: 'Firewalls', rarity: 'common', tags: ['fire'], desc: 'Soldiers catch fire when they bounce off a wall.', apply: (s) => { s.wallFire = true; } },
   { id: 'rubber', name: 'Rubber Soles', rarity: 'common', tags: ['titan'], desc: 'Each wall bounce gives +1 HP (up to 3).', apply: (s) => { s.wallHp = true; } },
@@ -137,7 +142,7 @@ ITEMS.push(
   { id: 'bloodpact', name: 'Blood Pact', rarity: 'rare', tags: ['gate'], desc: 'Splitter, Trident and Mirror runes make 1 more copy.', cons: '-4 max Core', apply: (s) => { s.mulBonus += 1; },
     pick: (run) => { run.coreMax = Math.max(3, run.coreMax - 4); run.coreHp = Math.min(run.coreHp, run.coreMax); } },
 );
-ITEMS.push(...RUNES);
+// Runes were replaced by shot modifiers; their data stays for old saves but is not in the pool.
 
 // ---- active items: one slot, charged by kills, swapped when you take a new one ----
 const A_ = (id, name, rarity, charge, desc) => ({ id, name, rarity, tags: [], desc, active: true, charge, apply: () => {} });
@@ -147,7 +152,7 @@ export const ACTIVES = [
   A_('a_timestop', 'Time Stop', 'rare', 60, 'Freeze every enemy for 3.5 s.'),
   A_('a_overdrive', 'Overdrive', 'uncommon', 45, 'Fire rate x3 for 4 s.'),
   A_('a_blackhole', 'Black Hole', 'rare', 60, 'A vortex pulls enemies in and grinds them for 3 s.'),
-  A_('a_runesurge', 'Rune Surge', 'rare', 55, 'Every rune is supercharged for 5 s.'),
+  A_('a_runesurge', 'Split Storm', 'rare', 55, 'For 5 s every wall bounce splits, without limit.'),
   A_('a_barrage', 'Bomb Barrage', 'uncommon', 45, '7 bombs carpet the lower lane.'),
   A_('a_twin', 'Twin Cannon', 'uncommon', 50, 'A mirrored cannon fires with you for 6 s.'),
   A_('a_repair', 'Repair Drone', 'uncommon', 110, 'Repair 3 Core.'),
@@ -155,7 +160,8 @@ export const ACTIVES = [
 ];
 ITEMS.push(...ACTIVES);
 
-export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((it) => [it.id, it]));
+// runes are kept here so runs saved before the change still load
+export const ITEM_BY_ID = Object.fromEntries([...ITEMS, ...RUNES].map((it) => [it.id, it]));
 
 export function baseStats() {
   return {
@@ -168,7 +174,7 @@ export function baseStats() {
     homing: 0, bulwark: 0, vampire: 0, surgeRate: 1,
     frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
     luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
-    zapDmg: 2, recycle: 0, cap: 420, mergeHp: 0, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
+    zapDmg: 2, recycle: 0, cap: 420, mergeHp: 0, wallSplits: 2, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
   };
 }
 
@@ -186,32 +192,32 @@ export function activeSets(itemIds) {
 // ---- named synergies: specific combos that unlock a new effect (some break the game on purpose) ----
 // needs: every group must be satisfied; a group is a list of ids (any one) and an optional copy count n.
 export const SYNERGIES = [
-  { id: 'phoenix', name: 'Phoenix', needs: [{ any: ['mitosis', 'queen', 'r_brood'] }, { any: ['ember', 'inferno', 'r_fire', 'napalm'] }],
+  { id: 'phoenix', name: 'Phoenix', needs: [{ any: ['mitosis', 'queen', 'bounty'] }, { any: ['ember', 'inferno', 'napalm', 'firewall'] }],
     desc: 'Minis are born burning, and burning soldiers split more often.', apply: (s) => { s.phoenix = true; s.splitChance += 0.15; } },
-  { id: 'thundergod', name: 'Thunder God', god: true, needs: [{ any: ['chain'] }, { any: ['static', 'r_storm'] }, { any: ['tesla', 'thunder', 'conduit'] }],
+  { id: 'thundergod', name: 'Thunder God', god: true, needs: [{ any: ['chain'] }, { any: ['static', 'staticrounds', 'sparkwall'] }, { any: ['tesla', 'thunder', 'conduit'] }],
     desc: 'Lightning jumps up to 20 times and hits harder. GOD SYNERGY', apply: (s) => { s.zapChain += 18; s.zapDmg += 1; s.zapOnDeath = Math.max(s.zapOnDeath, 0.5); } },
-  { id: 'zero', name: 'Absolute Zero', needs: [{ any: ['permafrost'] }, { any: ['coldsnap', 'r_frost', 'frost', 'glacial'] }],
+  { id: 'zero', name: 'Absolute Zero', needs: [{ any: ['permafrost'] }, { any: ['coldsnap', 'frost', 'glacial'] }],
     desc: 'Shatters are twice as big, deal 2 damage and chill everything they touch.', apply: (s) => { s.zero = true; } },
-  { id: 'hydra', name: 'Hydra', god: true, needs: [{ any: ['r_split'], n: 5 }],
-    desc: 'With 5 Splitters, every multiplying rune makes 2 more copies. GOD SYNERGY', apply: (s) => { s.mulBonus += 2; s.cap += 200; } },
-  { id: 'midas', name: 'Midas Touch', needs: [{ any: ['midas', 'r_gold'] }, { any: ['magnet', 'a_goldrush'] }],
+  { id: 'hydra', name: 'Hydra', god: true, needs: [{ any: ['hotglass'] }, { any: ['ricochet'] }, { any: ['fork', 'prism', 'mirrorshot'] }],
+    desc: 'Every wall bounce splits, with no limit. GOD SYNERGY', apply: (s) => { s.wallSplits = 99; s.cap += 200; } },
+  { id: 'midas', name: 'Midas Touch', needs: [{ any: ['midas', 'cursedcoin'] }, { any: ['magnet', 'a_goldrush'] }],
     desc: 'Double coins from kills, and +8% fort damage for every 50 coins you hold.', apply: (s) => { s.coinMult *= 2; s.midasTouch = true; } },
   { id: 'bloodengine', name: 'Blood Engine', god: true, needs: [{ any: ['vampire'] }, { any: ['bloodlust'] }],
     desc: 'Bloodlust has no limit and Vampire Fang heals twice as often. GOD SYNERGY', apply: (s) => { s.bloodCap = 99; s.vampire *= 2; } },
-  { id: 'juggernaut', name: 'Juggernaut Prime', needs: [{ any: ['colossus'] }, { any: ['oath', 'twinchamp'] }, { any: ['r_forge', 'r_growth', 'hide'] }],
-    desc: 'A Titan every 3rd shot. Titans are copied by runes like normal soldiers.', apply: (s) => { s.titanEvery = 3; } },
-  { id: 'echostorm', name: 'Echo Storm', needs: [{ any: ['echo', 'r_echo'] }, { any: ['tri', 'twin'] }],
+  { id: 'juggernaut', name: 'Juggernaut Prime', needs: [{ any: ['colossus'] }, { any: ['oath', 'twinchamp'] }, { any: ['hide', 'heavy', 'veteran'] }],
+    desc: 'A Titan every 3rd shot. Titans split like normal soldiers.', apply: (s) => { s.titanEvery = 3; } },
+  { id: 'echostorm', name: 'Echo Storm', needs: [{ any: ['echo', 'echostrike'] }, { any: ['tri', 'twin', 'mirrorshot'] }],
     desc: 'Every shot fires twice.', apply: (s) => { s.echo = 1; } },
   { id: 'glassgod', name: 'Glass God', god: true, needs: [{ any: ['glass'] }, { any: ['secondwind', 'laststand'] }],
     desc: 'At 3 Core or less: fire rate x3 and soldiers +2 HP. GOD SYNERGY', apply: (s) => { s.glassGod = true; } },
-  { id: 'swarm', name: 'Infinite Swarm', god: true, needs: [{ any: ['overflow'] }, { any: ['r_split'], n: 3 }, { any: ['pool', 'brood', 'r_brood'] }],
+  { id: 'swarm', name: 'Infinite Swarm', god: true, needs: [{ any: ['overflow'] }, { any: ['ricochet', 'fork'] }, { any: ['pool', 'brood', 'bounty'] }],
     desc: 'Field cap 900 and every merge adds +3 HP. GOD SYNERGY', apply: (s) => { s.cap = Math.max(s.cap, 900); s.mergeHp = 3; } },
-  { id: 'wildstorm', name: 'Firestorm', needs: [{ any: ['wildfire'] }, { any: ['r_fire', 'inferno'] }, { any: ['napalm', 'ember'] }],
+  { id: 'wildstorm', name: 'Firestorm', needs: [{ any: ['wildfire'] }, { any: ['inferno', 'firewall'] }, { any: ['napalm', 'ember'] }],
     desc: 'Every burning death explodes, explosions are 30% bigger and deal +1 damage.', apply: (s) => { s.burnChance = 1; s.burnRadius *= 1.3; s.burnDmg += 1; } },
   { id: 'ironwall', name: 'Iron Wall', needs: [{ any: ['bulwark'] }, { any: ['thorns', 'icewall'] }],
     desc: 'The first 10 leaks each room are blocked and Thorn Line hits 3x harder.', apply: (s) => { s.bulwark += 6; s.thornDmg = 6; } },
-  { id: 'runelord', name: 'Rune Lord', needs: [{ any: ['jackpot'] }, { any: ['a_runesurge', 'lucky'] }],
-    desc: 'Three random runes are supercharged every room.', apply: (s) => { s.superCount = 3; } },
+  { id: 'runelord', name: 'Golden Age', needs: [{ any: ['jackpot'] }, { any: ['a_runesurge', 'lucky'] }],
+    desc: 'Every 3rd shot is a golden soldier.', apply: (s) => { s.goldenEvery = 3; } },
   { id: 'timelord', name: 'Time Lord', needs: [{ any: ['a_timestop'] }, { any: ['coldsnap', 'permafrost'] }],
     desc: 'Frozen enemies take double damage.', apply: (s) => { s.frozenDouble = true; } },
 ];
@@ -227,7 +233,7 @@ export function computeStats(itemIds, active) {
   const s = baseStats();
   for (const id of itemIds) ITEM_BY_ID[id].apply(s);
   for (const t of activeSets(itemIds)) {
-    if (t === 'gate') { s.mulBonus += 1; s.extraGates += 1; }
+    if (t === 'gate') { s.mulBonus += 1; s.wallSplits += 2; }
     if (t === 'frost') { s.enemySlow *= 0.88; s.chill = 0.25; }
     if (t === 'swarm') { s.splitChance += 0.3; s.miniSpeed *= 1.25; }
     if (t === 'fire') { s.burnRadius *= 2; s.burnDmg = 2; }
@@ -321,6 +327,11 @@ const G = {
   a_repair: '<rect x="10" y="18" width="28" height="16" rx="6" fill="#fff"/><path d="M6 14h12M30 14h12" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M24 22v8M20 26h8" stroke="#2EC9E6" stroke-width="3"/>',
   a_goldrush: '<circle cx="18" cy="28" r="10" fill="#fff"/><circle cx="30" cy="20" r="10" fill="#fff" opacity=".8"/><path d="M38 6v8M34 10h8" stroke="#fff" stroke-width="3"/>',
   hex: '<circle cx="24" cy="22" r="13" fill="#fff"/><circle cx="19" cy="21" r="3" fill="#2E0A5C"/><circle cx="29" cy="21" r="3" fill="#2E0A5C"/><path d="M17 36h14v6H17z" fill="#fff"/>',
+  bounty: '<circle cx="24" cy="20" r="10" fill="#fff"/><path d="M14 36l10-6 10 6" stroke="#fff" stroke-width="4" fill="none"/><path d="M20 20h8M24 16v8" stroke="#22C97E" stroke-width="3"/>',
+  mirrorshot: '<path d="M24 6v36" stroke="#fff" stroke-width="3" stroke-dasharray="4 4"/><path d="M20 38L8 10M28 38l12-28" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
+  staticrounds: '<circle cx="24" cy="24" r="14" fill="#fff"/><path d="M26 12l-8 13h6l-3 11 9-14h-6z" fill="#A866FF"/>',
+  wardshells: '<circle cx="24" cy="26" r="10" fill="#fff"/><path d="M24 4l14 5v8c0 8-6 14-14 17" stroke="#fff" stroke-width="3" fill="none"/>',
+  echostrike: '<rect x="8" y="8" width="14" height="32" rx="3" fill="#fff"/><path d="M28 14a12 12 0 0 1 0 20M34 9a19 19 0 0 1 0 30" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>',
   rubbersoldiers: '<circle cx="24" cy="30" r="10" fill="#fff"/><path d="M10 18c4-8 10-12 14-12s10 4 14 12" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>',
   pinball: '<circle cx="24" cy="24" r="9" fill="#fff"/><path d="M6 40l8-8M42 40l-8-8M6 8l8 8M42 8l-8 8" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
   ricochet: '<path d="M6 40L24 8l18 32" stroke="#fff" stroke-width="4" fill="none" stroke-linejoin="round"/><circle cx="24" cy="8" r="5" fill="#fff"/><path d="M38 4v40" stroke="#fff" stroke-width="3" stroke-dasharray="4 4"/>',

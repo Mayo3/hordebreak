@@ -92,12 +92,13 @@ function roundRect(g, x, y, w, h, r) {
 
 function unitSprite(u) {
   if (u.team === 0) {
-    const kind = u.champ ? 'champ' : u.titan ? 'titan' : u.burn ? 'burn' : u.frost ? 'frost' : 'p';
+    const kind = u.champ ? 'champ' : u.golden ? 'gold' : u.titan ? 'titan' : u.burn ? 'burn' : u.frost ? 'frost' : 'p';
     return sprite('u' + kind, 64, (g, S) => {
       if (kind === 'champ') drawBean(g, S, '#FFD24D', '#C27A00', '#FFF4C2', false);
       else if (kind === 'titan') drawBean(g, S, '#7FE3FF', '#2C7FBF', '#E2F9FF', false);
       else if (kind === 'burn') drawBean(g, S, '#FFB35C', '#C8571E', '#FFE7C2', false);
       else if (kind === 'frost') drawBean(g, S, '#A8E6FF', '#3D8FC7', '#F0FBFF', false);
+      else if (kind === 'gold') drawBean(g, S, '#FFD84D', '#C27A00', '#FFF6C2', false);
       else drawBean(g, S, PAL.mint, PAL.mintDark, PAL.mintLight, false);
       if (kind === 'champ') { // crown
         g.fillStyle = '#FFE16B'; g.strokeStyle = '#8A5200'; g.lineWidth = 1.5;
@@ -527,12 +528,6 @@ function runeImg(id) {
 }
 
 function drawGates(ctx, st, s, now) {
-  // faint guide rays from the cannon through each column of rune slots
-  if (!st.puzzle) {
-    ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 3; ctx.setLineDash([10, 12]);
-    for (const k of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(W / 2, CANNON_Y - 10); ctx.lineTo(W / 2 + k * Math.tan(RAY_ANGLE) * (CANNON_Y - 250), 250); ctx.stroke(); }
-    ctx.restore();
-  }
   for (const g of st.gates) {
     const hex = g.type === 'hex' || g.cursed;
     const it = ITEM_BY_ID[g.type];

@@ -141,7 +141,7 @@ $('pauseBtn').onclick = () => pause();
 $('resumeBtn').onclick = () => resume();
 $('quitBtn').onclick = () => endRun(false, true);
 $('goBtn').onclick = () => enterRoom();
-$('boardBtn').onclick = () => openBoard(openMap);
+$('boardBtn').style.display = 'none';
 $('boardDone').onclick = () => { const next = boardNext; boardNext = null; saveCurrent(); (next || openMap)(); };
 
 // ---------- rune board editor ----------
@@ -502,7 +502,7 @@ const STAT_ROWS = [
   ['rate', 'Fire rate', '<path d="M13 2L4 14h7l-2 8 9-12h-7z" fill="#FFE36B"/>', (s) => (s.fireRate * s.shots).toFixed(1)],
   ['hp', 'Soldier HP', '<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="#7FE3FF"/>', (s) => String(s.unitHp)],
   ['spd', 'Speed', '<path d="M3 17l6-5-6-5M11 17l6-5-6-5" stroke="#8FE8FF" stroke-width="3" fill="none"/>', (s) => (s.speed / 215).toFixed(2)],
-  ['mult', 'Multiply', '<path d="M12 22V12M12 12L5 3M12 12l7-9" stroke="#8FB4FF" stroke-width="3" fill="none" stroke-linecap="round"/>', (s) => '+' + s.mulBonus],
+  ['mult', 'Splits: wall splits / copies per split', '<path d="M12 22V12M12 12L5 3M12 12l7-9" stroke="#8FB4FF" stroke-width="3" fill="none" stroke-linecap="round"/>', (s) => (s.wallSplits > 50 ? '∞' : s.wallSplits) + '×' + (1 + s.mulBonus)],
   ['luck', 'Luck', '<circle cx="8" cy="8" r="4" fill="#7CF29A"/><circle cx="16" cy="8" r="4" fill="#7CF29A"/><circle cx="8" cy="16" r="4" fill="#7CF29A"/><circle cx="16" cy="16" r="4" fill="#7CF29A"/>', (s, r) => String(r.luck || 0)],
 ];
 let lastStats = {};

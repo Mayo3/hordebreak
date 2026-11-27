@@ -45,7 +45,7 @@ function playRun(policy, seed, pool) {
       let st = newStage(run);
       const input = { aimX: 270, firing: true, surge: false };
       while (!st.result && st.t < 150) {
-        input.aimX = autoAim(st);
+        input.angle = autoAim(st);
         input.surge = st.enemies.length > 12 || !!st.def.boss;
         step(st, 1 / 60, input);
         st.events.length = 0;

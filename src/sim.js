@@ -84,7 +84,7 @@ export function makeDoors(run) {
     let tot = 0; for (const k in w) tot += w[k];
     let roll = R() * tot, type = 'battle';
     for (const k in w) { roll -= w[k]; if (roll <= 0) { type = k; break; } }
-    const reward = type === 'battle' ? battleReward() : type === 'elite' ? 'item' : type === 'puzzle' ? (R() < 0.5 ? 'item' : 'rune') : type === 'treasure' || type === 'locked' ? 'item' : null;
+    const reward = type === 'battle' ? battleReward() : type === 'elite' || type === 'puzzle' || type === 'treasure' || type === 'locked' ? 'item' : null;
     if (doors.some((d) => d.type === type && (type !== 'battle' || d.reward === reward))) continue;
     doors.push({ type, reward });
   }
@@ -186,7 +186,7 @@ function createRun(seed, opts) {
     seed, rand: makeRng(seed), floor: 0, room: 0, floorsMax, pool,
     bossOrder: FLOORS.map((f) => f.bosses[Math.floor(bossR() * f.bosses.length)]),
     coreHp: 12, coreMax: 12, coins: 0, coinFrac: 0,
-    items: ['r_split', 'r_split', 'r_split'], board: [null, 'r_split', null, null, 'r_split', null, null, 'r_split', null],
+    items: [], board: [null, null, null, null, null, null, null, null, null],
     stats: computeStats([]), totalKills: 0, vampAcc: 0, shopRerolls: 0,
     luck: 0, keys: 0, bonus: { dmg: 0, rate: 0, spd: 0 }, active: 'a_banner', activeCharge: 0.5, secondWindUsed: false, floorLeaks: 0, setsDone: [], synergies: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
     custom: !!opts.custom, daily: !!opts.daily, floorUsed: {}, cur: null, doors: null,
@@ -363,17 +363,11 @@ function makeGates(st) {
     gates.push(g);
     return g;
   };
-  board.forEach((type, slot) => { if (type) add(slot, type); });
-  if (st.boardOverride) return gates;
+  if (st.boardOverride) { board.forEach((type, slot) => { if (type) add(slot, type); }); return gates; }
   const empty = () => [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((k) => !gates.some((g) => g.slot === k));
   if (!s.anchor) for (const k of st.hexSlots || []) if (!gates.some((g) => g.slot === k)) add(k, 'hex', { temp: true });
   for (let k = 0; k < (s.extraHex || 0); k++) { const e = empty(); if (e.length) add(e[Math.floor(R() * e.length)], 'hex', { temp: true }); }
-  // free temporary Splitters (Fork, Runesmith)
-  for (let k = 0; k < Math.min(3, s.extraGates); k++) { const e = empty(); if (e.length) add(e[Math.floor(R() * e.length)], 'r_split', { temp: true }); }
-  if (s.jackpot) {
-    const own = gates.filter((g) => g.type !== 'hex');
-    for (let k = 0; k < s.superCount && own.length; k++) own.splice(Math.floor(R() * own.length), 1)[0].super = true;
-  }
+
   return gates;
 }
 
@@ -733,8 +727,10 @@ function mkPlayer(st, x, y, hp, o = {}) {
   const u = {
     team: 0, x, y, py: y, vx: Math.sin(ang) * sp, vx0: Math.sin(ang) * sp, vy: -Math.cos(ang) * sp, sp, hp, maxHp: hp,
     r: o.mini ? 6.5 : o.champ ? 27 : radiusFor(hp), mask: o.mask || 0, depth: o.depth || 0,
-    mini: !!o.mini, titan: !!o.titan, champ: !!o.champ, pod: !!o.pod, mom: !!o.mom, charged: !!o.charged, ward: !!o.ward, echo: !!o.echo, bounces: o.bounces || 0,
+    mini: !!o.mini, titan: !!o.titan, champ: !!o.champ, pod: !!o.pod, mom: !!o.mom, charged: o.charged !== undefined ? !!o.charged : R() < s.chargedChance,
+    ward: o.ward !== undefined ? !!o.ward : R() < s.wardChance, echo: o.echo !== undefined ? !!o.echo : s.echoAll, bounces: o.bounces || 0,
     burn: o.burn !== undefined ? o.burn : R() < s.burnChance, frost: o.frost !== undefined ? o.frost : R() < s.frostChance,
+    golden: !!o.golden,
     born: st.t, phase: R() * 6.28, dead: false, wave: -1,
   };
   st.players.push(u);
@@ -823,12 +819,12 @@ function fireRate(st) {
   return r;
 }
 
-function volley(st, cx, y) {
+function volley(st, cx, y, golden = false) {
   const s = st.run.stats, R = st.R;
   for (let k = 0; k < s.shots; k++) {
     const ang = st.cannon.ang + (k - (s.shots - 1) / 2) * s.spread * 2 + (R() - 0.5) * 0.05;
     const hp = s.unitHp + (s.vetChance && R() < s.vetChance ? 2 : 0) + (s.glassGod && st.run.coreHp <= 3 ? 2 : 0);
-    mkPlayer(st, cx + (k - (s.shots - 1) / 2) * 10, y, hp, { ang, force: true });
+    mkPlayer(st, cx + (k - (s.shots - 1) / 2) * 10, y, hp, { ang, force: true, golden });
   }
 }
 
@@ -843,7 +839,9 @@ function fire(st) {
   } else if (s.broodEvery && i % s.broodEvery === 0) {
     mkPlayer(st, cx, y, 1, { pod: true, sp: s.speed * 1.05, force: true, ang: a });
   } else {
-    volley(st, cx, y);
+    const golden = (s.jackpot && i % 10 === 0) || (s.goldenEvery && i % s.goldenEvery === 0);
+    volley(st, cx, y, golden);
+    if (s.mirrorShot) { st.cannon.ang = -a; volley(st, st.cannon.x - Math.sin(a) * 40, y, golden); st.cannon.ang = a; }
     if (s.echo && R() < s.echo) volley(st, cx, y + 16);
     if (st.t < st.twinUntil) volley(st, W - cx, y);
   }
@@ -1062,7 +1060,33 @@ function wallBounce(st, u, left) {
   if (s.wallFire) u.burn = true;
   if (s.wallHp && u.bounces <= 3 && !u.champ) { u.hp += 1; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
   if (s.wallZap && st.R() < 0.5) zap(st, u.x, u.y, s.zapDmg, 1 + s.zapChain, 260);
-  if (s.wallSplit && u.bounces === 1 && !u.champ && !u.pod) copySoldier(st, u, u.x + (left ? 8 : -8), u.y + 6, { ang: Math.asin(clamp(u.vx / u.sp, -0.8, 0.8)) * 0.4 });
+  const limit = u.golden || st.t < st.superUntil ? 99 : s.wallSplits;
+  if ((u.splits || 0) < limit && !u.champ && !u.pod) splitSoldier(st, u, left);
+}
+
+// One soldier becomes two (or more). Copies inherit everything, including how many splits are used up.
+function splitSoldier(st, u, fromLeftWall) {
+  const s = st.run.stats, R = st.R, run = st.run;
+  u.splits = (u.splits || 0) + 1;
+  if (s.momentum && !u.mom) { u.mom = true; u.sp *= 1.35; }
+  if (s.gateHp && !u.champ) { u.hp += s.gateHp; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
+  let copies = 1 + s.mulBonus;
+  if (s.prismChance && R() < s.prismChance) copies += 2;
+  if (s.luckyGate && R() < s.luckyGate + 0.03 * (run.luck || 0)) { copies = copies * 2 + 1; ev(st, { t: 'lucky', x: u.x, y: u.y }); }
+  const base = Math.asin(clamp(u.vx / u.sp, -0.97, 0.97));
+  let made = 0;
+  for (let k = 0; k < copies; k++) {
+    const fan = (k + 1) * 0.22 * (k % 2 ? -1 : 1);
+    const c = copySoldier(st, u, u.x + (fromLeftWall === true ? 6 : fromLeftWall === false ? -6 : 0), u.y + 4, { ang: base + fan });
+    if (c) { made++; c.splits = u.splits; c.forked = u.forked; c.golden = u.golden; }
+    else if (s.mergeHp) { u.hp += s.mergeHp; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
+  }
+  if (s.midas && made) {
+    st.midasAcc += made * s.midas;
+    if (st.midasAcc >= 8) { const n = Math.floor(st.midasAcc / 8); st.midasAcc -= n * 8; st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: u.x, y: u.y, n }); }
+  }
+  if (s.gateZap && R() < s.gateZap) zap(st, u.x, u.y, s.zapDmg, 1 + s.zapChain, 160);
+  ev(st, { t: 'gate', x: u.x, y: u.y });
 }
 
 function copySoldier(st, u, x, y, extra = {}) {
@@ -1390,13 +1414,13 @@ export function step(st, dt, input) {
   const fort = st.fort;
   for (const u of st.players) {
     if (u.dead) continue;
-    if (s.gatePull && !u.champ) {
-      for (const g of st.gates) {
-        if ((u.mask & (1 << g.id)) || gateMult(g, s) === 0) continue;
-        const dy = u.y - g.y;
-        if (gateMult(g, s) < 2) continue;
-        if (dy > 0 && dy < 120 && Math.abs(u.x - g.x) < g.r + 70) { u.vx += (Math.sign(g.x - u.x) * u.sp * 0.6 - u.vx) * Math.min(1, dt * 4 * s.gatePull); break; }
-      }
+    if (s.gatePull && !u.champ && !u.bounces) {
+      const dir = u.vx === 0 ? (u.x < W / 2 ? -1 : 1) : Math.sign(u.vx);
+      u.vx += (dir * u.sp * 0.75 - u.vx) * Math.min(1, dt * 1.2 * s.gatePull);
+    }
+    if (s.forkDist && !u.forked && !u.champ && !u.pod) {
+      u.flown = (u.flown || 0) + u.sp * dt;
+      if (u.flown > s.forkDist) { u.forked = true; splitSoldier(st, u, null); }
     }
     if (s.homing && !u.champ && !u.titan) {
       const t = nearestAhead(st, u, 150);
@@ -1480,6 +1504,7 @@ export function step(st, dt, input) {
             const d = Math.min(u.hp, e.hp);
             const front = e.type === 'shield' && u.y > e.y + 2;              // shields block hits from below
             hurtEnemy(st, e, front ? 1 : d, 'fight');
+            if (s.bountySplit && e.dead && !u.bountied && u.hp > d) { u.bountied = true; splitSoldier(st, u, null); }
             if (front) ev(st, { t: 'shieldBlock', x: e.x, y: e.y + e.r });
             if (u.glance === undefined) u.glance = s.glance || 0;
             if (u.glance > 0 && !u.champ) {
@@ -1538,21 +1563,30 @@ function nearestAhead(st, u, range) {
 }
 
 // Simple auto-aim used by the title-screen demo and the balance bot.
+// Where a straight shot at this angle ends up at the fort line, and how many wall bounces it makes.
+export function traceShot(angle, fromX = W / 2) {
+  let x = fromX, y = CANNON_Y - 40, vx = Math.sin(angle), vy = -Math.cos(angle), bounces = 0;
+  for (let k = 0; k < 400 && y > FORT_Y; k++) {
+    x += vx * 6; y += vy * 6;
+    if (x < LANE_L + 9) { x = LANE_L + 9; vx = Math.abs(vx); bounces++; }
+    if (x > LANE_R - 9) { x = LANE_R - 9; vx = -Math.abs(vx); bounces++; }
+  }
+  return { x, bounces };
+}
+
+// Simple auto-aim used by the title-screen demo and the balance bot (returns an angle).
 export function autoAim(st) {
   let ws = 0, xs = 0;
   for (const e of st.enemies) { if (e.y < 520) continue; const w = e.hp * (e.y - 520); ws += w; xs += w * e.x; }
-  if (ws > 900) { st.aimY = 560; return xs / ws; }
-  st.aimY = 300;
+  if (ws > 900) { const ex = xs / ws; return Math.atan2(ex - W / 2, CANNON_Y - 560); }
   const s = st.run.stats;
-  let x = W / 2, bv = -1;
-  for (let col = 0; col < 3; col++) {
-    const cx = SLOT_X[col];
-    let v = 1;
-    for (const g of st.gates) if (g.slot % 3 === col) { const m = gateMult(g, s); v *= m === 0 ? 0.45 : m === 1 ? 1.15 : m; }
-    const fortX = CANNON_X + (col - 1) * Math.tan(RAY_ANGLE) * (CANNON_Y - FORT_Y);
-    if (Math.abs(fortX - st.fort.x) > st.fort.w / 2) v *= 0.5;
-    if (v > bv + 0.01) { bv = v; x = cx; }
+  let best = 0, bv = -1;
+  for (let a = -1.2; a <= 1.2; a += 0.05) {
+    const t = traceShot(a);
+    const splits = Math.min(t.bounces, s.wallSplits);
+    let v = Math.pow(1 + 1 + s.mulBonus, splits) - 0.2 * Math.max(0, t.bounces - s.wallSplits);
+    if (Math.abs(t.x - st.fort.x) > st.fort.w / 2 - 10) v *= 0.3;
+    if (v > bv) { bv = v; best = a; }
   }
-  for (const c of st.columns) if (!c.done && Math.abs(x - c.x) < c.w) x = c.x + (x < c.x ? -1 : 1) * c.w * 1.2;
-  return x;
+  return best;
 }
