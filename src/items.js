@@ -2,7 +2,7 @@
 // Pure data + functions: no DOM, so the balance bot can use it in Node.
 
 export const TAGS = {
-  gate:  { name: 'Split', color: '#4D8BFF', set: 'Splitmaster', bonus: 'Every split makes 1 more copy and soldiers can split on 2 more wall bounces' },
+  gate:  { name: 'Split', color: '#4D8BFF', set: 'Splitmaster', bonus: 'Every split makes 1 more copy and soldiers can split on 1 more wall bounce' },
   swarm: { name: 'Swarm', color: '#22C97E', set: 'Hivemind',   bonus: 'Every death +30% chance to split; minis are faster' },
   fire:  { name: 'Fire',  color: '#FF7A2E', set: 'Inferno',    bonus: 'Death explosions are twice as big and deal 2 damage' },
   storm: { name: 'Storm', color: '#A866FF', set: 'Tempest',    bonus: 'Lightning strikes the densest enemy group every 1.5 s' },
@@ -124,7 +124,7 @@ export const RUNES = [
 ITEMS.push(
   { id: 'rubbersoldiers', name: 'Rubber Soldiers', rarity: 'uncommon', tags: ['titan'], desc: 'Soldiers glance off the first enemy they hit (lose only 1 HP) and keep going.', apply: (s) => { s.glance = Math.max(s.glance || 0, 1); } },
   { id: 'pinball', name: 'Pinball Core', rarity: 'rare', tags: ['swarm'], desc: 'Soldiers glance off up to 3 enemies, losing only 1 HP each time.', apply: (s) => { s.glance = 3; } },
-  { id: 'ricochet', name: 'Ricochet Rounds', rarity: 'uncommon', tags: ['gate'], desc: 'Soldiers split on 2 more wall bounces.', apply: (s) => { s.wallSplits += 2; } },
+  { id: 'ricochet', name: 'Ricochet Rounds', rarity: 'uncommon', tags: ['gate'], desc: 'Soldiers split on 1 more wall bounce.', apply: (s) => { s.wallSplits += 1; } },
   { id: 'bounty', name: 'Bounty Split', rarity: 'common', tags: ['swarm'], desc: 'A soldier that kills an enemy splits in two.', apply: (s) => { s.bountySplit = true; } },
   { id: 'mirrorshot', name: 'Mirror Shot', rarity: 'uncommon', tags: ['gate'], desc: 'Every shot also fires a mirrored shot at the opposite angle.', apply: (s) => { s.mirrorShot = true; } },
   { id: 'staticrounds', name: 'Static Rounds', rarity: 'common', tags: ['storm'], desc: '30% of soldiers are charged: their first hit sets off chain lightning.', apply: (s) => { s.chargedChance += 0.3; } },
@@ -174,7 +174,7 @@ export function baseStats() {
     homing: 0, bulwark: 0, vampire: 0, surgeRate: 1,
     frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
     luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
-    zapDmg: 2, recycle: 0, cap: 420, mergeHp: 0, wallSplits: 2, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
+    zapDmg: 2, recycle: 0, cap: 420, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
   };
 }
 
@@ -233,7 +233,7 @@ export function computeStats(itemIds, active) {
   const s = baseStats();
   for (const id of itemIds) ITEM_BY_ID[id].apply(s);
   for (const t of activeSets(itemIds)) {
-    if (t === 'gate') { s.mulBonus += 1; s.wallSplits += 2; }
+    if (t === 'gate') { s.mulBonus += 1; s.wallSplits += 1; }
     if (t === 'frost') { s.enemySlow *= 0.88; s.chill = 0.25; }
     if (t === 'swarm') { s.splitChance += 0.3; s.miniSpeed *= 1.25; }
     if (t === 'fire') { s.burnRadius *= 2; s.burnDmg = 2; }
