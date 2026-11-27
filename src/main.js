@@ -49,17 +49,25 @@ stageEl.addEventListener('pointerdown', (e) => {
   initAudio();
   if (mode !== 'play' || e.target.closest('button')) return;
   const p = toLocal(e);
-  drag = { id: e.pointerId, x0: p.x, aim0: st ? st.cannon.x : W / 2 };
+  // bottom strip: slide the cannon; anywhere above: aim at the finger (and fire)
+  drag = { id: e.pointerId, x0: p.x, aim0: st ? st.cannon.x : W / 2, slide: p.y > 780 };
+  if (!drag.slide) aimAt(p);
   input.firing = true;
+  if (st) st.aiming = true;
   try { stageEl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
   hideHint();
 });
 stageEl.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   const p = toLocal(e);
-  input.aimX = Math.max(40, Math.min(W - 40, drag.aim0 + (p.x - drag.x0) * 1.2));
+  if (drag.slide) input.aimX = Math.max(40, Math.min(W - 40, drag.aim0 + (p.x - drag.x0) * 1.2));
+  else aimAt(p);
 });
-const endDrag = (e) => { if (drag && e.pointerId === drag.id) { drag = null; input.firing = false; } };
+function aimAt(p) {
+  const cx = st ? st.cannon.x : W / 2;
+  input.angle = Math.max(-0.85, Math.min(0.85, Math.atan2(p.x - cx, Math.max(30, CANNON_Y - p.y))));
+}
+const endDrag = (e) => { if (drag && e.pointerId === drag.id) { drag = null; input.firing = false; if (st) st.aiming = false; } };
 stageEl.addEventListener('pointerup', endDrag);
 stageEl.addEventListener('pointercancel', endDrag);
 function toLocal(e) { const r = stageEl.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
@@ -293,7 +301,7 @@ function finishRoom() {
 function startStage() {
   st = newStage(run);
   fx = new FX();
-  input.aimX = W / 2; input.firing = false; input.surge = false; drag = null;
+  input.aimX = W / 2; input.angle = 0; input.firing = false; input.surge = false; drag = null;
   timeScale = 1; slowT = 0; endTimer = 0; loseSlowDone = false;
   mode = 'play';
   show(null);
@@ -541,7 +549,7 @@ function cardHtml(it, extra = '') {
   const completes = it.tags.filter((t) => (c[t] || 0) === 2).map((t) => TAGS[t].set);
   return `<span class="rar" style="background:${rar.color}">${rar.name.toUpperCase()}</span>
     <span class="ic">${iconSvg(it, 64)}</span>
-    <span class="body"><div class="nm">${it.name}</div><div class="ds">${it.desc}</div>
+    <span class="body"><div class="nm">${it.name}</div><div class="ds">${it.desc}</div>${it.cons ? `<div class="cons">▼ ${it.cons}</div>` : ''}
     ${chips || it.active ? `<div class="chips">${it.active ? '<span class="chip active">ACTIVE · ' + it.charge + ' kills</span>' : ''}${chips}</div>` : ''}${repl}${synNote}
     ${completes.length ? `<div class="setnote">★ Completes ${completes.join(' & ')}!${it.tags.filter((t) => (c[t] || 0) === 2).map((t) => `<small>${TAGS[t].bonus}</small>`).join('')}</div>` : ''}</span>${extra}`;
 }
@@ -859,6 +867,7 @@ function handleEvents(s, live) {
       case 'miss': fx.burst(e.x, FORT_Y - 20, '#9AA6C8', 4, 60, 3, 0.4); break;
       case 'locked': fx.text(e.x, e.y - 34, 'NEED A KEY', '#FFD84D', 18, 0.9); if (live) sfx.block(); break;
       case 'chestOpen': fx.ring(e.x, e.y, 70, C.gold, 0.5, 8); fx.burst(e.x, e.y, C.gold, 30, 260, 5, 0.7, 200); fx.text(e.x, e.y - 40, 'CHEST OPENED!', C.gold, 26, 1.3); if (live) { sfx.set(); vibrate(40); } break;
+      case 'wall': if (Math.random() < 0.25) fx.burst(e.x, e.y, '#FFFFFF', 3, 90, 2.5, 0.25); break;
       case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
       case 'crate': {
         const col = e.style === 'hedge' ? '#7CD86A' : e.style === 'ice' ? '#CFEFFF' : e.style === 'flesh' ? '#FF7FA8' : '#E0A35A';
@@ -907,7 +916,10 @@ function frame(now) {
     if (keys.has('ArrowLeft') || keys.has('KeyA')) input.aimX = Math.max(40, input.aimX - 520 * real);
     if (keys.has('ArrowRight') || keys.has('KeyD')) input.aimX = Math.min(W - 40, input.aimX + 520 * real);
     const kbFire = keys.has('Space') || keys.has('ArrowUp') || keys.has('KeyW');
-    const inp = { aimX: input.aimX, firing: input.firing || kbFire, surge: input.surge };
+    if (keys.has('KeyZ')) input.angle = Math.max(-0.85, (input.angle || 0) - 1.6 * real);
+    if (keys.has('KeyX')) input.angle = Math.min(0.85, (input.angle || 0) + 1.6 * real);
+    st.aiming = !!drag || keys.has('KeyZ') || keys.has('KeyX');
+    const inp = { aimX: input.aimX, angle: input.angle, firing: input.firing || kbFire, surge: input.surge };
     acc += real * timeScale;
     let n = 0;
     while (acc >= DT && n++ < 5) {

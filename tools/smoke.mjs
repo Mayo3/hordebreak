@@ -45,7 +45,9 @@ try {
 
   await click('#playBtn'); await waitMode('map'); await wait(700); await shot('02-map');
   await click('#goBtn'); await waitMode('play'); await wait(300); await shot('03-banner');
-  await play(5000); await shot('04-battle');
+  await play(4000);
+  { const box = await page.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return { x: r.left, y: r.top, s: r.width / 540 }; });
+    await page.mouse.move(box.x + 470 * box.s, box.y + 420 * box.s); await page.mouse.down(); await wait(1500); await shot('04-battle-aim'); await page.mouse.up(); }
   await page.evaluate(() => window.__hb.win()); await wait(700); await shot('05-fort-down');
   await waitMode('map');
   await click('#goBtn'); await winRoom(); await waitMode('map');                 // room 2

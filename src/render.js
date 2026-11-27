@@ -614,6 +614,17 @@ function drawFort(ctx, st, now) {
       ctx.beginPath(); ctx.moveTo(tx, ty - 44); ctx.quadraticCurveTo(tx + 14, ty - 44 + wave, tx + 28, ty - 38); ctx.quadraticCurveTo(tx + 14, ty - 32 - wave, tx, ty - 30); ctx.fill();
     }
   }
+  // the enemy cannon: shows where the next group will come out
+  if (st.turretX !== undefined) {
+    const tx = st.turretX, ty = bot - 2;
+    const hot = 0.5 + 0.5 * Math.sin(now * 8);
+    ctx.fillStyle = PAL.navy; roundRect(ctx, tx - 17, ty - 16, 34, 22, 8); ctx.fill();
+    ctx.fillStyle = '#5A3A3A'; roundRect(ctx, tx - 14, ty - 14, 28, 18, 7); ctx.fill();
+    ctx.fillStyle = PAL.navy; roundRect(ctx, tx - 9, ty - 4, 18, 22, 6); ctx.fill();
+    ctx.fillStyle = `rgba(255,${80 + hot * 60},60,${0.6 + 0.4 * hot})`; ctx.beginPath(); ctx.arc(tx, ty + 16, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(255,90,70,${0.25 + 0.25 * hot})`; ctx.lineWidth = 3; ctx.setLineDash([6, 8]);
+    ctx.beginPath(); ctx.moveTo(tx, ty + 24); ctx.lineTo(tx, ty + 80); ctx.stroke(); ctx.setLineDash([]);
+  }
   // cracks
   if (ratio < 0.66) crack(ctx, FX - 70, bot - 60, 3);
   if (ratio < 0.4) { crack(ctx, FX + 70, bot - 40, 4); crack(ctx, FX + 25, bot - 90, 3); }
@@ -798,8 +809,8 @@ function drawCannon(ctx, st, now) {
   const bg = ctx.createLinearGradient(0, y + 4, 0, y + 30);
   bg.addColorStop(0, '#5B66D6'); bg.addColorStop(1, '#3A4199');
   ctx.fillStyle = bg; roundRect(ctx, x - 38, y + 6, 76, 24, 12); ctx.fill();
-  // barrel
-  ctx.save(); ctx.translate(x, y + rec);
+  // barrel (rotates with the aim)
+  ctx.save(); ctx.translate(x, y + 6); ctx.rotate(c.ang || 0); ctx.translate(0, rec - 6);
   ctx.fillStyle = PAL.navy; roundRect(ctx, -17, -46, 34, 52, 13); ctx.fill();
   const brl = ctx.createLinearGradient(-15, 0, 15, 0);
   brl.addColorStop(0, '#B8FFEC'); brl.addColorStop(0.45, PAL.mint); brl.addColorStop(1, PAL.mintDark);
@@ -827,12 +838,24 @@ function drawCannon(ctx, st, now) {
     ctx.strokeText('STUNNED', x, y - 64); ctx.fillStyle = '#FFE16B'; ctx.fillText('STUNNED', x, y - 64);
   }
   // muzzle flash
+  const mx = x + Math.sin(c.ang || 0) * 58, my = y + 6 - Math.cos(c.ang || 0) * 58;
   if (c.recoil > 0.55) {
     const a = (c.recoil - 0.55) / 0.45;
     ctx.fillStyle = `rgba(255,255,220,${a})`;
-    ctx.beginPath(); ctx.arc(x, y - 52, 10 + a * 8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(mx, my, 10 + a * 8, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = `rgba(53,224,184,${a * 0.6})`;
-    ctx.beginPath(); ctx.arc(x, y - 52, 18 + a * 10, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(mx, my, 18 + a * 10, 0, Math.PI * 2); ctx.fill();
+  }
+  // aiming guide with wall bounces
+  if (st.aiming) {
+    let px = mx, py = my, vx = Math.sin(c.ang || 0), vy = -Math.cos(c.ang || 0);
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    for (let k = 0, d = 0; k < 60 && py > FORT_Y; k++) {
+      px += vx * 12; py += vy * 12; d += 12;
+      if (px < LANE_L + 8 || px > LANE_R - 8) { vx = -vx; px = Math.max(LANE_L + 8, Math.min(LANE_R - 8, px)); }
+      if (k % 2 === 0) { ctx.globalAlpha = Math.max(0.15, 1 - d / 900); ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.globalAlpha = 1;
   }
 }
 

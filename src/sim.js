@@ -298,6 +298,7 @@ function makeGates(st) {
   if (st.boardOverride) return gates;
   const empty = () => [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((k) => !gates.some((g) => g.slot === k));
   if (!s.anchor) for (const k of st.hexSlots || []) if (!gates.some((g) => g.slot === k)) add(k, 'hex', { temp: true });
+  for (let k = 0; k < (s.extraHex || 0); k++) { const e = empty(); if (e.length) add(e[Math.floor(R() * e.length)], 'hex', { temp: true }); }
   // free temporary Splitters (Fork, Runesmith)
   for (let k = 0; k < Math.min(3, s.extraGates); k++) { const e = empty(); if (e.length) add(e[Math.floor(R() * e.length)], 'r_split', { temp: true }); }
   if (s.jackpot) {
@@ -541,7 +542,7 @@ export function newStage(run) {
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
-    cannon: { x: W / 2, recoil: 0 },
+    cannon: { x: W / 2, recoil: 0, ang: 0 },
     shotTimer: 0, shotIdx: 0, spawnAcc: 0, surge: run.activeCharge || 0, events: [], result: null, endT: 0,
     overdriveUntil: 0, twinUntil: 0, goldUntil: 0, superUntil: 0, holes: [], bombs: [],
     blocked: 0, waves: [], columns: [], warn: 0, teslaT: 0, tempestT: 0, snapT: 6, pulseT: 3, kills: 0, coins: 0, midasAcc: 0,
@@ -589,7 +590,7 @@ function mkPlayer(st, x, y, hp, o = {}) {
   const u = {
     team: 0, x, y, py: y, vx: Math.sin(ang) * sp, vx0: Math.sin(ang) * sp, vy: -Math.cos(ang) * sp, sp, hp, maxHp: hp,
     r: o.mini ? 6.5 : o.champ ? 27 : radiusFor(hp), mask: o.mask || 0, depth: o.depth || 0,
-    mini: !!o.mini, titan: !!o.titan, champ: !!o.champ, pod: !!o.pod, mom: !!o.mom, charged: !!o.charged, ward: !!o.ward, echo: !!o.echo,
+    mini: !!o.mini, titan: !!o.titan, champ: !!o.champ, pod: !!o.pod, mom: !!o.mom, charged: !!o.charged, ward: !!o.ward, echo: !!o.echo, bounces: o.bounces || 0,
     burn: o.burn !== undefined ? o.burn : R() < s.burnChance, frost: o.frost !== undefined ? o.frost : R() < s.frostChance,
     born: st.t, phase: R() * 6.28, dead: false, wave: -1,
   };
@@ -682,7 +683,7 @@ function fireRate(st) {
 function volley(st, cx, y) {
   const s = st.run.stats, R = st.R;
   for (let k = 0; k < s.shots; k++) {
-    const ang = (k - (s.shots - 1) / 2) * s.spread * 2 + (R() - 0.5) * 0.05;
+    const ang = st.cannon.ang + (k - (s.shots - 1) / 2) * s.spread * 2 + (R() - 0.5) * 0.05;
     const hp = s.unitHp + (s.vetChance && R() < s.vetChance ? 2 : 0) + (s.glassGod && st.run.coreHp <= 3 ? 2 : 0);
     mkPlayer(st, cx + (k - (s.shots - 1) / 2) * 10, y, hp, { ang, force: true });
   }
@@ -691,17 +692,18 @@ function volley(st, cx, y) {
 function fire(st) {
   const s = st.run.stats, R = st.R;
   const i = ++st.shotIdx;
-  const cx = st.cannon.x, y = CANNON_Y - 40;
+  const a = st.cannon.ang;
+  const cx = st.cannon.x + Math.sin(a) * 40, y = CANNON_Y - 6 - Math.cos(a) * 40;   // muzzle tip
   if (s.titanEvery && i % s.titanEvery === 0) {
-    mkPlayer(st, cx, y, s.titanHp + s.unitHp - 1, { titan: true, sp: s.speed * 0.62, force: true });
+    mkPlayer(st, cx, y, s.titanHp + s.unitHp - 1, { titan: true, sp: s.speed * 0.62, force: true, ang: a });
   } else if (s.broodEvery && i % s.broodEvery === 0) {
-    mkPlayer(st, cx, y, 1, { pod: true, sp: s.speed * 1.05, force: true });
+    mkPlayer(st, cx, y, 1, { pod: true, sp: s.speed * 1.05, force: true, ang: a });
   } else {
     volley(st, cx, y);
     if (s.echo && R() < s.echo) volley(st, cx, y + 16);
     if (st.t < st.twinUntil) volley(st, W - cx, y);
   }
-  for (let m = 0; m < s.miniPerShot; m++) mkPlayer(st, cx, y, 1, { mini: true, sp: s.speed * s.miniSpeed, ang: (R() - 0.5) * 0.5, depth: 99 });
+  for (let m = 0; m < s.miniPerShot; m++) mkPlayer(st, cx, y, 1, { mini: true, sp: s.speed * s.miniSpeed, ang: a + (R() - 0.5) * 0.5, depth: 99 });
   st.cannon.recoil = 1;
   ev(st, { t: 'shot', x: cx, y });
 }
@@ -716,7 +718,9 @@ function spawnGroup(st, forced) {
     for (const [k, w] of entries) { roll -= w; if (roll <= 0) { type = k; break; } }
   }
   const n = type === 'grunt' ? 3 + Math.floor(R() * 3) : type === 'runner' ? 2 + Math.floor(R() * 2) : 1;
-  const cx = st.fort.x + (R() - 0.5) * (st.fort.w - 60);
+  const cx = st.nextSpawnX !== undefined ? st.nextSpawnX : st.fort.x;
+  st.nextSpawnX = st.fort.x + (R() - 0.5) * (st.fort.w - 60);
+  ev(st, { t: 'spawn', x: cx });
   // deeper floors: tougher basic enemies, so a 1-HP swarm alone stops being enough
   const extra = type === 'brute' ? Math.floor(st.def.floor * 1.5 + st.def.room / 3) : (type === 'grunt' || type === 'runner') ? (st.def.floor >= 5 ? 2 : st.def.floor >= 3 ? 1 : 0) : 0;
   for (let k = 0; k < n; k++) mkEnemy(st, type, clamp(cx + (R() - 0.5) * 70, LANE_L + 12, LANE_R - 12), FORT_Y + 4 + R() * 16, extra);
@@ -846,9 +850,19 @@ function processDeaths(st) {
   }
 }
 
+function wallBounce(st, u, left) {
+  const s = st.run.stats;
+  u.bounces = (u.bounces || 0) + 1;
+  ev(st, { t: 'wall', x: u.x, y: u.y });
+  if (s.wallFire) u.burn = true;
+  if (s.wallHp && u.bounces <= 3 && !u.champ) { u.hp += 1; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
+  if (s.wallZap && st.R() < 0.5) zap(st, u.x, u.y, s.zapDmg, 1 + s.zapChain, 260);
+  if (s.wallSplit && u.bounces === 1 && !u.champ && !u.pod) copySoldier(st, u, u.x + (left ? 8 : -8), u.y + 6, { ang: Math.asin(clamp(u.vx / u.sp, -0.8, 0.8)) * 0.4 });
+}
+
 function copySoldier(st, u, x, y, extra = {}) {
   return mkPlayer(st, clamp(x, LANE_L + 8, LANE_R - 8), y, u.hp, { mask: u.mask, depth: u.depth, mini: u.mini, titan: u.titan, sp: u.sp, mom: u.mom,
-    burn: u.burn, frost: u.frost, ang: (st.R() - 0.5) * 0.3, ...extra, charged: u.charged, ward: u.ward, echo: u.echo });
+    burn: u.burn, frost: u.frost, ang: Math.asin(clamp(u.vx / u.sp, -0.8, 0.8)) + (st.R() - 0.5) * 0.3, ...extra, charged: u.charged, ward: u.ward, echo: u.echo, bounces: u.bounces });
 }
 
 function runeEffect(st, u, g) {
@@ -866,7 +880,7 @@ function runeEffect(st, u, g) {
     const m = gateMult(g, s);
     for (let k = 0; k < m - 1; k++) {
       let c;
-      if (t === 'r_mirror') c = copySoldier(st, u, W - u.x + (Math.abs(W - 2 * u.x) < 24 ? 30 * (k + 1) : (R() - 0.5) * 16), g.y - 4);
+      if (t === 'r_mirror') c = copySoldier(st, u, W - u.x + (Math.abs(W - 2 * u.x) < 24 ? 30 * (k + 1) : (R() - 0.5) * 16), g.y - 4, { ang: -Math.asin(clamp(u.vx / u.sp, -0.8, 0.8)) });
       else if (t === 'r_prism') c = copySoldier(st, u, u.x, g.y - 4, { ang: k ? 0.5 : -0.5 });
       else c = copySoldier(st, u, u.x + (R() - 0.5) * 26, g.y - 2 - R() * 10);
       if (c) made++;
@@ -929,7 +943,7 @@ function bossAttack(st, a) {
     st.waves.push({ id: st.waveId++, y: FORT_Y + 6, py: FORT_Y + 6, sp: dmg >= 3 ? 260 : 230, dmg });
     ev(st, { t: 'shock' });
   } else if (a.k === 'escort') {
-    for (let k = 0; k < (a.n || 1); k++) mkEnemy(st, 'brute', st.fort.x + (R() - 0.5) * (st.fort.w - 60), FORT_Y + 10, 2 + st.def.floor * 2);
+    for (let k = 0; k < (a.n || 1); k++) mkEnemy(st, 'brute', (st.nextSpawnX !== undefined ? st.nextSpawnX : st.fort.x) + (k - ((a.n || 1) - 1) / 2) * 40, FORT_Y + 10, 2 + st.def.floor * 2);
   } else if (a.k === 'burst') {
     const n = st.def.floor === 0 ? 5 : 8;
     for (let k = 0; k < n; k++) mkEnemy(st, 'runner', 60 + k * (420 / (n - 1)) + (R() - 0.5) * 20, FORT_Y + 6 + R() * 12);
@@ -1024,6 +1038,8 @@ export function step(st, dt, input) {
   // cannon
   const tx = clamp(input.aimX, LANE_L + 34, LANE_R - 34);
   st.cannon.x += clamp(tx - st.cannon.x, -1800 * dt, 1800 * dt);
+  const ta = clamp(input.angle || 0, -0.85, 0.85);
+  st.cannon.ang += clamp(ta - st.cannon.ang, -5 * dt, 5 * dt);
   if (input.firing && st.t >= st.stunUntil) {
     st.shotTimer -= dt;
     let guard = 0;
@@ -1057,6 +1073,9 @@ export function step(st, dt, input) {
   }
   st.fort.shieldT = Math.max(0, (st.fort.shieldT || 0) - dt);
   if (st.def.boss && st.phase >= 1) st.fort.x = st.fort.bx + Math.sin(st.t * (0.35 + 0.15 * st.phase)) * 110;
+  if (st.nextSpawnX === undefined) st.nextSpawnX = st.fort.x;
+  st.nextSpawnX = clamp(st.nextSpawnX, st.fort.x - st.fort.w / 2 + 30, st.fort.x + st.fort.w / 2 - 30);
+  st.turretX = st.turretX === undefined ? st.nextSpawnX : st.turretX + (st.nextSpawnX - st.turretX) * Math.min(1, dt * 6);
   if (st.stunWarn > 0) { st.stunWarn -= dt; if (st.stunWarn <= 0) { st.stunUntil = st.t + 1.6; ev(st, { t: 'stun' }); } }
   for (const g of st.gates) {
     if (g.curseWarn) { g.curseWarn -= dt; if (g.curseWarn <= 0) { g.curseWarn = 0; g.cursed = true; g.curseT = 4.5; ev(st, { t: 'curse', x: g.x, y: g.y }); } }
@@ -1170,8 +1189,12 @@ export function step(st, dt, input) {
     u.vy = (u.rev ? 1 : -1) * Math.sqrt(u.sp * u.sp - u.vx * u.vx);
     u.py = u.y;
     u.x += u.vx * dt; u.y += u.vy * dt;
-    if (u.x < LANE_L + u.r) { u.x = LANE_L + u.r; u.vx = Math.abs(u.vx); }
-    if (u.x > LANE_R - u.r) { u.x = LANE_R - u.r; u.vx = -Math.abs(u.vx); }
+    if (u.x < LANE_L + u.r || u.x > LANE_R - u.r) {
+      const left = u.x < LANE_L + u.r;
+      u.x = left ? LANE_L + u.r : LANE_R - u.r;
+      u.vx = (left ? 1 : -1) * Math.abs(u.vx); u.vx0 = (left ? 1 : -1) * Math.abs(u.vx0 || 0);
+      if (Math.abs(u.vx) > 20) wallBounce(st, u, left);
+    }
     if (st.obstacles.length && playerObstacles(st, u, dt)) continue;
     if (u.rev) {
       // turned around by a bumper: marches back and still fights on the way

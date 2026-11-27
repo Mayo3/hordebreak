@@ -336,3 +336,6 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 
 .br-slots .slot.filled { background: transparent; box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
 .br-slots .slot.filled.sel { box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(255,200,61,.8); }
+
+.card .cons { font: 700 13px system-ui, sans-serif; color: #D0304A; margin-top: 2px; }
+.hint-txt small { font-size: 15px; opacity: .9; }

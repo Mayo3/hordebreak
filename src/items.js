@@ -120,6 +120,21 @@ export const RUNES = [
   R_('r_gold', 'Gold Sigil', 'common', [], 'Every 6 soldiers that pass drop a coin.'),
   R_('r_echo', 'Echo Sigil', 'uncommon', [], 'Soldiers strike the fort twice.'),
 ];
+// wall-bounce items and trade-off items (a good side and a bad side, shown in red)
+ITEMS.push(
+  { id: 'ricochet', name: 'Ricochet Rounds', rarity: 'uncommon', tags: ['swarm'], desc: 'The first time a soldier bounces off a wall it splits in two.', apply: (s) => { s.wallSplit = true; } },
+  { id: 'sparkwall', name: 'Spark Walls', rarity: 'uncommon', tags: ['storm'], desc: 'Wall bounces fire a bolt at the nearest enemy.', apply: (s) => { s.wallZap = true; } },
+  { id: 'firewall', name: 'Firewalls', rarity: 'common', tags: ['fire'], desc: 'Soldiers catch fire when they bounce off a wall.', apply: (s) => { s.wallFire = true; } },
+  { id: 'rubber', name: 'Rubber Soles', rarity: 'common', tags: ['titan'], desc: 'Each wall bounce gives +1 HP (up to 3).', apply: (s) => { s.wallHp = true; } },
+  { id: 'heavy', name: 'Heavy Shells', rarity: 'common', tags: ['titan'], desc: '+2 soldier HP.', cons: 'Fire rate -35%', apply: (s) => { s.unitHp += 2; s.fireRate *= 0.65; } },
+  { id: 'berserk', name: 'Berserker Brew', rarity: 'uncommon', tags: [], desc: '+45% damage to the fort.', cons: '-3 max Core', apply: (s) => { s.siege *= 1.45; },
+    pick: (run) => { run.coreMax = Math.max(3, run.coreMax - 3); run.coreHp = Math.min(run.coreHp, run.coreMax); } },
+  { id: 'spring', name: 'Rusty Spring', rarity: 'common', tags: [], desc: 'Soldiers 40% faster.', cons: 'Damage -15%', apply: (s) => { s.speed *= 1.4; s.siege *= 0.85; } },
+  { id: 'pact', name: 'Swarm Pact', rarity: 'uncommon', tags: ['swarm'], desc: '+2 soldiers per shot.', cons: 'Damage -35%', apply: (s) => { s.shots += 2; s.siege *= 0.65; } },
+  { id: 'cursedcoin', name: 'Cursed Coin', rarity: 'common', tags: [], desc: 'Double coins from everything.', cons: 'An extra Hex sigil in every room', apply: (s) => { s.coinMult *= 2; s.extraHex = (s.extraHex || 0) + 1; } },
+  { id: 'bloodpact', name: 'Blood Pact', rarity: 'rare', tags: ['gate'], desc: 'Splitter, Trident and Mirror runes make 1 more copy.', cons: '-4 max Core', apply: (s) => { s.mulBonus += 1; },
+    pick: (run) => { run.coreMax = Math.max(3, run.coreMax - 4); run.coreHp = Math.min(run.coreHp, run.coreMax); } },
+);
 ITEMS.push(...RUNES);
 
 // ---- active items: one slot, charged by kills, swapped when you take a new one ----
@@ -304,6 +319,16 @@ const G = {
   a_repair: '<rect x="10" y="18" width="28" height="16" rx="6" fill="#fff"/><path d="M6 14h12M30 14h12" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M24 22v8M20 26h8" stroke="#2EC9E6" stroke-width="3"/>',
   a_goldrush: '<circle cx="18" cy="28" r="10" fill="#fff"/><circle cx="30" cy="20" r="10" fill="#fff" opacity=".8"/><path d="M38 6v8M34 10h8" stroke="#fff" stroke-width="3"/>',
   hex: '<circle cx="24" cy="22" r="13" fill="#fff"/><circle cx="19" cy="21" r="3" fill="#2E0A5C"/><circle cx="29" cy="21" r="3" fill="#2E0A5C"/><path d="M17 36h14v6H17z" fill="#fff"/>',
+  ricochet: '<path d="M6 40L24 8l18 32" stroke="#fff" stroke-width="4" fill="none" stroke-linejoin="round"/><circle cx="24" cy="8" r="5" fill="#fff"/><path d="M38 4v40" stroke="#fff" stroke-width="3" stroke-dasharray="4 4"/>',
+  sparkwall: '<rect x="4" y="6" width="8" height="36" rx="3" fill="#fff"/><path d="M28 8l-10 16h8l-4 16 14-20h-8l4-12z" fill="#fff"/>',
+  firewall: '<rect x="4" y="6" width="8" height="36" rx="3" fill="#fff"/><path d="M30 6c7 8 10 12 10 18a10 10 0 0 1-20 0c0-4 2-7 4-9 0 3 2 5 3 5-1-6 1-10 3-14z" fill="#fff"/>',
+  rubber: '<rect x="4" y="6" width="8" height="36" rx="3" fill="#fff"/><path d="M40 10c-14 0-22 6-22 14s8 14 22 14" stroke="#fff" stroke-width="4" fill="none"/><path d="M28 20v8M24 24h8" stroke="#fff" stroke-width="3"/>',
+  heavy: '<circle cx="24" cy="28" r="14" fill="#fff"/><path d="M18 10h12l-2 6h-8z" fill="#fff"/>',
+  berserk: '<path d="M14 8h20l-3 30a7 7 0 0 1-14 0z" fill="#fff"/><path d="M20 20l8 6-8 6" stroke="#FF5A6A" stroke-width="3" fill="none"/>',
+  spring: '<path d="M10 40h28M14 34c20-2 20-6 0-8s-20-6 0-8 20-6 0-8" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>',
+  pact: '<circle cx="14" cy="18" r="6" fill="#fff"/><circle cx="34" cy="18" r="6" fill="#fff"/><circle cx="24" cy="32" r="6" fill="#fff"/><path d="M8 42h32" stroke="#fff" stroke-width="3"/>',
+  cursedcoin: '<circle cx="24" cy="24" r="16" fill="#fff"/><circle cx="19" cy="22" r="3" fill="#7A2BD0"/><circle cx="29" cy="22" r="3" fill="#7A2BD0"/><path d="M18 31h12" stroke="#7A2BD0" stroke-width="3"/>',
+  bloodpact: '<path d="M24 6c8 10 12 16 12 22a12 12 0 0 1-24 0c0-6 4-12 12-22z" fill="#fff"/><path d="M24 22v12M18 28h12" stroke="#FF5A6A" stroke-width="3"/>',
   vampire: '<path d="M8 12c6 4 26 4 32 0-2 14-8 22-16 28-8-6-14-14-16-28z" fill="#fff"/><path d="M16 18l3 9 3-9M26 18l3 9 3-9" fill="#ff5a6a"/>',
 };
 
