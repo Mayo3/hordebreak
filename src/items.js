@@ -123,6 +123,17 @@ export const RUNES = [
 ITEMS.push(
   { id: 'rubbersoldiers', name: 'Wrecking Balls', rarity: 'uncommon', tags: ['titan'], desc: 'Balls smash through the first block they destroy and keep going.', apply: (s) => { s.glance = Math.max(s.glance || 0, 1); } },
   { id: 'pinball', name: 'Pinball Core', rarity: 'rare', tags: ['swarm'], desc: 'Balls smash through up to 3 blocks they destroy.', apply: (s) => { s.glance = 3; } },
+  { id: 'fireball', name: 'Fire Ball', rarity: 'rare', tags: ['fire'], desc: 'Every ball is a fire ball: sets blocks on fire and explodes when it fades.', apply: (s) => { s.fireBall = true; } },
+  { id: 'iceball', name: 'Ice Ball', rarity: 'rare', tags: ['frost'], desc: 'Every ball is an ice ball: blocks it hits are chilled and take +1 damage.', apply: (s) => { s.iceBall = true; } },
+  { id: 'stormball', name: 'Storm Ball', rarity: 'rare', tags: ['storm'], desc: 'Every ball is charged: its first hit sends chain lightning.', apply: (s) => { s.stormBall = true; } },
+  { id: 'spectral', name: 'Spectral Ball', rarity: 'rare', tags: [], desc: 'Balls are ghostly: they pass through the first 2 blocks they hit, damaging them.', apply: (s) => { s.spectral += 2; } },
+  { id: 'poisonball', name: 'Poison Ball', rarity: 'uncommon', tags: ['swarm'], desc: 'Hits poison blocks: each stack deals 1 damage per second (up to 10).', apply: (s) => { s.poisonBall = true; } },
+  { id: 'bigballs', name: 'Big Balls', rarity: 'uncommon', tags: ['titan'], desc: 'Balls are 35% bigger and deal +1 damage.', cons: 'Balls 10% slower', apply: (s) => { s.bigBall += 1; s.speed *= 0.9; } },
+  { id: 'powercore', name: 'Power Core', rarity: 'uncommon', tags: ['titan'], desc: 'Ball damage +40%.', apply: (s) => { s.siege *= 1.4; } },
+  { id: 'widebars', name: 'Wide Bars', rarity: 'common', tags: ['gate'], desc: 'Bounce bars are 50% wider.', apply: (s) => { s.barWidth *= 1.5; } },
+  { id: 'cluster', name: 'Cluster Bounce', rarity: 'uncommon', tags: ['gate', 'swarm'], desc: 'Every split also throws out a mini ball.', apply: (s) => { s.cluster = true; } },
+  { id: 'multiball', name: 'Multiball', rarity: 'rare', tags: ['gate'], desc: 'Pad and bar bounces split balls 1 more time, and every split makes 1 more copy.', apply: (s) => { s.wallSplits += 1; s.mulBonus += 1; } },
+  { id: 'gatling', name: 'Gatling Cannon', rarity: 'rare', tags: [], desc: 'Cannon fire rate +60%.', cons: 'Shots spread wider', apply: (s) => { s.fireRate *= 1.6; s.spread *= 2.2; } },
   { id: 'stopwatch', name: 'Stopwatch', rarity: 'common', tags: ['guard'], desc: '+3 s on every timer.', apply: (s) => { s.timeBonus += 3; } },
   { id: 'overclock', name: 'Overclock', rarity: 'uncommon', tags: [], desc: 'Fire rate x2 in the last 10 s of a room.', apply: (s) => { s.overclock = true; } },
   { id: 'timethief', name: 'Time Thief', rarity: 'uncommon', tags: ['guard'], desc: 'Every 10 blocks destroyed: +1 s.', apply: (s) => { s.timeThief = true; } },
@@ -189,7 +200,7 @@ export function baseStats() {
     homing: 0, bulwark: 0, vampire: 0, surgeRate: 1,
     frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
     luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
-    zapDmg: 2, floorBounces: 0, springs: false, life: 7, brittle: 1, timeBonus: 0, timeMult: 1, crack: 1, blockDmg: 0, wreck: false, shrapnel: false, timeThief: false, overclock: false, recycle: 0, cap: 420, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
+    zapDmg: 2, floorBounces: 0, springs: false, life: 7, brittle: 1, fireBall: false, iceBall: false, stormBall: false, spectral: 0, poisonBall: false, bigBall: 0, barWidth: 1, cluster: false, comet: false, phantom: false, toxic: false, timeBonus: 0, timeMult: 1, crack: 1, blockDmg: 0, wreck: false, shrapnel: false, timeThief: false, overclock: false, recycle: 0, cap: 420, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
   };
 }
 
@@ -207,6 +218,16 @@ export function activeSets(itemIds) {
 // ---- named synergies: specific combos that unlock a new effect (some break the game on purpose) ----
 // needs: every group must be satisfied; a group is a list of ids (any one) and an optional copy count n.
 export const SYNERGIES = [
+  { id: 'comet', name: 'Comet', needs: [{ any: ['fireball'] }, { any: ['bigballs', 'powercore'] }],
+    desc: 'Fire balls explode on every block they hit.', apply: (s) => { s.comet = true; } },
+  { id: 'phantom', name: 'Phantom Storm', needs: [{ any: ['spectral'] }, { any: ['stormball', 'chain', 'tesla'] }],
+    desc: 'Spectral balls zap every block they pass through.', apply: (s) => { s.phantom = true; s.spectral += 1; } },
+  { id: 'toxic', name: 'Toxic Fire', needs: [{ any: ['poisonball'] }, { any: ['fireball', 'ember', 'inferno'] }],
+    desc: 'Burning blocks are poisoned too, and poison ticks twice as fast.', apply: (s) => { s.toxic = true; } },
+  { id: 'glacier', name: 'Shatter Point', needs: [{ any: ['iceball'] }, { any: ['bigballs', 'demolisher', 'powercore'] }],
+    desc: 'Chilled blocks below 25% HP shatter instantly.', apply: (s) => { s.shatterPoint = true; } },
+  { id: 'ballstorm', name: 'Ball Storm', god: true, needs: [{ any: ['multiball'] }, { any: ['widebars', 'padext', 'magnetgate'] }, { any: ['cluster', 'hotglass', 'prism'] }],
+    desc: 'Every pad and bar bounce splits, with no limit. GOD SYNERGY', apply: (s) => { s.wallSplits = 99; s.cap = Math.max(s.cap, 520); } },
   { id: 'phoenix', name: 'Phoenix', needs: [{ any: ['mitosis', 'queen', 'bounty'] }, { any: ['ember', 'inferno', 'napalm', 'firewall'] }],
     desc: 'Mini balls are born burning, and burning balls split more often.', apply: (s) => { s.phoenix = true; s.splitChance += 0.15; } },
   { id: 'thundergod', name: 'Thunder God', god: true, needs: [{ any: ['chain'] }, { any: ['static', 'staticrounds', 'sparkwall'] }, { any: ['tesla', 'thunder', 'conduit'] }],
@@ -282,6 +303,17 @@ export function computeStats(itemIds, active) {
 
 // ---- icons: 48x48 SVG drawn in white on a tag-coloured tile ----
 const G = {
+  fireball: '<circle cx="24" cy="28" r="12" fill="#fff"/><path d="M14 22c2-8 6-12 10-16 0 6 4 8 6 4 4 5 6 9 4 14" fill="#fff" opacity=".7"/>',
+  iceball: '<circle cx="24" cy="24" r="13" fill="#fff"/><path d="M24 14v20M15 19l18 10M33 19L15 29" stroke="#4CC3FF" stroke-width="2.5"/>',
+  stormball: '<circle cx="24" cy="24" r="13" fill="#fff"/><path d="M26 13l-7 12h6l-3 10 8-13h-6z" fill="#A866FF"/>',
+  spectral: '<path d="M12 40V22a12 12 0 0 1 24 0v18l-4-4-4 4-4-4-4 4-4-4z" fill="#fff" opacity=".85"/><circle cx="19" cy="22" r="2.5" fill="#5A6280"/><circle cx="29" cy="22" r="2.5" fill="#5A6280"/>',
+  poisonball: '<circle cx="24" cy="26" r="12" fill="#fff"/><circle cx="20" cy="24" r="2.5" fill="#22C97E"/><circle cx="28" cy="29" r="2" fill="#22C97E"/><path d="M24 4c3 4 4 6 4 8a4 4 0 0 1-8 0c0-2 1-4 4-8z" fill="#fff"/>',
+  bigballs: '<circle cx="28" cy="26" r="14" fill="#fff"/><circle cx="10" cy="36" r="5" fill="#fff" opacity=".7"/>',
+  powercore: '<circle cx="24" cy="24" r="14" fill="none" stroke="#fff" stroke-width="4"/><circle cx="24" cy="24" r="7" fill="#fff"/><path d="M24 2v6M24 40v6M2 24h6M40 24h6" stroke="#fff" stroke-width="3"/>',
+  widebars: '<rect x="4" y="20" width="40" height="9" rx="4.5" fill="#fff"/><path d="M10 14l-6 6 6 6M38 14l6 6-6 6" stroke="#fff" stroke-width="3" fill="none"/>',
+  cluster: '<circle cx="24" cy="20" r="9" fill="#fff"/><circle cx="12" cy="34" r="5" fill="#fff"/><circle cx="24" cy="38" r="4" fill="#fff"/><circle cx="36" cy="34" r="5" fill="#fff"/>',
+  multiball: '<circle cx="16" cy="18" r="8" fill="#fff"/><circle cx="32" cy="18" r="8" fill="#fff"/><circle cx="24" cy="33" r="8" fill="#fff"/>',
+  gatling: '<rect x="6" y="18" width="26" height="14" rx="4" fill="#fff"/><path d="M32 20h12M32 25h12M32 30h12" stroke="#fff" stroke-width="3"/>',
   stopwatch: '<circle cx="24" cy="27" r="15" fill="none" stroke="#fff" stroke-width="4"/><path d="M24 27V17M24 27l7 5M19 6h10" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
   overclock: '<circle cx="24" cy="26" r="15" fill="none" stroke="#fff" stroke-width="4"/><path d="M26 13l-8 14h7l-3 10 9-15h-7z" fill="#fff"/>',
   timethief: '<path d="M10 8h28M10 40h28M14 8c0 10 20 10 20 16s-20 6-20 16M34 8c0 10-20 10-20 16" stroke="#fff" stroke-width="3.5" fill="none"/><circle cx="36" cy="34" r="6" fill="#fff"/>',

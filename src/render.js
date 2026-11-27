@@ -101,11 +101,11 @@ function roundRect(g, x, y, w, h, r) {
 
 function unitSprite(u) {
   if (u.team === 0) {
-    const kind = u.champ ? 'champ' : u.golden ? (u.burn ? 'molten' : 'gold') : u.titan ? 'titan' : u.burn && u.frost ? 'steam' : u.burn && u.charged ? 'plasma' : u.frost && u.charged ? 'cryo' : u.burn ? 'burn' : u.frost ? 'frost' : 'p';
+    const kind = u.champ ? 'champ' : u.golden ? (u.burn ? 'molten' : 'gold') : u.titan ? 'titan' : u.pierce > 0 ? 'spectral' : u.poison && !u.burn && !u.frost ? 'poison' : u.burn && u.frost ? 'steam' : u.burn && u.charged ? 'plasma' : u.frost && u.charged ? 'cryo' : u.burn ? 'burn' : u.frost ? 'frost' : 'p';
     return sprite('b' + kind, 64, (g, S) => {
       const C = { champ: ['#FFD24D', '#C27A00', '#FFF4C2'], titan: ['#7FE3FF', '#2C7FBF', '#E2F9FF'], burn: ['#FFB35C', '#C8571E', '#FFE7C2'],
         frost: ['#A8E6FF', '#3D8FC7', '#F0FBFF'], gold: ['#FFD84D', '#C27A00', '#FFF6C2'], molten: ['#FFB21F', '#C2410C', '#FFF0B0'],
-        steam: ['#E8F6FF', '#8FA9C8', '#FFFFFF'], plasma: ['#FF5CD6', '#9B1F86', '#FFD3F4'], cryo: ['#7FD8FF', '#3B4FD9', '#E6FAFF'], p: [PAL.mint, PAL.mintDark, PAL.mintLight] }[kind] || [PAL.mint, PAL.mintDark, PAL.mintLight];
+        steam: ['#E8F6FF', '#8FA9C8', '#FFFFFF'], spectral: ['#D9C8FF', '#7A5CC8', '#FFFFFF'], poison: ['#9CF27A', '#2E8A3A', '#E8FFD9'], plasma: ['#FF5CD6', '#9B1F86', '#FFD3F4'], cryo: ['#7FD8FF', '#3B4FD9', '#E6FAFF'], p: [PAL.mint, PAL.mintDark, PAL.mintLight] }[kind] || [PAL.mint, PAL.mintDark, PAL.mintLight];
       drawBall(g, S, C[0], C[1], C[2]);
       if (kind === 'champ') { g.fillStyle = '#FFE16B'; g.strokeStyle = '#8A5200'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(22, 12); g.lineTo(25, 4); g.lineTo(29, 9); g.lineTo(32, 2); g.lineTo(35, 9); g.lineTo(39, 4); g.lineTo(42, 12); g.closePath(); g.fill(); g.stroke(); }
     });
@@ -599,6 +599,7 @@ function drawBlock(ctx, u, t, theme) {
   if (u.block === 'regrow' || u.regen) { ctx.fillStyle = '#7CF29A'; ctx.font = '11px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('+', x + s - 6, y + 11); }
   ctx.restore();
   if (t < u.slowUntil || t < (u.freezeUntil || 0)) { ctx.fillStyle = 'rgba(190,235,255,.45)'; roundRect(ctx, x, y, s, s, 8); ctx.fill(); }
+  if (u.poison) { ctx.fillStyle = `rgba(80,220,90,${0.15 + 0.03 * u.poison})`; roundRect(ctx, x, y, s, s, 8); ctx.fill(); }
   if (u.burnT > 0) { ctx.fillStyle = `rgba(255,150,50,${0.5 + 0.3 * Math.sin(t * 14)})`; ctx.beginPath(); ctx.arc(u.x + Math.sin(t * 11 + u.phase) * 6, y + 2, 5, 0, Math.PI * 2); ctx.fill(); }
   const fs = Math.round(u.r >= 18 ? 16 : 12);
   ctx.font = `${fs}px Lilita, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -618,6 +619,7 @@ function drawUnit(ctx, u, t) {
   const img = unitSprite(u);
   const hitA = u.hit && t - u.hit < 0.08;
   ctx.save();
+  if (u.team === 0 && u.pierce > 0) ctx.globalAlpha = 0.7;
   if (u.type === 'ghost') ctx.globalAlpha = u.phased ? 0.28 : 0.95;
   ctx.translate(u.x + (u.cstate === 'wind' ? (Math.random() - 0.5) * 5 : 0), u.y);
 

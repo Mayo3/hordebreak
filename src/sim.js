@@ -1172,6 +1172,7 @@ export function newStage(run) {
   st.turrets = []; st.rate = 0; st.formOn = false; st.hexSlots = []; st.bossAtk = [];
   st.gates = makeGates(st);
   st.obstacles = keepLaneOpen(st, makeObstacles(st));
+  for (const o of st.obstacles) if (o.kind === 'bouncer') o.w = Math.min(260, o.w * (run.stats.barWidth || 1));
   st.timeLimit = st.timeLeft = roomTime(def, run.stats) + (run.floorTime || 0);
   st.maxBalls = 0; st.blocksBroken = 0;
   if (def.type === 'boss') { applyDefenses(st, BOSSES[def.boss].phases[0].enter || []); st.blocksTotal = 0; }
@@ -1205,6 +1206,14 @@ function mkPlayer(st, x, y, hp, o = {}) {
     golden: !!o.golden, pure: !!o.pure,
     born: st.t, phase: R() * 6.28, dead: false, wave: -1,
   };
+  if (!o.pure) {
+    if (s.fireBall) u.burn = true;
+    if (s.iceBall) u.frost = true;
+    if (s.stormBall) u.charged = true;
+    if (s.poisonBall) u.poison = true;
+    if (s.spectral) u.pierce = s.spectral;
+    if (s.bigBall && !o.mini && !o.champ) u.r *= 1 + 0.35 * s.bigBall;
+  }
   if (!o.pure && s.combos && s.combos.length) {
     // bullet combos: a soldier with one element of a combo has a 50% chance to carry the other too
     for (const c of s.combos) {
@@ -1626,7 +1635,7 @@ function splitSoldier(st, u, fromLeftWall) {
   for (let k = 0; k < copies; k++) {
     const fan = (k + 1) * 0.22 * (k % 2 ? -1 : 1);
     const c = copySoldier(st, u, u.x + (fromLeftWall === true ? 6 : fromLeftWall === false ? -6 : 0), u.y + 4, { ang: base + fan });
-    if (c) { made++; c.splits = u.splits; c.forked = u.forked; c.golden = u.golden; }
+    if (c) { made++; c.splits = u.splits; c.forked = u.forked; c.golden = u.golden; c.rev = u.rev; c.poison = u.poison; c.pierce = u.pierce; }
     else if (s.mergeHp) { u.hp += s.mergeHp; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
   }
   if (s.midas && made) {
@@ -1634,6 +1643,7 @@ function splitSoldier(st, u, fromLeftWall) {
     if (st.midasAcc >= 8) { const n = Math.floor(st.midasAcc / 8); st.midasAcc -= n * 8; st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: u.x, y: u.y, n }); }
   }
   if (s.gateZap && R() < s.gateZap) zap(st, u.x, u.y, s.zapDmg, 1 + s.zapChain, 160);
+  if (s.cluster) { const m = mkPlayer(st, u.x, u.y, 1, { mini: true, depth: 9, sp: s.speed * 1.15, ang: (R() - 0.5) * 1.2 }); if (m) m.rev = u.rev; }
   ev(st, { t: 'gate', x: u.x, y: u.y });
 }
 
@@ -2233,7 +2243,11 @@ function blockHit(st, u, e, dx, dy, rr) {
     zap(st, u.x, u.y, s.zapDmg + 1 + (mode === 'plasma' ? 1 : 0), 3 + s.zapChain, 60, mode);
     if (mode) ev(st, { t: 'combo', id: mode, x: u.x, y: u.y, r: 40 });
   }
+  if (u.lastB === e && st.t - u.lastBT < 0.25) return false;   // still inside the block it just passed
   let dmg = blockDamage(st, u, e);
+  if (u.frost && e.block !== 'warded') { e.slowUntil = Math.max(e.slowUntil || 0, st.t + 2); e.slowF = s.chill; }
+  if (u.poison) e.poison = Math.min(10, (e.poison || 0) + 1);
+  if (s.comet && u.burn) explode(st, u.x, u.y, 38, s.burnDmg, 'fire');
   if (e.block === 'shielded' && u.y > e.y + 6 && Math.abs(u.x - e.x) < e.r * 0.8) { dmg = 0; ev(st, { t: 'ping', x: e.x, y: e.y + e.r }); }
   if (e.block === 'armor' && dmg < 2) { dmg *= 0.3; if (st.R() < 0.2) ev(st, { t: 'ping', x: e.x, y: e.y }); }
   if (u.burn) { e.burnT = 3; e.burnTick = e.burnTick || 0.6; }
@@ -2245,6 +2259,13 @@ function blockHit(st, u, e, dx, dy, rr) {
   }
   if (dmg > 0) hurtEnemy(st, e, dmg, 'fight');
   e.hitT = st.t;
+  if (s.shatterPoint && !e.dead && e.hp < e.maxHp * 0.25 && st.t < (e.slowUntil || 0)) { hurtEnemy(st, e, e.hp + 1, 'ice'); ev(st, { t: 'boom', x: e.x, y: e.y, r: 30, cause: 'ice' }); }
+  if (u.pierce > 0 && !e.dead) {
+    // spectral: glide through, damage done
+    u.pierce--; u.lastB = e; u.lastBT = st.t;
+    if (s.phantom) zap(st, e.x, e.y, s.zapDmg, 2 + s.zapChain, 90);
+    return false;
+  }
   if (e.dead && s.bountySplit && !u.bountied) { u.bountied = true; splitSoldier(st, u, null); }
   if (u.glance === undefined) u.glance = s.glance || 0;
   if (e.dead && u.glance > 0) { u.glance--; return false; }   // smash straight through
@@ -2268,6 +2289,7 @@ export function blockDamage(st, u, e) {
   if (st.t < (e.slowUntil || 0) || st.t < (e.freezeUntil || 0)) dmg += s.brittle;
   if (s.iceLine && e.y > 450) dmg += 1;
   if (s.midasTouch) dmg *= 1 + 0.08 * Math.floor(st.run.coins / 50);
+  if (s.bigBall && !u.mini) dmg += s.bigBall;
   return dmg;
 }
 function updateBlocks(st, dt) {
@@ -2302,6 +2324,8 @@ function updateBlocks(st, dt) {
       e.x = st.fort.x + Math.cos(o.ang) * o.rx; e.y = o.cy + Math.sin(o.ang) * o.ry;
     }
     if (thorn && e.y > 520) hurtEnemy(st, e, s.thornDmg / 2, 'thorn');
+    if (s.toxic && e.burnT > 0) e.poison = Math.max(e.poison || 0, 2);
+    if (e.poison) { e.poisonT = (e.poisonT || 0) - dt * (s.toxic ? 2 : 1); if (e.poisonT <= 0) { e.poisonT = 1; hurtEnemy(st, e, e.poison, 'poison'); } }
   }
 }
 function blockDied(st, e, cause) {
