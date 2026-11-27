@@ -494,6 +494,12 @@ function drawUnit(ctx, u, t) {
     ctx.fillStyle = t < (u.freezeUntil || 0) ? 'rgba(200,240,255,.7)' : 'rgba(120,210,255,.45)';
     ctx.beginPath(); ctx.arc(u.x, u.y, u.r * 1.05, 0, Math.PI * 2); ctx.fill();
   }
+  if (u.team === 1 && u.burnT > 0) {
+    for (let k = 0; k < 2; k++) {
+      ctx.fillStyle = k ? 'rgba(255,220,90,.85)' : 'rgba(255,120,40,.8)';
+      ctx.beginPath(); ctx.arc(u.x + Math.sin(t * 13 + k * 2 + u.phase) * u.r * 0.5, u.y - u.r * (0.6 + 0.3 * Math.sin(t * 9 + k)), u.r * (0.35 - k * 0.12), 0, Math.PI * 2); ctx.fill();
+    }
+  }
   if (u.team === 1 && u.warded && t - u.warded < 0.15) {
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(u.x, u.y, u.r + 6, 0, Math.PI * 2); ctx.stroke();
   }
@@ -616,7 +622,7 @@ function drawPuzzle(ctx, st, now) {
   const bw = 300, bx = W / 2 - bw / 2, by = 56;
   ctx.fillStyle = 'rgba(20,20,60,.75)'; roundRect(ctx, bx, by, bw, 34, 17); ctx.fill();
   ctx.font = '17px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-  ctx.fillText(`${P.name.toUpperCase()} · SHOTS ${P.ammo} · LEFT ${left}`, W / 2, by + 23);
+  ctx.fillText(`${P.name.toUpperCase()} · SHOTS ${P.ammo}/${P.maxAmmo} · CRYSTALS ${left}`, W / 2, by + 23);
 }
 
 function drawFort(ctx, st, now) {
@@ -683,6 +689,14 @@ function drawFort(ctx, st, now) {
       ctx.fillStyle = boss ? '#FFC83D' : '#FF4D4D';
       ctx.beginPath(); ctx.moveTo(tx, ty - 44); ctx.quadraticCurveTo(tx + 14, ty - 44 + wave, tx + 28, ty - 38); ctx.quadraticCurveTo(tx + 14, ty - 32 - wave, tx, ty - 30); ctx.fill();
     }
+  }
+  // fire on the fort: one flame per burn stack
+  const burns = (f.burns || []).filter((b) => b > st.t).length;
+  for (let k = 0; k < burns; k++) {
+    const bx = FL + 20 + ((k * 61) % Math.max(40, (FR - FL - 40))), by = bot - 30 - (k % 3) * 22;
+    const fl = 8 + Math.sin(now * 12 + k) * 3;
+    ctx.fillStyle = 'rgba(255,120,40,.85)'; ctx.beginPath(); ctx.ellipse(bx, by, fl * 0.7, fl * 1.3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,230,120,.9)'; ctx.beginPath(); ctx.ellipse(bx, by + 3, fl * 0.35, fl * 0.7, 0, 0, Math.PI * 2); ctx.fill();
   }
   // the enemy cannon: shows where the next group will come out
   if (st.turretX !== undefined) {

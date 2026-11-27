@@ -66,7 +66,12 @@ function aimAt(p) {
   const cx = st ? st.cannon.x : W / 2;
   input.angle = Math.max(-1.48, Math.min(1.48, Math.atan2(p.x - cx, Math.max(4, CANNON_Y - p.y))));
 }
-const endDrag = (e) => { if (drag && e.pointerId === drag.id) { drag = null; input.firing = false; if (st) st.aiming = false; } };
+const endDrag = (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag = null; input.firing = false;
+  if (st && st.puzzle && mode === 'play') input.shoot = true;   // puzzles: release to fire one aimed shot
+  if (st) st.aiming = false;
+};
 stageEl.addEventListener('pointerup', endDrag);
 stageEl.addEventListener('pointercancel', endDrag);
 function toLocal(e) { const r = stageEl.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
@@ -79,6 +84,7 @@ window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'paused') resume(); }
   if (e.code === 'KeyE' || e.code === 'ShiftLeft') input.surge = true;
+  if (e.code === 'Space' && st && st.puzzle && mode === 'play') input.shoot = true;
   if (mode === 'play' && (e.code === 'Space' || e.code.startsWith('Arrow'))) hideHint();
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -335,7 +341,7 @@ function startStage() {
   updateHud(true);
   const def = st.def;
   const kick = def.type === 'boss' ? 'BOSS' : def.type === 'elite' ? 'ELITE' : def.type === 'puzzle' ? 'PUZZLE' : `FLOOR ${def.floor + 1} · ROOM ${def.room + 1}`;
-  if (st.puzzle) banner(kick, st.puzzle.name.toUpperCase(), st.puzzle.tip, 'boss');
+  if (st.puzzle) banner(kick, st.puzzle.name.toUpperCase(), st.puzzle.tip + ' · drag to aim, release to shoot', 'boss', 2600);
   else banner(kick, def.name.toUpperCase(), def.boss ? BOSSES[def.boss].tip : def.type === 'elite' ? 'Tougher enemies, bigger reward' : '', def.type);
   hintShown = true; hideHint();
   if (run.floor === 0 && run.room === 0 && save.runs <= 3) { $('hint').classList.remove('hidden'); hintShown = true; }
@@ -916,6 +922,7 @@ function handleEvents(s, live) {
       case 'chargeWarn': fx.text(e.x, e.y - 24, '!', '#FF9A3D', 30, 0.8); if (live) sfx.warn(); break;
       case 'shieldBlock': if (Math.random() < 0.3) fx.burst(e.x, e.y, '#E6E9EF', 3, 80, 3, 0.25); break;
       case 'glance': if (Math.random() < 0.4) fx.ring(e.x, e.y, 18, '#FFFFFF', 0.2, 3); break;
+      case 'fortBurn': if (Math.random() < 0.5) fx.burst(st.fort.x + (Math.random() - 0.5) * st.fort.w, FORT_Y - 30, '#FF8A2E', 3, 70, 3, 0.4, -60); break;
       case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
       case 'crate': {
         const col = e.style === 'hedge' ? '#7CD86A' : e.style === 'ice' ? '#CFEFFF' : e.style === 'flesh' ? '#FF7FA8' : '#E0A35A';
@@ -965,14 +972,14 @@ function frame(now) {
     const kl = keys.has('KeyZ') || keys.has('ArrowLeft') || keys.has('KeyA'), kr = keys.has('KeyX') || keys.has('ArrowRight') || keys.has('KeyD');
     if (kl) input.angle = Math.max(-1.48, (input.angle || 0) - 1.6 * real);
     if (kr) input.angle = Math.min(1.48, (input.angle || 0) + 1.6 * real);
-    st.aiming = !!drag || kl || kr;
-    const inp = { aimX: input.aimX, angle: input.angle, firing: st.puzzle ? input.firing || kbFire : true, surge: input.surge };
+    st.aiming = !!drag || kl || kr || !!st.puzzle;
+    const inp = { aimX: input.aimX, angle: input.angle, firing: !st.puzzle, shoot: input.shoot, surge: input.surge };
     acc += real * timeScale;
     let n = 0;
     while (acc >= DT && n++ < 5) {
       acc -= DT;
       step(st, DT, inp);
-      inp.surge = false; input.surge = false;
+      inp.surge = false; input.surge = false; inp.shoot = false; input.shoot = false;
       handleEvents(st, true);
     }
     if (n >= 5) acc = 0;

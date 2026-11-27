@@ -73,21 +73,25 @@ export function makeDoors(run) {
   if (run.room === 0) return [{ type: 'battle', reward: battleReward() }];
   const used = run.floorUsed || {};
   const w = {
-    battle: 40, elite: run.room >= 2 ? 20 : 0, treasure: used.treasure ? 0 : 13, locked: used.locked ? 0 : 11,
-    shop: run.room >= 2 && !used.shop ? 16 : 0, puzzle: (used.puzzle || 0) < 2 ? 16 : 0,
+    battle: 40, elite: run.room >= 2 ? 20 : 0, treasure: used.treasure ? 0 : 7, locked: used.locked ? 0 : 9,
+    shop: run.room >= 2 && !used.shop && !used.shopSeen ? 16 : 0, puzzle: (used.puzzle || 0) < 2 ? 16 : 0,
   };
   const n = 2 + (R() < 0.45 ? 1 : 0);
   const doors = [];
   // the step before the boss always offers the shop if you haven't been to one
-  if (run.room === STEPS - 2 && !used.shop) doors.push({ type: 'shop', reward: null });
+  if (run.room === STEPS - 2 && !used.shop && !used.shopSeen) doors.push({ type: 'shop', reward: null });
   for (let guard = 0; doors.length < n && guard < 40; guard++) {
     let tot = 0; for (const k in w) tot += w[k];
     let roll = R() * tot, type = 'battle';
     for (const k in w) { roll -= w[k]; if (roll <= 0) { type = k; break; } }
-    const reward = type === 'battle' ? battleReward() : type === 'elite' || type === 'puzzle' || type === 'treasure' || type === 'locked' ? 'item' : null;
+    let reward = type === 'battle' ? battleReward() : type === 'treasure' || type === 'locked' ? 'item' : null;
+    if (type === 'elite') reward = R() < 0.4 ? 'item' : R() < 0.5 ? 'key' : 'shard';
+    if (type === 'puzzle') reward = R() < 0.3 ? 'item' : ['coins', 'key', 'shard'][Math.floor(R() * 3)];   // item = Perfect Shot puzzle
     if (doors.some((d) => d.type === type && (type !== 'battle' || d.reward === reward))) continue;
     doors.push({ type, reward });
   }
+  // a shop shows up once per floor: taken or skipped, it won't be offered again
+  if (doors.some((d) => d.type === 'shop')) { run.floorUsed = run.floorUsed || {}; run.floorUsed.shopSeen = true; }
   return doors;
 }
 
@@ -414,7 +418,7 @@ function makeObstacles(st) {
     const pick = LAYOUTS[1 + Math.floor(R() * (LAYOUTS.length - 1))];
     out.push(...layoutObstacles(st, R() < 0.15 ? 'open' : pick, ROW_A));
     // a locked chest in a small vault: break the crate door, then bring a key
-    if (R() < (def.type === 'elite' ? 0.55 : 0.3)) {
+    if (R() < (def.type === 'elite' ? 0.35 : 0.18)) {
       // never in the fort's own column: the chest is a side trip, not a wall between you and the fort
       const xs = [197, 343].filter((cx) => Math.abs(cx - st.fort.x) > 70).sort(() => R() - 0.5);
       const x = xs.find((cx) => out.every((o) => (Math.abs(o.y - 380) > 70 || Math.abs(o.x - cx) > 110)
@@ -609,30 +613,35 @@ export function previewDoor(run, door) {
 
 // ---------------- puzzle rooms: no enemies, limited shots, break the targets ----------------
 export const PUZZLES = {
-  crystals: { name: 'Crystal Cave', tip: 'Break all 3 crystals before your shots run out' },
-  gallery: { name: 'Shooting Gallery', tip: 'The crystals move. Time your shots' },
-  sequence: { name: 'Rune Lock', tip: 'Hit the switches in order: 1, 2, 3' },
+  crystals: { name: 'Crystal Cave', tip: 'Break every crystal. Only 3 shots to spare' },
+  gallery: { name: 'Shooting Gallery', tip: 'The crystals move. Only 3 shots to spare' },
+  sequence: { name: 'Rune Lock', tip: 'Hit the switches in order. A wrong hit resets them' },
+  perfect: { name: 'Perfect Shot', tip: 'One shot per crystal. Every shot must count' },
 };
 function makePuzzleStage(st) {
   const L = st.L = makeRng(hashStr(`${st.run.seed}:${st.run.floor}:${st.run.room}:puzzle`));
   const f = st.def.floor;
-  const kind = ['crystals', 'gallery', 'sequence'][Math.floor(L() * 3)];
+  const perfect = st.run.cur && st.run.cur.reward === 'item';
+  const kind = perfect ? 'perfect' : ['crystals', 'gallery', 'sequence'][Math.floor(L() * 3)];
   st.fort.w = 0; st.fort.x = W / 2; st.fort.hp = st.fort.maxHp = 1e9;
   st.rate = 0; st.hexSlots = [];
-  const hp = kind === 'sequence' ? 2 + f : 5 + 3 * f;
+  const n = kind === 'gallery' ? 3 + (f >= 2 ? 1 : 0) : 4 + (f >= 2 ? 1 : 0);
   const targets = [];
-  const ys = [220, 386, 560].sort(() => L() - 0.5);
-  for (let k = 0; k < 3; k++) {
-    const x = 80 + L() * 380;
-    const t = { x, y: ys[k], bx: x, r: kind === 'sequence' ? 20 : 22, hp, maxHp: hp, order: k + 1, range: kind === 'gallery' ? 120 + L() * 60 : 0, speed: 0.8 + L() * 0.8, phase: L() * 6.28 };
-    if (kind === 'gallery') t.y = [230, 300, 386][k];
+  const ys = [215, 300, 386, 470, 560].sort(() => L() - 0.5);
+  for (let k = 0; k < n; k++) {
+    // spread across the lane; some sit near the walls so they need a bank shot
+    const x = k % 2 ? 50 + L() * 120 : 370 + L() * 120;
+    const t = { x: k === 2 ? 200 + L() * 140 : x, y: ys[k], r: kind === 'sequence' ? 18 : 17, hp: 1, maxHp: 1, order: k + 1, range: kind === 'gallery' ? 110 + L() * 60 : 0, speed: 0.9 + L() * 0.9, phase: L() * 6.28 };
+    t.bx = t.x;
+    if (kind === 'gallery') t.y = [220, 300, 386, 470][k];
     targets.push(t);
   }
-  st.puzzle = { kind, name: PUZZLES[kind].name, tip: PUZZLES[kind].tip, targets, next: 1, ammo: kind === 'sequence' ? 34 : 34, maxAmmo: 34 };
+  const ammo = kind === 'perfect' ? n : n + 3;
+  st.puzzle = { kind, name: PUZZLES[kind].name, tip: PUZZLES[kind].tip, targets, next: 1, ammo, maxAmmo: ammo, single: true };
   st.gates = makeGates(st);
   // cover: something in front of some targets
   const out = [];
-  for (const t of targets) if (kind !== 'gallery' && L() < 0.4) {
+  for (const t of targets) if (kind !== 'gallery' && L() < 0.5) {
     out.push(L() < 0.5 ? { kind: 'wall', x: t.x, y: t.y + 52, w: 70, h: 18 } : { kind: 'bumper', x: t.x + (L() - 0.5) * 30, y: t.y + 60, r: 18 });
   }
   for (const o of out) { o.maxHp = o.hp; o.flash = 0; o.hit = -1; }
@@ -875,8 +884,29 @@ function updateFormations(st, dt) {
 }
 
 // ---------------- special enemy behaviour ----------------
+function updateBurns(st, dt) {
+  const s = st.run.stats;
+  for (const e of st.enemies) {
+    if (e.dead || !(e.burnT > 0)) continue;
+    e.burnT -= dt; e.burnTick -= dt;
+    if (e.burnTick <= 0) { e.burnTick = 0.6; hurtEnemy(st, e, s.burnDmg, 'burn'); }
+  }
+  const f = st.fort;
+  if (f.burns && f.burns.length) {
+    f.burns = f.burns.filter((b) => b > st.t);
+    f.burnTick = (f.burnTick || 0.5) - dt;
+    if (f.burnTick <= 0 && f.burns.length && f.shieldT <= 0) {
+      f.burnTick = 0.5;
+      const dmg = f.burns.length * 0.6 * s.burnDmg;
+      f.hp -= dmg; f.lastHit = st.t;
+      ev(st, { t: 'fortBurn', n: f.burns.length });
+    }
+  }
+}
+
 function updateEnemyTricks(st, dt) {
   const R = st.R;
+  updateBurns(st, dt);
   for (const e of st.enemies) {
     if (e.dead) continue;
     if (e.type === 'shaman') {
@@ -1270,7 +1300,8 @@ export function step(st, dt, input) {
   const want = typeof input.angle === 'number' ? input.angle : Math.atan2((input.aimX ?? CANNON_X) - CANNON_X, CANNON_Y - (st.aimY || 300));
   const ta = clamp(want, -1.48, 1.48);
   st.cannon.ang += clamp(ta - st.cannon.ang, -5 * dt, 5 * dt);
-  if (input.firing && st.t >= st.stunUntil) {
+  if (st.puzzle) { if (input.shoot && !st.result) { st.cannon.ang = ta; fire(st); } }
+  else if (input.firing && st.t >= st.stunUntil) {
     st.shotTimer -= dt;
     let guard = 0;
     while (st.shotTimer <= 0 && guard++ < 4) { fire(st); st.shotTimer += 1 / fireRate(st); }
@@ -1486,6 +1517,7 @@ export function step(st, dt, input) {
     if (u.y <= FORT_Y) {
       u.dead = true;
       const dmg = fort.shieldT > 0 ? 0 : u.hp * s.siege * (u.champ ? 1.5 : 1) * (u.echo ? 2 : 1) * (s.midasTouch ? 1 + 0.08 * Math.floor(run.coins / 50) : 1);
+      if (u.burn && dmg > 0) { fort.burns = (fort.burns || []).filter((b) => b > st.t); if (fort.burns.length < 12) fort.burns.push(st.t + 3.5); }
       fort.hp -= dmg; fort.flash = 1; fort.shake = Math.min(1, fort.shake + 0.15); fort.lastHit = st.t;
       ev(st, { t: 'fortHit', x: u.x, dmg, big: u.titan || u.champ });
       if (s.recycle && !u.champ && R() < s.recycle) mkPlayer(st, st.cannon.x, CANNON_Y - 40, s.unitHp, { ang: (R() - 0.5) * 0.3 });
@@ -1504,6 +1536,7 @@ export function step(st, dt, input) {
             if (u.charged) { u.charged = false; zap(st, u.x, u.y, s.zapDmg + 1, 3 + s.zapChain, 60); if (e.dead) continue; }
             const d = Math.min(u.hp, e.hp);
             const front = e.type === 'shield' && u.y > e.y + 2;              // shields block hits from below
+            if (u.burn) { e.burnT = 3; e.burnTick = e.burnTick || 0.6; }
             hurtEnemy(st, e, front ? 1 : d, 'fight');
             if (s.bountySplit && e.dead && !u.bountied && u.hp > d) { u.bountied = true; splitSoldier(st, u, null); }
             if (front) ev(st, { t: 'shieldBlock', x: e.x, y: e.y + e.r });
