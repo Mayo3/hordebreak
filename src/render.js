@@ -272,6 +272,7 @@ function ambient(ctx, T, now) {
 function drawObstacles(ctx, st, now) {
   const T = THEMES[st.def.theme] || THEMES[0];
   for (const o of st.obstacles || []) {
+    if (!(o.flash >= 0)) o.flash = 0;
     if (o.kind === 'lava') {
       const g = ctx.createRadialGradient(o.x, o.y, 4, o.x, o.y, o.w * 0.6);
       g.addColorStop(0, '#FFE07A'); g.addColorStop(0.45, '#FF7A2E'); g.addColorStop(1, '#C2361E');

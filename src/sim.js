@@ -1026,7 +1026,7 @@ export function traceRay(st, angle, sp) {
     x += vx * stepLen; y += vy * stepLen; tp--;
     if (x < LANE_L + 9 || x > LANE_R - 9) {
       const left = x < LANE_L + 9;
-      if (!onPad(st, left, y)) { pts.push([left ? LANE_L + 9 : LANE_R - 9, y]); return { pts, end: 'blocked', x: left ? LANE_L + 9 : LANE_R - 9, y, firstBounce }; }
+      if (!onPad(st, left, y)) { pts.push([left ? LANE_L + 9 : LANE_R - 9, y]); return { pts, end: 'blocked', x: left ? LANE_L + 9 : LANE_R - 9, y, firstBounce, blockHits }; }
       x = left ? LANE_L + 9 : LANE_R - 9; vx = (left ? 1 : -1) * Math.abs(vx);
       pts.push([x, y]); if (!firstBounce) firstBounce = [x, y];
     }
@@ -1050,7 +1050,7 @@ export function traceRay(st, angle, sp) {
     }
     if (y < FORT_Y - 30) { pts.push([x, y]); return { pts, end: 'top', x, y, firstBounce, blockHits }; }
     if (reflect && vy > 0 && y > CANNON_Y - 60) {
-      if (floorB++ >= s.floorBounces) { pts.push([x, y]); return { pts, end: 'blocked', x, y, firstBounce }; }
+      if (floorB++ >= s.floorBounces) { pts.push([x, y]); return { pts, end: 'blocked', x, y, firstBounce, blockHits }; }
       vy = -vy; pts.push([x, y]);
     }
     for (const o of st.obstacles) {
@@ -1069,7 +1069,7 @@ export function traceRay(st, angle, sp) {
         continue;
       }
       if (o.range) continue;                                   // sliding walls: depends on timing
-      if (o.kind === 'bumper' && Math.hypot(o.x - x, o.y - y) < o.r + 9) { pts.push([x, y]); return { pts, end: 'bumper', x, y, firstBounce }; }
+      if (o.kind === 'bumper' && Math.hypot(o.x - x, o.y - y) < o.r + 9) { pts.push([x, y]); return { pts, end: 'bumper', x, y, firstBounce, blockHits }; }
       const solid = o.kind === 'wall' || o.kind === 'bouncer' || o.kind === 'crate' || o.kind === 'chest' || (o.kind === 'door' && !o.open) || o.kind === 'spikes' || o.kind === 'lava';
       if (solid && Math.abs(o.x - x) < o.w / 2 + 9 && Math.abs(o.y - y) < o.h / 2 + 9) {
         if (reflect && (o.kind === 'bouncer' || (o.kind === 'wall' && o.style !== 'vault'))) {
@@ -1086,12 +1086,12 @@ export function traceRay(st, angle, sp) {
           pts.push([x, y]); if (!firstBounce && o.kind === 'bouncer') firstBounce = [x, y];
           break;
         }
-        pts.push([x, y]); return { pts, end: 'blocked', x, y, firstBounce };
+        pts.push([x, y]); return { pts, end: 'blocked', x, y, firstBounce, blockHits };
       }
     }
-    for (const t of targets) if (Math.hypot(x - t.x, y - t.y) < t.r + 8.5) { pts.push([x, y]); return { pts, end: 'hit', target: t, x, y, firstBounce }; }
+    for (const t of targets) if (Math.hypot(x - t.x, y - t.y) < t.r + 8.5) { pts.push([x, y]); return { pts, end: 'hit', target: t, x, y, firstBounce, blockHits }; }
   }
-  return { pts, end: 'top', x, y, firstBounce };
+  return { pts, end: 'top', x, y, firstBounce, blockHits };
 }
 
 // Best angle to hit a target in a puzzle (centre of the widest window of angles that work),
@@ -1141,8 +1141,8 @@ function puzzleHit(st, u) {
 export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
-  const mult = def.type === 'boss' ? (def.floor === 0 ? 0.7 : 0.85) : def.type === 'elite' ? 0.75 : 1;
-  const fortHp = Math.round(def.type === 'boss' ? 250 * Math.pow(d, 1.35) * mult : 68 * Math.pow(d, 2.05) * mult);
+  const mult = def.type === 'boss' ? (def.floor === 0 ? 0.9 : def.floor === 1 ? 0.75 : 0.85) : def.type === 'elite' ? 0.75 : 1;
+  const fortHp = Math.round(def.type === 'boss' ? 140 * Math.pow(d, 1.35) * mult : 68 * Math.pow(d, 2.05) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -1802,7 +1802,7 @@ function bossAttack(st, a) {
 // Boss defences: blocks, shields and obstacles that stand between you and the boss.
 function applyDefenses(st, list) {
   const R = st.R, f = st.def.floor, fx = st.fort.x;
-  const hp = blockBaseHp(st.def) * 1.4;
+  const hp = blockBaseHp(st.def) * 0.9;
   st.regenAll = false; st.bossSpeed = 1;
   for (const k of list) {
     if (k === 'wall' || k === 'magmaWall' || k === 'iceWall') {
@@ -1810,14 +1810,14 @@ function applyDefenses(st, list) {
       const y = 300 + Math.floor(R() * 2) * 50;
       for (let c = -3; c <= 3; c++) if (R() > 0.15) mkBlock(st, k === 'iceWall' && c % 2 ? 'ice' : kind, W / 2 + c * 50, y, hp);
     }
-    if (k === 'plates') for (let c = -2; c <= 2; c++) mkBlock(st, 'armor', fx + c * 48, 238, hp * 1.3, { regen: true });
+    if (k === 'plates') for (let c = -2; c <= 2; c++) mkBlock(st, f >= 3 ? 'armor' : 'stone', fx + c * 48, 238, hp * (f >= 3 ? 1.1 : 0.9), { regen: true });
     if (k === 'orbit' || k === 'orbit2') {
       const n = k === 'orbit2' ? 8 : 6, spd = (k === 'orbit2' ? 1.1 : 0.7) * (R() < 0.5 ? 1 : -1);
       for (let i = 0; i < n; i++) mkBlock(st, 'stone', fx, 300, hp * 0.8, { orbit: { ang: (i / n) * Math.PI * 2, spd, rx: 150, ry: 70, cy: 300 } });
     }
     if (k === 'charged') for (let c = -2; c <= 2; c++) mkBlock(st, c % 2 ? 'charged' : 'stone', W / 2 + c * 70, 330, hp);
     if (k === 'shifters') for (let i = 0; i < 6; i++) mkBlock(st, 'shift', BX0 + Math.floor(R() * BCOLS) * BCELL, 300 + Math.floor(R() * 3) * 50, hp);
-    if (k === 'shield') { const shp = Math.round(hp * 5); st.shield = { x: fx, w: 170, hp: shp, maxHp: shp, down: 0 }; }
+    if (k === 'shield') { const shp = Math.round(hp * 3); st.shield = { x: fx, w: 170, hp: shp, maxHp: shp, down: 0 }; }
     if (k === 'spinner') st.obstacles.push({ kind: 'spinner', x: 120 + R() * 300, y: 420 + R() * 120, len: 130, ang: R() * 3, spd: (1.2 + 0.3 * f) * (R() < 0.5 ? 1 : -1), phasePiece: true });
     if (k === 'hole') st.obstacles.push({ kind: 'hole', x: R() < 0.5 ? 140 : 400, y: 430 + R() * 100, r: 24, phasePiece: true });
     if (k === 'bars') st.obstacles.push({ kind: 'bouncer', x: 140, y: 560, w: 110, h: 16, phasePiece: true }, { kind: 'bouncer', x: 400, y: 560, w: 110, h: 16, phasePiece: true });
@@ -1948,7 +1948,7 @@ export function step(st, dt, input) {
   // enemy spawns
   if (st.t > 1.2) {
     let rate = st.rate;
-    if (st.t > 30) { rate *= 1 + 0.04 * (st.t - 30); if (!st.enraged) { st.enraged = true; ev(st, { t: 'enrage' }); } }
+    if (st.t > 30 && rate > 0) { rate *= 1 + 0.04 * (st.t - 30); if (!st.enraged) { st.enraged = true; ev(st, { t: 'enrage' }); } }
     const total = rate * (st.formOn ? 0.5 : 1) * dt;
     for (const tu of st.turrets) {
       tu.acc += total * tu.share;
@@ -2446,16 +2446,18 @@ export function autoAim(st) {
   const s = st.run.stats;
   if (st.aimCache && st.t - st.aimCache[0] < 0.5) return st.aimCache[1];
   let best = 0, bv = -1;
-  for (let a = -1.0; a <= 1.0; a += 0.05) {
-    // follow the real bounces (pads, walls, bars, floor) and prefer shots that end on the fort
+  const score = (a) => {
     const t = traceRay(st, a);
     const bounces = t.pts.filter(Boolean).length - 2;
-    let v = 1 + 0.6 * Math.min(Math.max(0, bounces), s.wallSplits + (s.springs ? 2 : 0));
-    if (st.noFort) v = ((t.blockHits || 0) * 2 + v * 0.3 + st.R() * 0.5) * (t.end === 'blocked' ? 0.3 : 1);
-    else {
-      v /= 1 + 0.25 * Math.max(0, bounces);
-      if (t.end !== 'top' || Math.abs(t.x - st.fort.x) > st.fort.w / 2 - 10) v *= 0.2 + 0.3 * (t.blockHits || 0);
-    }
+    const hitsBoss = !st.noFort && t.end === 'top' && Math.abs(t.x - st.fort.x) < st.fort.w / 2 - 10;
+    let v = (t.blockHits || 0) * 2 + (hitsBoss ? 6 : 0) + 0.3 * Math.min(Math.max(0, bounces), s.wallSplits + 1);
+    if (t.end === 'blocked' && !t.blockHits) v *= 0.3;
+    return v;
+  };
+  for (let a = -1.0; a <= 1.0; a += 0.05) {
+    // robust shots only: the worst of the angle and its neighbours (the cannon spreads its shots)
+    const c = score(a), l = score(a - 0.05), r = score(a + 0.05);
+    const v = (st.noFort ? c * 0.6 + (l + r) * 0.2 : Math.min(c, l, r)) + st.R() * 0.4;
     if (v > bv) { bv = v; best = a; }
   }
   st.aimCache = [st.t, best];
