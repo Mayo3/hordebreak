@@ -122,6 +122,8 @@ export const RUNES = [
 ];
 // wall-bounce items and trade-off items (a good side and a bad side, shown in red)
 ITEMS.push(
+  { id: 'rubbersoldiers', name: 'Rubber Soldiers', rarity: 'uncommon', tags: ['titan'], desc: 'Soldiers glance off the first enemy they hit (lose only 1 HP) and keep going.', apply: (s) => { s.glance = Math.max(s.glance || 0, 1); } },
+  { id: 'pinball', name: 'Pinball Core', rarity: 'rare', tags: ['swarm'], desc: 'Soldiers glance off up to 3 enemies, losing only 1 HP each time.', apply: (s) => { s.glance = 3; } },
   { id: 'ricochet', name: 'Ricochet Rounds', rarity: 'uncommon', tags: ['swarm'], desc: 'The first time a soldier bounces off a wall it splits in two.', apply: (s) => { s.wallSplit = true; } },
   { id: 'sparkwall', name: 'Spark Walls', rarity: 'uncommon', tags: ['storm'], desc: 'Wall bounces fire a bolt at the nearest enemy.', apply: (s) => { s.wallZap = true; } },
   { id: 'firewall', name: 'Firewalls', rarity: 'common', tags: ['fire'], desc: 'Soldiers catch fire when they bounce off a wall.', apply: (s) => { s.wallFire = true; } },
@@ -157,7 +159,7 @@ export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((it) => [it.id, it]));
 
 export function baseStats() {
   return {
-    fireRate: 5.2, shots: 1, spread: 0.09, unitHp: 1, speed: 215, siege: 1, coinMult: 1,
+    fireRate: 3.6, shots: 1, spread: 0.09, unitHp: 1, speed: 215, siege: 1, coinMult: 1,
     splitChance: 0, splitDepth: 1, miniSpeed: 1.25, miniPerShot: 0,
     burnChance: 0, burnRadius: 34, burnDmg: 1, wildfire: false,
     zapOnDeath: 0, zapChain: 0, gateZap: 0, teslaEvery: 0, tempest: false,
@@ -319,6 +321,8 @@ const G = {
   a_repair: '<rect x="10" y="18" width="28" height="16" rx="6" fill="#fff"/><path d="M6 14h12M30 14h12" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M24 22v8M20 26h8" stroke="#2EC9E6" stroke-width="3"/>',
   a_goldrush: '<circle cx="18" cy="28" r="10" fill="#fff"/><circle cx="30" cy="20" r="10" fill="#fff" opacity=".8"/><path d="M38 6v8M34 10h8" stroke="#fff" stroke-width="3"/>',
   hex: '<circle cx="24" cy="22" r="13" fill="#fff"/><circle cx="19" cy="21" r="3" fill="#2E0A5C"/><circle cx="29" cy="21" r="3" fill="#2E0A5C"/><path d="M17 36h14v6H17z" fill="#fff"/>',
+  rubbersoldiers: '<circle cx="24" cy="30" r="10" fill="#fff"/><path d="M10 18c4-8 10-12 14-12s10 4 14 12" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>',
+  pinball: '<circle cx="24" cy="24" r="9" fill="#fff"/><path d="M6 40l8-8M42 40l-8-8M6 8l8 8M42 8l-8 8" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
   ricochet: '<path d="M6 40L24 8l18 32" stroke="#fff" stroke-width="4" fill="none" stroke-linejoin="round"/><circle cx="24" cy="8" r="5" fill="#fff"/><path d="M38 4v40" stroke="#fff" stroke-width="3" stroke-dasharray="4 4"/>',
   sparkwall: '<rect x="4" y="6" width="8" height="36" rx="3" fill="#fff"/><path d="M28 8l-10 16h8l-4 16 14-20h-8l4-12z" fill="#fff"/>',
   firewall: '<rect x="4" y="6" width="8" height="36" rx="3" fill="#fff"/><path d="M30 6c7 8 10 12 10 18a10 10 0 0 1-20 0c0-4 2-7 4-9 0 3 2 5 3 5-1-6 1-10 3-14z" fill="#fff"/>',

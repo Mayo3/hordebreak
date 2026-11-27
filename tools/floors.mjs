@@ -20,9 +20,9 @@ await page.goto(URL, { waitUntil: 'networkidle0' });
 await page.evaluate(() => document.getElementById('playBtn').click());
 await wait(600);
 for (let f = 0; f < 6; f++) {
-  await page.evaluate((f) => { const hb = window.__hb; hb.run.floorsMax = 6; hb.run.coreHp = hb.run.coreMax = 999; hb.goto(f, f === 0 ? 1 : 3); hb.input.firing = true; }, f);
+  await page.evaluate((f) => { const hb = window.__hb; hb.run.floorsMax = 6; hb.run.coreHp = hb.run.coreMax = 999; hb.goto(f, f === 0 ? 1 : 3, f % 2 ? 'elite' : 'battle'); hb.input.firing = true; }, f);
   const t = Date.now();
-  while (Date.now() - t < 4500) { await page.evaluate((x) => { window.__hb.input.aimX = x; }, 270 + Math.sin(Date.now() / 500) * 160); await wait(100); }
+  while (Date.now() - t < 7000) { await page.evaluate((x) => { window.__hb.input.aimX = x; }, 270 + Math.sin(Date.now() / 500) * 160); await wait(100); }
   await page.screenshot({ path: `${OUT}floor${f + 1}.png` });
   console.log('floor', f + 1, await page.evaluate(() => window.__hb.st.obstacles.map((o) => o.style || o.kind).join(',')));
 }

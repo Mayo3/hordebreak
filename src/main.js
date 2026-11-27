@@ -65,7 +65,7 @@ stageEl.addEventListener('pointermove', (e) => {
 });
 function aimAt(p) {
   const cx = st ? st.cannon.x : W / 2;
-  input.angle = Math.max(-0.85, Math.min(0.85, Math.atan2(p.x - cx, Math.max(30, CANNON_Y - p.y))));
+  input.angle = Math.max(-1.48, Math.min(1.48, Math.atan2(p.x - cx, Math.max(4, CANNON_Y - p.y))));
 }
 const endDrag = (e) => { if (drag && e.pointerId === drag.id) { drag = null; input.firing = false; if (st) st.aiming = false; } };
 stageEl.addEventListener('pointerup', endDrag);
@@ -901,6 +901,13 @@ function handleEvents(s, live) {
       case 'wrong': fx.text(e.x, e.y - 30, 'WRONG ORDER!', '#FF7A8C', 22); fx.addShake(4); if (live) sfx.leak(); break;
       case 'puzzleDone': fx.flash = 0.6; fx.confettiBurst(); if (live) sfx.fortDown(); break;
       case 'puzzleFail': if (live) sfx.lose(); break;
+      case 'formStep': fx.addShake(2); if (live) sfx.fortHit(false); break;
+      case 'enemyHeal': fx.ring(e.x, e.y, 80, '#5CD68A', 0.4, 4); break;
+      case 'summon': fx.ring(e.x, e.y, 40, '#9A7CFF', 0.35, 4); break;
+      case 'mortar': if (live) sfx.shot(); break;
+      case 'chargeWarn': fx.text(e.x, e.y - 24, '!', '#FF9A3D', 30, 0.8); if (live) sfx.warn(); break;
+      case 'shieldBlock': if (Math.random() < 0.3) fx.burst(e.x, e.y, '#E6E9EF', 3, 80, 3, 0.25); break;
+      case 'glance': if (Math.random() < 0.4) fx.ring(e.x, e.y, 18, '#FFFFFF', 0.2, 3); break;
       case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
       case 'crate': {
         const col = e.style === 'hedge' ? '#7CD86A' : e.style === 'ice' ? '#CFEFFF' : e.style === 'flesh' ? '#FF7FA8' : '#E0A35A';
@@ -949,8 +956,8 @@ function frame(now) {
     if (keys.has('ArrowLeft') || keys.has('KeyA')) input.aimX = Math.max(40, input.aimX - 520 * real);
     if (keys.has('ArrowRight') || keys.has('KeyD')) input.aimX = Math.min(W - 40, input.aimX + 520 * real);
     const kbFire = keys.has('Space') || keys.has('ArrowUp') || keys.has('KeyW');
-    if (keys.has('KeyZ')) input.angle = Math.max(-0.85, (input.angle || 0) - 1.6 * real);
-    if (keys.has('KeyX')) input.angle = Math.min(0.85, (input.angle || 0) + 1.6 * real);
+    if (keys.has('KeyZ')) input.angle = Math.max(-1.48, (input.angle || 0) - 1.6 * real);
+    if (keys.has('KeyX')) input.angle = Math.min(1.48, (input.angle || 0) + 1.6 * real);
     st.aiming = !!drag || keys.has('KeyZ') || keys.has('KeyX');
     const inp = { aimX: input.aimX, angle: input.angle, firing: input.firing || kbFire, surge: input.surge };
     acc += real * timeScale;

@@ -165,6 +165,12 @@ export const ENEMY = {
   bomber:   { hp: 2, sp: 54, r: 11, cost: 3 },
   splitter: { hp: 3, sp: 46, r: 12.5, cost: 5.5 },
   warded:   { hp: 3, sp: 50, r: 11.5, cost: 3.5 }, // immune to explosions, zaps and ice
+  shield:   { hp: 6, sp: 40, r: 14, cost: 5 },     // takes only 1 damage per hit from the front
+  shaman:   { hp: 3, sp: 44, r: 11, cost: 4 },     // heals nearby enemies
+  charger:  { hp: 4, sp: 50, r: 13, cost: 4.5 },   // stops, then dashes at the cannon
+  summoner: { hp: 5, sp: 38, r: 13, cost: 7 },     // hovers and spawns grunts
+  ghost:    { hp: 2, sp: 58, r: 10, cost: 3 },     // flickers: shots pass through while faded
+  mortar:   { hp: 4, sp: 40, r: 13, cost: 6 },     // parks and lobs bombs at your soldiers
 };
 
 // ---------------- run ----------------
@@ -320,6 +326,10 @@ function enemyMix(def) {
   if (floor >= 1) m.bomber = 1.3;
   if (floor >= 2) { m.splitter = 1.6; m.warded = 1.3; }
   if (floor >= 4) { m.brute += 0.6; m.warded += 0.6; }
+  if (floor > 0 || room >= 2) m.charger = 0.9;
+  if (floor >= 1) { m.shield = 1.1; m.shaman = 0.7; }
+  if (floor >= 2) m.ghost = 1.2;
+  if (floor >= 3) { m.summoner = 0.6; m.mortar = 0.7; }
   if (type === 'elite') { m.brute = (m.brute || 0) + 1.4; m.runner = (m.runner || 0) + 2.5; }
   return m;
 }
@@ -442,6 +452,14 @@ function makeObstacles(st) {
   return out;
 }
 
+// which way to slide around an obstacle: the nearer edge, unless that edge is against the lane wall
+function openSide(o, u) {
+  const half = (o.w || 2 * o.r) / 2;
+  if (o.x - half <= LANE_L + 2 * u.r) return 1;
+  if (o.x + half >= LANE_R - 2 * u.r) return -1;
+  return u.x < o.x ? -1 : 1;
+}
+
 function rectHit(o, u) {
   const hw = o.w / 2, hh = o.h / 2, dx = u.x - o.x, dy = u.y - o.y;
   const px = clamp(dx, -hw, hw), py = clamp(dy, -hh, hh);
@@ -549,7 +567,7 @@ function playerObstacles(st, u, dt) {
       continue;
     }
     u.x += h[0] * h[2]; u.y += h[1] * h[2];
-    if (h[1] > 0.5) { u.vx = (u.x < o.x ? -1 : 1) * u.sp * 0.8; u.slide = 0.3; }  // hit the underside: slide to the nearer edge
+    if (h[1] > 0.5) { u.vx = openSide(o, u) * u.sp * 0.8; u.slide = 0.3; }  // hit the underside: slide toward the open edge
     else if (Math.abs(h[0]) > 0.5) u.vx = h[0] * Math.max(Math.abs(u.vx), u.sp * 0.3);
   }
   return false;
@@ -561,7 +579,7 @@ function enemyObstacles(st, e) {
     const h = o.kind === 'pylon' ? circleHit(o, e) : rectHit(o, e);
     if (!h) continue;
     e.x += h[0] * h[2]; e.y += h[1] * h[2];
-    if (h[1] < -0.5) { e.slideT = 0.35; e.slideDir = e.x < o.x ? -1 : 1; }
+    if (h[1] < -0.5) { e.slideT = 0.35; e.slideDir = openSide(o, e); }
   }
 }
 
@@ -662,9 +680,10 @@ export function newStage(run) {
     enraged: false, rate: 2.1 * Math.pow(d, 1.15) * (def.type === 'elite' ? 1.15 : 1), mix: enemyMix(def),
     grid: Array.from({ length: GC * GR }, () => []), dmgTaken: 0, waveId: 0,
     bossAtk: def.boss ? BOSSES[def.boss].phases[0].attacks.map((a) => ({ ...a, t: a.every * 0.55 })) : [],
-    phase: 0, shield: null, enemyHaste: 1, stunUntil: 0, stunWarn: 0, pickups: [], pickupTimes: [],
+    phase: 0, shield: null, enemyHaste: 1, stunUntil: 0, stunWarn: 0, pickups: [], pickupTimes: [], shells: [], formT: 3, formRows: 0, formStepT: 0,
   };
   if (def.type === 'puzzle') return makePuzzleStage(st);
+  st.formOn = def.type === 'elite' || (def.type === 'battle' && def.floor >= 1 && st.R() < 0.45) || (def.boss === 'warden' && false);
   // the fort covers only part of the top: soldiers that miss it fall into the chasm
   // Everything about the room's layout comes from its own seed stream, independent of your board,
   // so the preview you plan with is exactly the room you get.
@@ -823,6 +842,67 @@ function fire(st) {
   ev(st, { t: 'shot', x: cx, y });
 }
 
+// ---------------- formations: walls of enemies that step down together ----------------
+function updateFormations(st, dt) {
+  const R = st.R, f = st.def.floor;
+  st.formT -= dt;
+  if (st.formT <= 0) { st.formT = st.def.type === 'elite' ? 8 : 10; st.formRows = st.def.type === 'elite' ? 3 : 2; st.formStepT = 0; }
+  st.formStepT -= dt;
+  if (st.formStepT > 0) return;
+  st.formStepT = 2;
+  let stepped = 0;
+  for (const e of st.enemies) if (e.form && !e.dead) { e.fy += 40; stepped++; if (e.fy > 600) e.form = false; }
+  if (st.formRows > 0) {
+    st.formRows--;
+    const n = 7, x0 = st.fort.x - (st.fort.w / 2) - 60;
+    for (let k = 0; k < n; k++) {
+      const x = clamp(x0 + k * ((st.fort.w + 120) / (n - 1)), LANE_L + 16, LANE_R - 16);
+      const type = f >= 1 && st.formRows === (st.def.type === 'elite' ? 2 : 1) && k % 2 === 0 ? 'shield' : st.def.type === 'elite' && k === 3 ? 'brute' : 'grunt';
+      const e = mkEnemy(st, type, x, FORT_Y + 16, type === 'brute' ? f * 2 : (f >= 3 ? 1 : 0));
+      e.form = true; e.fy = FORT_Y + 16;
+    }
+  }
+  if (stepped) ev(st, { t: 'formStep' });
+}
+
+// ---------------- special enemy behaviour ----------------
+function updateEnemyTricks(st, dt) {
+  const R = st.R;
+  for (const e of st.enemies) {
+    if (e.dead) continue;
+    if (e.type === 'shaman') {
+      e.healT = (e.healT === undefined ? 2 : e.healT) - dt;
+      if (e.healT <= 0) {
+        e.healT = 2.2;
+        let healed = 0;
+        for (const o of st.enemies) if (!o.dead && o !== e && o.hp < o.maxHp && Math.hypot(o.x - e.x, o.y - e.y) < 80) { o.hp = Math.min(o.maxHp, o.hp + 1); healed++; }
+        if (healed) ev(st, { t: 'enemyHeal', x: e.x, y: e.y });
+      }
+    } else if (e.type === 'ghost') {
+      e.phased = Math.sin(st.t * 2.2 + e.phase) > 0.25;
+    } else if (e.type === 'summoner' && e.parked) {
+      e.sumT = (e.sumT === undefined ? 2 : e.sumT) - dt;
+      if (e.sumT <= 0) { e.sumT = 3.5; for (let k = 0; k < 2; k++) mkEnemy(st, 'grunt', e.x + (k ? 16 : -16), e.y + 12); ev(st, { t: 'summon', x: e.x, y: e.y }); }
+    } else if (e.type === 'mortar' && e.parked) {
+      e.fireT = (e.fireT === undefined ? 1.5 : e.fireT) - dt;
+      if (e.fireT <= 0 && st.players.length) {
+        e.fireT = 3.2;
+        const tgt = st.players[Math.floor(R() * st.players.length)];
+        st.shells.push({ x: tgt.x, y: Math.max(tgt.y - 40, 300), t: 1.1, from: [e.x, e.y] });
+        ev(st, { t: 'mortar', x: e.x, y: e.y });
+      }
+    }
+  }
+  for (const sh of st.shells) {
+    sh.t -= dt;
+    if (sh.t <= 0) {
+      for (const u of st.players) if (!u.dead && Math.hypot(u.x - sh.x, u.y - sh.y) < 55) hurtPlayer(st, u, 2, 'mortar');
+      ev(st, { t: 'boom', x: sh.x, y: sh.y, r: 55, cause: 'enemy' });
+    }
+  }
+  st.shells = st.shells.filter((sh) => sh.t > 0);
+}
+
 function spawnGroup(st, forced) {
   const R = st.R;
   let type = forced;
@@ -844,7 +924,7 @@ function spawnGroup(st, forced) {
 
 // ---------------- damage ----------------
 function hurtEnemy(st, e, dmg, cause) {
-  if (e.dead) return;
+  if (e.dead || e.phased) return;
   if (e.type === 'warded' && cause !== 'fight') { e.warded = st.t; return; }
   if (st.run.stats.frozenDouble && st.t < (e.freezeUntil || 0)) dmg *= 2;
   e.hp -= dmg;
@@ -977,7 +1057,7 @@ function wallBounce(st, u, left) {
 
 function copySoldier(st, u, x, y, extra = {}) {
   return mkPlayer(st, clamp(x, LANE_L + 8, LANE_R - 8), y, u.hp, { mask: u.mask, depth: u.depth, mini: u.mini, titan: u.titan, sp: u.sp, mom: u.mom,
-    burn: u.burn, frost: u.frost, ang: Math.asin(clamp(u.vx / u.sp, -0.8, 0.8)) + (st.R() - 0.5) * 0.3, ...extra, charged: u.charged, ward: u.ward, echo: u.echo, bounces: u.bounces });
+    burn: u.burn, frost: u.frost, ang: Math.asin(clamp(u.vx / u.sp, -0.97, 0.97)) + (st.R() - 0.5) * 0.3, ...extra, charged: u.charged, ward: u.ward, echo: u.echo, bounces: u.bounces });
 }
 
 function runeEffect(st, u, g) {
@@ -1153,7 +1233,7 @@ export function step(st, dt, input) {
   // cannon
   const tx = clamp(input.aimX, LANE_L + 34, LANE_R - 34);
   st.cannon.x += clamp(tx - st.cannon.x, -1800 * dt, 1800 * dt);
-  const ta = clamp(input.angle || 0, -0.85, 0.85);
+  const ta = clamp(input.angle || 0, -1.48, 1.48);
   st.cannon.ang += clamp(ta - st.cannon.ang, -5 * dt, 5 * dt);
   if (input.firing && st.t >= st.stunUntil) {
     st.shotTimer -= dt;
@@ -1170,10 +1250,12 @@ export function step(st, dt, input) {
   if (st.t > 1.2) {
     let rate = st.rate;
     if (st.t > 25) { rate *= 1 + 0.08 * (st.t - 25); if (!st.enraged) { st.enraged = true; ev(st, { t: 'enrage' }); } }
-    st.spawnAcc += rate * dt;
+    st.spawnAcc += rate * (st.formOn ? 0.5 : 1) * dt;
     let guard = 0;
     while (st.spawnAcc > 0 && guard++ < 6) st.spawnAcc -= spawnGroup(st);
+    if (st.formOn) updateFormations(st, dt);
   }
+  updateEnemyTricks(st, dt);
 
   // bosses
   st.warn = 0;
@@ -1256,12 +1338,22 @@ export function step(st, dt, input) {
   for (const e of st.enemies) {
     if (e.dead) continue;
     const slow = (st.t < (e.freezeUntil || 0) ? 0 : st.t < e.slowUntil ? e.slowF : 1) * s.enemySlow * st.enemyHaste;
-    if (e.slideT > 0) { e.slideT -= dt; e.vx = e.slideDir * e.sp * 0.9; }
-    else if (e.y > 500) e.vx += (Math.sign(cx - e.x) * e.sp * 0.4 - e.vx) * Math.min(1, dt * 1.5);
-    else e.vx = Math.sin(st.t * 1.7 + e.phase) * 14;
+    let spMul = 1;
+    if (e.form) { spMul = 0; e.vx = 0; if (e.y < e.fy) e.y = Math.min(e.fy, e.y + 150 * dt * slow); }
+    else if ((e.type === 'summoner' || e.type === 'mortar') && e.y > (e.type === 'mortar' ? 330 : 300)) { e.parked = true; spMul = 0; e.vx = Math.sin(st.t + e.phase) * 12; }
+    else if (e.type === 'charger') {
+      if (!e.cstate && e.y > 380) { e.cstate = 'wind'; e.windT = 0.8; ev(st, { t: 'chargeWarn', x: e.x, y: e.y }); }
+      if (e.cstate === 'wind') { spMul = 0; e.vx = 0; e.windT -= dt; if (e.windT <= 0) { e.cstate = 'dash'; e.vx = clamp((cx - e.x) * 0.9, -160, 160); } }
+      else if (e.cstate === 'dash') spMul = 4.2;
+    }
+    if (!e.form && !e.parked && e.cstate !== 'wind' && e.cstate !== 'dash') {
+      if (e.slideT > 0) { e.slideT -= dt; e.vx = e.slideDir * e.sp * 0.9; }
+      else if (e.y > 500) e.vx += (Math.sign(cx - e.x) * e.sp * 0.4 - e.vx) * Math.min(1, dt * 1.5);
+      else e.vx = Math.sin(st.t * 1.7 + e.phase) * 14;
+    }
     e.x = clamp(e.x + e.vx * dt * slow, LANE_L + e.r, LANE_R - e.r);
     e.py = e.y;
-    e.y += e.sp * dt * slow;
+    e.y += e.sp * dt * slow * spMul;
     if (st.obstacles.length) enemyObstacles(st, e);
     if (s.iceLine && e.py < ICE_Y && e.y >= ICE_Y && e.type !== 'warded') { e.slowUntil = st.t + 3; e.slowF = s.chill; }
     if (e.y >= LEAK_Y) {
@@ -1304,7 +1396,7 @@ export function step(st, dt, input) {
       }
     }
     if (u.slide !== undefined) { u.slide -= dt; if (u.slide < 0) { u.vx += ((u.vx0 || 0) - u.vx) * Math.min(1, dt * 4); if (Math.abs(u.vx - (u.vx0 || 0)) < 2) u.slide = undefined; } }
-    u.vx = clamp(u.vx, -u.sp * 0.8, u.sp * 0.8);
+    u.vx = clamp(u.vx, -u.sp * 0.97, u.sp * 0.97);
     u.vy = (u.rev ? 1 : -1) * Math.sqrt(u.sp * u.sp - u.vx * u.vx);
     u.py = u.y;
     u.x += u.vx * dt; u.y += u.vy * dt;
@@ -1371,13 +1463,26 @@ export function step(st, dt, input) {
       for (let ox = -1; ox <= 1; ox++) {
         const rx = gx + ox; if (rx < 0 || rx >= GC) continue;
         for (const e of st.grid[ry * GC + rx]) {
-          if (e.dead) continue;
+          if (e.dead || e.phased) continue;
           const dx = e.x - u.x, dy = e.y - u.y, rr = e.r + u.r;
           if (dx * dx + dy * dy < rr * rr) {
             if (u.charged) { u.charged = false; zap(st, u.x, u.y, s.zapDmg + 1, 3 + s.zapChain, 60); if (e.dead) continue; }
             const d = Math.min(u.hp, e.hp);
-            hurtEnemy(st, e, d, 'fight');
-            hurtPlayer(st, u, d, 'fight');
+            const front = e.type === 'shield' && u.y > e.y + 2;              // shields block hits from below
+            hurtEnemy(st, e, front ? 1 : d, 'fight');
+            if (front) ev(st, { t: 'shieldBlock', x: e.x, y: e.y + e.r });
+            if (u.glance === undefined) u.glance = s.glance || 0;
+            if (u.glance > 0 && !u.champ) {
+              // glance off: pay 1 HP, ricochet sideways and keep going
+              u.glance--;
+              if (u.hp > 1) hurtPlayer(st, u, 1, 'fight');
+              const d2 = Math.sqrt(dx * dx + dy * dy) || 1;
+              u.x -= (dx / d2) * (rr - d2 + 1); u.y -= (dy / d2) * (rr - d2 + 1);
+              u.vx = (u.x < e.x ? -1 : 1) * u.sp * 0.75;
+              ev(st, { t: 'glance', x: u.x, y: u.y });
+              break outer;
+            }
+            hurtPlayer(st, u, front ? Math.min(u.hp, e.hp + 1) : d, 'fight');
             ev(st, { t: 'clash', x: (u.x + e.x) / 2, y: (u.y + e.y) / 2 });
             if (u.dead) break outer;
           }

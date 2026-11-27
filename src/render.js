@@ -63,6 +63,21 @@ function drawBean(g, S, body, dark, light, enemy, variant) {
     g.beginPath(); g.arc(cx, cy, r + 3.5, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
     g.beginPath(); g.arc(cx, cy, r + 3.5, Math.PI * 0.1, Math.PI * 0.9); g.stroke();
   }
+  if (enemy && variant === 'shield') {
+    g.fillStyle = '#C9D0DC'; g.strokeStyle = PAL.navy; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(cx - r * 0.95, cy + r * 0.55); g.quadraticCurveTo(cx, cy + r * 1.5, cx + r * 0.95, cy + r * 0.55); g.lineTo(cx + r * 0.95, cy + r * 0.25); g.lineTo(cx - r * 0.95, cy + r * 0.25); g.closePath(); g.fill(); g.stroke();
+  }
+  if (enemy && variant === 'shaman') {
+    g.fillStyle = '#fff'; g.fillRect(cx - 2, cy - r * 1.45, 4, r * 0.6); g.fillRect(cx - r * 0.3, cy - r * 1.25, r * 0.6, 4);
+  }
+  if (enemy && variant === 'summoner') {
+    g.fillStyle = '#3A2390'; g.beginPath(); g.moveTo(cx - r * 0.8, cy - r * 0.7); g.lineTo(cx, cy - r * 1.9); g.lineTo(cx + r * 0.8, cy - r * 0.7); g.closePath(); g.fill();
+    g.fillStyle = '#FFE16B'; g.beginPath(); g.arc(cx, cy - r * 1.2, 2.5, 0, Math.PI * 2); g.fill();
+  }
+  if (enemy && variant === 'mortar') {
+    g.fillStyle = PAL.navy; g.fillRect(cx - r * 0.25, cy - r * 1.6, r * 0.5, r * 0.8);
+    g.fillStyle = '#FF7A3D'; g.beginPath(); g.arc(cx, cy - r * 1.6, r * 0.22, 0, Math.PI * 2); g.fill();
+  }
   if (enemy && variant === 'splitter') {
     g.strokeStyle = 'rgba(29,33,71,.55)'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(cx, cy - r * 1.05); g.lineTo(cx - 3, cy + r * 0.2); g.lineTo(cx + 2, cy + r * 1.05); g.stroke();
@@ -96,6 +111,12 @@ function unitSprite(u) {
     else if (v === 'bomber') drawBean(g, S, '#8F6BFF', '#4B2FB0', '#D9CCFF', true, v);
     else if (v === 'splitter') drawBean(g, S, '#FF5C8A', '#A82657', '#FFC4D6', true, v);
     else if (v === 'warded') drawBean(g, S, '#C9A0FF', '#6A3FB5', '#F0E6FF', true, v);
+    else if (v === 'shield') drawBean(g, S, '#8E97AA', '#454D5E', '#E6E9EF', true, v);
+    else if (v === 'shaman') drawBean(g, S, '#5CD68A', '#1F7A44', '#D2FFE0', true, v);
+    else if (v === 'charger') drawBean(g, S, '#FF9A3D', '#B0501A', '#FFE0BD', true, 'brute');
+    else if (v === 'summoner') drawBean(g, S, '#7A5CE0', '#3A2390', '#E0D6FF', true, v);
+    else if (v === 'ghost') drawBean(g, S, '#E8F0FF', '#8E9BEF', '#FFFFFF', true, v);
+    else if (v === 'mortar') drawBean(g, S, '#6E5560', '#2E2028', '#B8A0AA', true, v);
     else drawBean(g, S, PAL.coral, PAL.coralDark, PAL.coralLight, true, v);
   });
 }
@@ -461,7 +482,8 @@ function drawUnit(ctx, u, t) {
   const img = unitSprite(u);
   const hitA = u.hit && t - u.hit < 0.08;
   ctx.save();
-  ctx.translate(u.x, u.y);
+  if (u.type === 'ghost') ctx.globalAlpha = u.phased ? 0.28 : 0.95;
+  ctx.translate(u.x + (u.cstate === 'wind' ? (Math.random() - 0.5) * 5 : 0), u.y);
   if (u.team === 0 && u.vx) ctx.rotate(u.vx / u.sp * 0.35);
   ctx.scale(sx, sy);
   ctx.drawImage(img, -size / 2, -size / 2 - Math.abs(bob) * 2, size, size);
@@ -784,7 +806,19 @@ function drawShield(ctx, st, now) {
   ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(x + sweep * (sh.w - 16), y + 2, 16, 18);
 }
 
+function drawShells(ctx, st, now) {
+  for (const sh of st.shells || []) {
+    const k = Math.max(0, sh.t / 1.1);
+    ctx.strokeStyle = `rgba(255,70,60,${0.5 + 0.4 * Math.sin(now * 20)})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(sh.x, sh.y, 55, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(sh.x, sh.y, 55 * (1 - k), 0, Math.PI * 2); ctx.stroke();
+    const px = sh.from[0] + (sh.x - sh.from[0]) * (1 - k), py = sh.from[1] + (sh.y - sh.from[1]) * (1 - k) - Math.sin((1 - k) * Math.PI) * 120;
+    ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
 function drawActives(ctx, st, now) {
+  drawShells(ctx, st, now);
   for (const h of st.holes || []) {
     const a = Math.min(1, h.t);
     for (let k = 0; k < 4; k++) {
