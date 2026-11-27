@@ -922,7 +922,7 @@ function handleEvents(s, live) {
       case 'chargeWarn': fx.text(e.x, e.y - 24, '!', '#FF9A3D', 30, 0.8); if (live) sfx.warn(); break;
       case 'shieldBlock': if (Math.random() < 0.3) fx.burst(e.x, e.y, '#E6E9EF', 3, 80, 3, 0.25); break;
       case 'glance': if (Math.random() < 0.4) fx.ring(e.x, e.y, 18, '#FFFFFF', 0.2, 3); break;
-      case 'fortBurn': if (Math.random() < 0.5) fx.burst(st.fort.x + (Math.random() - 0.5) * st.fort.w, FORT_Y - 30, '#FF8A2E', 3, 70, 3, 0.4, -60); break;
+      case 'fortBurn': if (Math.random() < 0.5) fx.burst(s.fort.x + (Math.random() - 0.5) * s.fort.w, FORT_Y - 30, '#FF8A2E', 3, 70, 3, 0.4, -60); break;
       case 'portal': fx.ring(e.x, e.y, 34, '#7FD0FF', 0.25, 4); fx.ring(e.x2, e.y2, 34, '#FFB347', 0.25, 4); if (live && Math.random() < 0.3) sfx.zap(); break;
       case 'switch': fx.ring(e.x, e.y, 60, '#35E0B8', 0.4, 6); fx.text(e.x, e.y - 26, 'DOOR OPEN!', '#35E0B8', 20); if (live) { sfx.block(); sfx.coin(); } break;
       case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
