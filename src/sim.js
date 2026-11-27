@@ -488,6 +488,22 @@ function makeObstacles(st) {
   return out;
 }
 
+// Which way is the nearest gap below this unit? Looks left and right along the row of obstacles.
+function solidAt(st, x, y, r) {
+  return st.obstacles.some((o) => !o.dead && (o.kind === 'wall' || o.kind === 'crate' || o.kind === 'chest' || (o.kind === 'door' && !o.open))
+    && Math.abs(o.x - x) < o.w / 2 + r && Math.abs(o.y - y) < o.h / 2 + r);
+}
+function gapSide(st, e) {
+  const y = e.y + e.r + 4;
+  let left = Infinity, right = Infinity;
+  for (let d = 10; d < 500; d += 10) {
+    if (right === Infinity && e.x + d <= LANE_R - e.r && !solidAt(st, e.x + d, y, e.r * 0.8)) right = d;
+    if (left === Infinity && e.x - d >= LANE_L + e.r && !solidAt(st, e.x - d, y, e.r * 0.8)) left = d;
+    if (left !== Infinity && right !== Infinity) break;
+  }
+  return left < right ? -1 : 1;
+}
+
 // which way to slide around an obstacle: the nearer edge, unless that edge is against the lane wall
 function openSide(o, u) {
   const half = (o.w || 2 * o.r) / 2;
@@ -624,7 +640,7 @@ function playerObstacles(st, u, dt) {
       continue;
     }
     u.x += h[0] * h[2]; u.y += h[1] * h[2];
-    if (h[1] > 0.5) { u.vx = openSide(o, u) * u.sp * 0.8; u.slide = 0.3; }  // hit the underside: slide toward the open edge
+    if (h[1] > 0.5) { const dir = u.slide > 0 && u.vx ? Math.sign(u.vx) : openSide(o, u); u.vx = dir * u.sp * 0.8; u.slide = 0.3; }  // hit the underside: slide toward the open edge
     else if (Math.abs(h[0]) > 0.5) u.vx = h[0] * Math.max(Math.abs(u.vx), u.sp * 0.3);
   }
   return false;
@@ -636,7 +652,7 @@ function enemyObstacles(st, e) {
     const h = o.kind === 'pylon' ? circleHit(o, e) : rectHit(o, e);
     if (!h) continue;
     e.x += h[0] * h[2]; e.y += h[1] * h[2];
-    if (h[1] < -0.5) { e.slideT = 0.35; e.slideDir = openSide(o, e); }
+    if (h[1] < -0.5) { if (!(e.slideT > 0)) e.slideDir = gapSide(st, e); e.slideT = 0.35; }
   }
 }
 
@@ -1533,7 +1549,11 @@ export function step(st, dt, input) {
       else if (e.cstate === 'dash') spMul = 4.2;
     }
     if (!e.form && !e.parked && e.cstate !== 'wind' && e.cstate !== 'dash') {
-      if (e.slideT > 0) { e.slideT -= dt; e.vx = e.slideDir * e.sp * 0.9; }
+      if (e.slideT > 0) {
+      e.slideT -= dt;
+      if ((e.slideDir < 0 && e.x <= LANE_L + e.r + 1) || (e.slideDir > 0 && e.x >= LANE_R - e.r - 1)) e.slideDir = -e.slideDir;
+      e.vx = e.slideDir * e.sp * 0.9;
+    }
       else if (e.y > 500) e.vx += (Math.sign(cx - e.x) * e.sp * 0.4 - e.vx) * Math.min(1, dt * 1.5);
       else e.vx = Math.sin(st.t * 1.7 + e.phase) * 14;
     }
