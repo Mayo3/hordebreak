@@ -28,6 +28,12 @@ async function play(ms) {
   const t = Date.now();
   while (Date.now() - t < ms) { await page.evaluate((x) => { window.__hb.input.aimX = x; }, 270 + Math.sin(Date.now() / 400) * 150); await wait(100); }
 }
+let boardShot = false;
+async function pickCard() {
+  await click('#cards .card'); await wait(900);
+  if ((await mode()) === 'board') { if (!boardShot) { boardShot = true; await wait(500); await shot('06b-board'); } await click('#boardDone'); }
+  await waitMode('map');
+}
 async function winRoom() { await waitMode('play'); await play(1500); await page.evaluate(() => window.__hb.win()); }
 
 try {
@@ -43,7 +49,7 @@ try {
   await waitMode('map');
   await click('#goBtn'); await winRoom(); await waitMode('map');                 // room 2
   await click('#goBtn'); await waitMode('draft'); await wait(1200); await shot('06-treasure');
-  await click('#cards .card'); await waitMode('map');
+  await pickCard();
   await click('#goBtn'); await winRoom(); await waitMode('map');                 // elite
   await page.evaluate(() => { window.__hb.run.coins = 200; });
   await click('#goBtn'); await waitMode('shop'); await wait(900); await shot('07-shop');
@@ -54,7 +60,8 @@ try {
   await play(2500); await shot('09b-boss-pickup');
   await page.evaluate(() => { const st = window.__hb.st; st.fort.hp = st.fort.maxHp * 0.3; }); await play(2500); await shot('09c-boss-phase3');
   await page.evaluate(() => window.__hb.win()); await waitMode('draft', 6000); await wait(1200); await shot('10-boss-reward');
-  await click('#cards .card'); await waitMode('map'); await wait(600); await shot('11-floor2-map');
+  await pickCard(); await wait(600); await shot('11-floor2-map');
+  await click('#boardBtn'); await wait(700); await shot('11b-board'); await click('#boardDone'); await waitMode('map');
   await click('#goBtn'); await waitMode('play'); await play(2500);
   await page.evaluate(() => { window.__hb.input.firing = false; }); await wait(200);
   await page.evaluate(() => document.getElementById('pauseBtn').click()); await wait(600); await shot('12-pause');

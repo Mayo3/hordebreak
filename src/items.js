@@ -2,7 +2,7 @@
 // Pure data + functions: no DOM, so the balance bot can use it in Node.
 
 export const TAGS = {
-  gate:  { name: 'Gate',  color: '#4D8BFF', set: 'Gatesmith',  bonus: 'Every x gate +1, a bonus x2 gate, and soldiers can multiply 3 times' },
+  gate:  { name: 'Rune',  color: '#4D8BFF', set: 'Runesmith',  bonus: 'Splitter, Trident and Mirror runes make +1 copy, and a free Splitter appears every room' },
   swarm: { name: 'Swarm', color: '#22C97E', set: 'Hivemind',   bonus: 'Every death +30% chance to split; minis are faster' },
   fire:  { name: 'Fire',  color: '#FF7A2E', set: 'Inferno',    bonus: 'Death explosions are twice as big and deal 2 damage' },
   storm: { name: 'Storm', color: '#A866FF', set: 'Tempest',    bonus: 'Lightning strikes the densest enemy group every 1.5 s' },
@@ -29,12 +29,12 @@ export const ITEMS = [
   { id: 'glass', name: 'Glass Cannon', rarity: 'rare', tags: [], desc: 'Fire rate +60%, fort damage +50%. Max Core -40%.', apply: (s) => { s.fireRate *= 1.6; s.siege *= 1.5; },
     pick: (run) => { run.coreMax = Math.max(3, Math.ceil(run.coreMax * 0.6)); run.coreHp = Math.min(run.coreHp, run.coreMax); } },
 
-  { id: 'hotglass', name: 'Hot Glass', rarity: 'uncommon', tags: ['gate'], desc: 'Every x gate multiplies by 1 more.', apply: (s) => { s.mulBonus += 1; } },
-  { id: 'prism', name: 'Prism', rarity: 'uncommon', tags: ['gate'], desc: 'Red ÷2 gates become x2 gates.', apply: (s) => { s.divToMul = true; } },
-  { id: 'midas', name: 'Midas Gate', rarity: 'uncommon', tags: ['gate'], desc: 'Soldiers multiplied by gates drop coins.', apply: (s) => { s.midas += 1; } },
-  { id: 'anchor', name: 'Anchor Bolts', rarity: 'common', tags: ['gate'], desc: 'Moving gates stand still. Gates 25% wider.', apply: (s) => { s.anchor = true; s.gateWidth *= 1.25; } },
-  { id: 'charger', name: 'Gate Charger', rarity: 'uncommon', tags: ['gate', 'titan'], desc: 'Soldiers gain +1 HP at every gate.', apply: (s) => { s.gateHp += 1; } },
-  { id: 'conduit', name: 'Conduit', rarity: 'uncommon', tags: ['gate', 'storm'], desc: 'Gate passes may fire a lightning bolt.', apply: (s) => { s.gateZap += 0.08; } },
+  { id: 'hotglass', name: 'Hot Glass', rarity: 'uncommon', tags: ['gate'], desc: 'Splitter, Trident and Mirror runes make 1 more copy.', apply: (s) => { s.mulBonus += 1; } },
+  { id: 'prism', name: 'Wide Sigils', rarity: 'uncommon', tags: ['gate'], desc: 'All runes are 35% bigger and easier to hit.', apply: (s) => { s.gateWidth *= 1.35; } },
+  { id: 'midas', name: 'Gold Leaf', rarity: 'uncommon', tags: ['gate'], desc: 'Every 8 soldiers created by runes drop a coin.', apply: (s) => { s.midas += 1; } },
+  { id: 'anchor', name: 'Sealed Board', rarity: 'common', tags: ['gate'], desc: 'Bosses can\'t shuffle or curse your runes, and no Hex sigils appear.', apply: (s) => { s.anchor = true; } },
+  { id: 'charger', name: 'Rune Charger', rarity: 'uncommon', tags: ['gate', 'titan'], desc: 'Soldiers gain +1 HP at every rune they pass.', apply: (s) => { s.gateHp += 1; } },
+  { id: 'conduit', name: 'Conduit', rarity: 'uncommon', tags: ['gate', 'storm'], desc: 'Rune passes may fire a lightning bolt.', apply: (s) => { s.gateZap += 0.08; } },
 
   { id: 'mitosis', name: 'Mitosis', rarity: 'common', tags: ['swarm'], desc: 'Soldiers killed in a fight: 35% to split into 2 minis.', apply: (s) => { s.splitChance += 0.35; } },
   { id: 'pool', name: 'Spawn Pool', rarity: 'common', tags: ['swarm'], desc: 'Every shot also releases a fast mini.', apply: (s) => { s.miniPerShot += 1; } },
@@ -67,11 +67,11 @@ export const ITEMS = [
   { id: 'coldsnap', name: 'Cold Snap', rarity: 'rare', tags: ['frost'], desc: 'Every 7 s all enemies freeze for a moment.', apply: (s) => { s.coldSnap = true; } },
   { id: 'glacial', name: 'Glacial Core', rarity: 'common', tags: ['frost'], desc: 'The cannon chills enemies near the bottom every 3 s.', apply: (s) => { s.frostPulse = true; } },
 
-  { id: 'lucky', name: 'Lucky Clover', rarity: 'common', tags: [], desc: '12% of gate passes multiply twice.', apply: (s) => { s.luckyGate += 0.12; } },
-  { id: 'jackpot', name: 'Jackpot', rarity: 'uncommon', tags: ['gate'], desc: 'One gate in every room becomes a x5 gate.', apply: (s) => { s.jackpot = true; } },
-  { id: 'fork', name: 'Fork Gate', rarity: 'uncommon', tags: ['gate'], desc: 'An extra x2 gate appears in every room.', apply: (s) => { s.extraGates += 1; } },
-  { id: 'magnetgate', name: 'Gate Magnet', rarity: 'common', tags: ['gate'], desc: 'Soldiers near a x gate are pulled into it.', apply: (s) => { s.gatePull += 1; } },
-  { id: 'momentum', name: 'Momentum', rarity: 'common', tags: [], desc: 'Soldiers move 35% faster after their first gate.', apply: (s) => { s.momentum = true; } },
+  { id: 'lucky', name: 'Lucky Clover', rarity: 'common', tags: [], desc: '12% of rune passes trigger twice.', apply: (s) => { s.luckyGate += 0.12; } },
+  { id: 'jackpot', name: 'Supercharge', rarity: 'uncommon', tags: ['gate'], desc: 'One random rune each room is supercharged and triggers twice.', apply: (s) => { s.jackpot = true; } },
+  { id: 'fork', name: 'Fork', rarity: 'uncommon', tags: ['gate'], desc: 'A free Splitter appears on an empty slot every room.', apply: (s) => { s.extraGates += 1; } },
+  { id: 'magnetgate', name: 'Rune Magnet', rarity: 'common', tags: ['gate'], desc: 'Soldiers near a multiplying rune are pulled into it.', apply: (s) => { s.gatePull += 1; } },
+  { id: 'momentum', name: 'Momentum', rarity: 'common', tags: [], desc: 'Soldiers move 35% faster after their first rune.', apply: (s) => { s.momentum = true; } },
   { id: 'tri', name: 'Tri-Shot', rarity: 'rare', tags: [], desc: '+2 soldiers per shot. Fire rate -20%.', apply: (s) => { s.shots += 2; s.fireRate *= 0.8; } },
   { id: 'echo', name: 'Echo Barrel', rarity: 'uncommon', tags: [], desc: '20% of shots fire twice.', apply: (s) => { s.echo += 0.2; } },
   { id: 'bloodlust', name: 'Bloodlust', rarity: 'uncommon', tags: [], desc: '+2% fire rate per kill in this room (max +50%).', apply: (s) => { s.bloodlust += 1; } },
@@ -93,7 +93,7 @@ export const UNLOCKS = [
   { id: 'coldsnap', hint: 'Beat the floor 4 boss' }, { id: 'tri', hint: 'Beat the floor 4 boss' },
   { id: 'secondwind', hint: 'Beat the floor 5 boss' }, { id: 'jackpot', hint: 'Beat the floor 5 boss' },
   { id: 'bloodlust', hint: 'Defeat 500 enemies (all runs)' }, { id: 'echo', hint: 'Defeat 3000 enemies (all runs)' },
-  { id: 'fork', hint: 'Complete the Gatesmith set' }, { id: 'bigbang', hint: 'Complete the Inferno set' },
+  { id: 'fork', hint: 'Complete the Runesmith set' }, { id: 'bigbang', hint: 'Complete the Inferno set' },
   { id: 'recycler', hint: 'Complete the Hivemind set' }, { id: 'overflow', hint: 'Complete the Juggernaut set' },
   { id: 'vampire', hint: 'Complete the Fortress set' }, { id: 'magnetgate', hint: 'Complete the Tempest set' },
   { id: 'permafrost', hint: 'Complete the Glacier set' }, { id: 'laststand', hint: 'Lose 3 runs' },
@@ -101,6 +101,26 @@ export const UNLOCKS = [
 ];
 export const LOCKED_AT_START = UNLOCKS.map((u) => u.id);
 export const UNLOCK_HINT = Object.fromEntries(UNLOCKS.map((u) => [u.id, u.hint]));
+
+// ---- runes: placed on your board, stay all run, can be owned several times ----
+const R_ = (id, name, rarity, tags, desc) => ({ id, name, rarity, tags, desc, rune: true, apply: () => {} });
+export const RUNES = [
+  R_('r_split', 'Splitter', 'common', [], 'Each soldier that passes becomes 2.'),
+  R_('r_trident', 'Trident', 'rare', ['gate'], 'Each soldier that passes becomes 3.'),
+  R_('r_mirror', 'Mirror', 'uncommon', ['gate'], 'Adds a copy on the opposite side of the lane.'),
+  R_('r_prism', 'Prism', 'uncommon', ['swarm'], 'Fans a soldier into 3, each with half its HP.'),
+  R_('r_brood', 'Brood Sigil', 'common', ['swarm'], 'Each passing soldier drops a fast mini.'),
+  R_('r_fire', 'Fire Sigil', 'common', ['fire'], 'Soldiers catch fire and explode when they die.'),
+  R_('r_frost', 'Frost Sigil', 'common', ['frost'], 'Soldiers turn frosty and chill enemies when they die.'),
+  R_('r_storm', 'Storm Sigil', 'uncommon', ['storm'], 'Soldiers are charged: the first enemy they hit takes chain lightning.'),
+  R_('r_growth', 'Growth Sigil', 'common', ['titan'], 'Soldiers gain +1 HP.'),
+  R_('r_forge', 'Forge', 'rare', ['titan'], 'Absorbs 4 soldiers, then releases a Titan with 1.5x their HP.'),
+  R_('r_ward', 'Ward Sigil', 'uncommon', ['guard'], 'Soldiers get a shield that blocks one hit.'),
+  R_('r_haste', 'Haste Sigil', 'common', [], 'Soldiers move 40% faster.'),
+  R_('r_gold', 'Gold Sigil', 'common', [], 'Every 6 soldiers that pass drop a coin.'),
+  R_('r_echo', 'Echo Sigil', 'uncommon', [], 'Soldiers strike the fort twice.'),
+];
+ITEMS.push(...RUNES);
 
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((it) => [it.id, it]));
 
@@ -121,7 +141,7 @@ export function baseStats() {
 
 export function tagCounts(itemIds) {
   const c = {};
-  for (const id of itemIds) for (const t of ITEM_BY_ID[id].tags) c[t] = (c[t] || 0) + 1;
+  for (const id of new Set(itemIds)) for (const t of ITEM_BY_ID[id].tags) c[t] = (c[t] || 0) + 1;
   return c;
 }
 
@@ -134,7 +154,7 @@ export function computeStats(itemIds) {
   const s = baseStats();
   for (const id of itemIds) ITEM_BY_ID[id].apply(s);
   for (const t of activeSets(itemIds)) {
-    if (t === 'gate') { s.mulBonus += 1; s.extraGates += 1; s.maxMul += 1; }
+    if (t === 'gate') { s.mulBonus += 1; s.extraGates += 1; }
     if (t === 'frost') { s.enemySlow *= 0.88; s.chill = 0.25; }
     if (t === 'swarm') { s.splitChance += 0.3; s.miniSpeed *= 1.25; }
     if (t === 'fire') { s.burnRadius *= 2; s.burnDmg = 2; }
@@ -202,14 +222,35 @@ const G = {
   laststand: '<path d="M24 6l15 6v10c0 10-7 17-15 20-8-3-15-10-15-20V12z" fill="#fff"/><path d="M26 13l-7 12h6l-3 10 9-14h-6z" fill="#F2557A"/>',
   secondwind: '<path d="M24 38s-13-8-16-16c-2-6 2-12 8-12 3 0 6 2 8 5 2-3 5-5 8-5 6 0 10 6 8 12-3 8-16 16-16 16z" fill="#fff"/><path d="M38 4v8M34 8h8" stroke="#fff" stroke-width="3"/>',
   thorns: '<path d="M4 40h40L38 28l-4 6-4-14-4 12-4-18-4 18-4-12-4 14-4-6z" fill="#fff"/>',
+  r_split: '<path d="M24 42V26M24 26L12 10M24 26l12-16" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/><circle cx="12" cy="9" r="5" fill="#fff"/><circle cx="36" cy="9" r="5" fill="#fff"/>',
+  r_trident: '<path d="M24 44V12M12 22V8M36 22V8M12 22c0 6 24 6 24 0" stroke="#fff" stroke-width="4.5" stroke-linecap="round" fill="none"/><path d="M24 4l-4 8h8zM12 4l-3 6h6zM36 4l-3 6h6z" fill="#fff"/>',
+  r_mirror: '<path d="M24 6v36" stroke="#fff" stroke-width="3" stroke-dasharray="4 4"/><circle cx="12" cy="24" r="7" fill="#fff"/><circle cx="36" cy="24" r="7" fill="#fff" opacity=".7"/>',
+  r_prism: '<path d="M24 40V24M24 24L10 8M24 24l14-16M24 24V6" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="26" r="5" fill="#fff"/>',
+  r_brood: '<circle cx="20" cy="24" r="11" fill="#fff"/><circle cx="36" cy="32" r="5" fill="#fff"/><circle cx="34" cy="14" r="4" fill="#fff"/>',
+  r_fire: '<path d="M24 5c8 9 12 14 12 21a12 12 0 0 1-24 0c0-5 3-8 5-10 0 4 2 6 4 6-1-7 1-12 3-17z" fill="#fff"/>',
+  r_frost: '<path d="M24 5v38M7.5 14.5l33 19M7.5 33.5l33-19" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
+  r_storm: '<path d="M27 4l-12 22h9l-5 18 15-25h-9l5-15z" fill="#fff"/>',
+  r_growth: '<path d="M24 42V20" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M24 22c-10 0-14-8-14-14 8 0 14 4 14 14zM24 28c8 0 12-6 12-12-7 0-12 4-12 12z" fill="#fff"/>',
+  r_forge: '<path d="M8 22h32l-4 8H12zM14 30h20v10H14z" fill="#fff"/><path d="M18 18c0-6 3-9 6-12 3 3 6 6 6 12" stroke="#fff" stroke-width="3" fill="none"/>',
+  r_ward: '<path d="M24 5l15 6v10c0 10-7 17-15 21-8-4-15-11-15-21V11z" fill="#fff"/>',
+  r_haste: '<path d="M6 34l14-10L6 14M22 34l14-10-14-10" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  r_gold: '<circle cx="24" cy="24" r="15" fill="#fff"/><text x="24" y="31" font-size="20" text-anchor="middle" fill="#7C86AE" font-family="Lilita,sans-serif">$</text>',
+  r_echo: '<path d="M10 24h10M24 10v28" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M30 14a12 12 0 0 1 0 20M36 9a19 19 0 0 1 0 30" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>',
+  hex: '<circle cx="24" cy="22" r="13" fill="#fff"/><circle cx="19" cy="21" r="3" fill="#2E0A5C"/><circle cx="29" cy="21" r="3" fill="#2E0A5C"/><path d="M17 36h14v6H17z" fill="#fff"/>',
   vampire: '<path d="M8 12c6 4 26 4 32 0-2 14-8 22-16 28-8-6-14-14-16-28z" fill="#fff"/><path d="M16 18l3 9 3-9M26 18l3 9 3-9" fill="#ff5a6a"/>',
 };
 
 export function itemColor(item) {
+  if (item.id === 'r_split') return '#3D7BFF';
   return item.tags.length ? TAGS[item.tags[0]].color : '#7C86AE';
 }
 
 let iconSeq = 0;
+// Just the white glyph, no tile (used for the rune sigils on the battlefield).
+export function glyphSvg(item, size = 48) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="${size}" height="${size}"><g transform="translate(4 4) scale(.833)">${G[item.id] || ''}</g></svg>`;
+}
+
 export function iconSvg(item, size = 48) {
   const c1 = itemColor(item);
   const c2 = item.tags[1] ? TAGS[item.tags[1]].color : c1;

@@ -1,7 +1,7 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
   W, CANNON_Y, LEAK_Y, FORT_Y, FLOORS, ROOMS, BOSSES, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
-  advanceRoom, roomDef, autoAim, shopPrice, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
+  advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
 } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT } from './items.js';
 import { draw, FX, THEMES } from './render.js';
@@ -134,6 +134,64 @@ $('pauseBtn').onclick = () => pause();
 $('resumeBtn').onclick = () => resume();
 $('quitBtn').onclick = () => endRun(false, true);
 $('goBtn').onclick = () => enterRoom();
+$('boardBtn').onclick = () => openBoard(openMap);
+$('boardDone').onclick = () => { const next = boardNext; boardNext = null; saveCurrent(); (next || openMap)(); };
+
+// ---------- rune board editor ----------
+let boardNext = null, boardSel = null; // boardSel: { from: 'slot' | 'tray', i, id }
+function openBoard(next, highlightId) {
+  mode = 'board';
+  hud(false);
+  boardNext = next;
+  boardSel = null;
+  if (highlightId) {
+    const k = run.board.lastIndexOf(highlightId);
+    if (k >= 0) boardSel = { from: 'slot', i: k, id: highlightId };
+  }
+  renderBoard();
+  show('boardScreen');
+}
+function runeInfo(id) {
+  const it = ITEM_BY_ID[id];
+  return `${it.name}<small>${it.desc}</small>`;
+}
+function renderBoard() {
+  const grid = $('boardGrid');
+  grid.innerHTML = '';
+  // rows top to bottom on screen = row 2, 1, 0 in the sim
+  for (const row of [2, 1, 0]) for (let col = 0; col < 3; col++) {
+    const i = row * 3 + col, id = run.board[i];
+    const b = document.createElement('button');
+    b.className = 'slot' + (id ? '' : ' empty') + (boardSel && boardSel.from === 'slot' && boardSel.i === i ? ' sel' : '') + (boardSel && !(boardSel.from === 'slot' && boardSel.i === i) ? ' target' : '');
+    b.innerHTML = id ? iconSvg(ITEM_BY_ID[id], 60) + `<span class="rn">${ITEM_BY_ID[id].name}</span>` : '';
+    b.onclick = () => tapSlot(i);
+    grid.appendChild(b);
+  }
+  const tray = $('boardTray');
+  const left = unplacedRunes(run);
+  tray.innerHTML = left.length ? '' : '<span class="none">All runes are on the board.</span>';
+  left.forEach((id, k) => {
+    const b = document.createElement('button');
+    b.className = boardSel && boardSel.from === 'tray' && boardSel.i === k ? 'sel' : '';
+    b.innerHTML = iconSvg(ITEM_BY_ID[id], 46);
+    b.onclick = () => { boardSel = boardSel && boardSel.from === 'tray' && boardSel.i === k ? null : { from: 'tray', i: k, id }; renderBoard(); };
+    tray.appendChild(b);
+  });
+  $('boardInfo').innerHTML = boardSel ? runeInfo(boardSel.id) + (boardSel.from === 'slot' ? '<small>Tap another slot to move or swap it. Tap it again to take it off the board.</small>' : '<small>Tap a slot to place it.</small>') : 'Tap a rune to see what it does.';
+}
+function tapSlot(i) {
+  const id = run.board[i];
+  if (!boardSel) { if (id) boardSel = { from: 'slot', i, id }; renderBoard(); return; }
+  if (boardSel.from === 'slot') {
+    if (boardSel.i === i) run.board[i] = null;                       // take it off
+    else { const t = run.board[i]; run.board[i] = run.board[boardSel.i]; run.board[boardSel.i] = t; }
+  } else {
+    run.board[i] = boardSel.id;                                      // replaced rune goes back to the tray automatically
+  }
+  sfx.click();
+  boardSel = null;
+  renderBoard();
+}
 $('mapMenuBtn').onclick = () => { saveCurrent(); titleScreen(); };
 
 function startRun(kind, seed) {
@@ -361,7 +419,7 @@ function updateHud(force) {
 }
 function restartAnim(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
 
-function renderStrip() { $('itemStrip').innerHTML = run.items.slice(-9).map((id) => iconSvg(ITEM_BY_ID[id], 26)).join(''); }
+function renderStrip() { $('itemStrip').innerHTML = run.items.filter((id) => !ITEM_BY_ID[id].rune).slice(-9).map((id) => iconSvg(ITEM_BY_ID[id], 26)).join(''); }
 
 function renderOwned(el, withDesc) {
   if (!run || !run.items.length) { el.innerHTML = '<div class="empty">No items yet</div>'; return; }
@@ -404,7 +462,8 @@ const price = (it) => shopPrice(run, it.id);
 function cardHtml(it, extra = '') {
   const c = tagCounts(run.items);
   const rar = RARITY[it.rarity];
-  const chips = it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name} ${Math.min(3, (c[t] || 0) + 1)}/3</span>`).join('');
+  const owned = run.items.filter((x) => x === it.id).length;
+  const chips = (it.rune ? `<span class="chip rune">RUNE${owned ? ' · own ' + owned : ''}</span>` : '') + it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name} ${Math.min(3, (c[t] || 0) + (c[t] && owned ? 0 : 1))}/3</span>`).join('');
   const completes = it.tags.filter((t) => (c[t] || 0) === 2).map((t) => TAGS[t].set);
   return `<span class="rar" style="background:${rar.color}">${rar.name.toUpperCase()}</span>
     <span class="ic">${iconSvg(it, 64)}</span>
@@ -459,7 +518,8 @@ function pickItem(id, el) {
     picking = false;
     if (fresh.length) announceSets(fresh);
     checkUnlocks();
-    finishRoom();
+    if (ITEM_BY_ID[id].rune) openBoard(finishRoom, id);
+    else finishRoom();
   }, 620);
 }
 
@@ -686,6 +746,8 @@ function handleEvents(s, live) {
       case 'bzap': fx.zap(e.pts, true); fx.addShake(5); if (live) sfx.zap(); break;
       case 'shieldBreak': fx.burst(e.x, FORT_Y + 40, '#C9A8FF', 24, 260, 5, 0.6); fx.text(e.x, FORT_Y + 80, 'SHIELD BROKEN!', '#C9A8FF', 24); fx.addShake(6); if (live) sfx.boom(); break;
       case 'shieldUp': if (live) sfx.block(); break;
+      case 'forge': fx.ring(e.x, e.y, 70, C.gold, 0.4, 7); fx.burst(e.x, e.y, '#FFB347', 14, 200, 5, 0.5); fx.text(e.x, e.y - 50, 'TITAN!', C.gold, 24); if (live) sfx.champ(); break;
+      case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
       case 'crate': {
         const col = e.style === 'hedge' ? '#7CD86A' : e.style === 'ice' ? '#CFEFFF' : e.style === 'flesh' ? '#FF7FA8' : '#E0A35A';
         fx.burst(e.x, e.y, col, 16, 220, 5, 0.55, 300); fx.ring(e.x, e.y, 46, col, 0.3, 5);

@@ -70,8 +70,26 @@
       <div class="owned small" id="mapItems"></div>
       <div class="menu">
         <button class="btn btn-gold big" id="goBtn">GO!</button>
-        <button class="btn btn-ghost" id="mapMenuBtn">SAVE &amp; QUIT</button>
+        <div class="row">
+          <button class="btn btn-blue" id="boardBtn">RUNE BOARD</button>
+          <button class="btn btn-ghost" id="mapMenuBtn">SAVE &amp; QUIT</button>
+        </div>
       </div>
+    </section>
+
+    <!-- rune board editor -->
+    <section class="screen" id="boardScreen">
+      <h2 class="screen-title">YOUR BOARD</h2>
+      <div class="board-hint">Soldiers march up from the cannon: the bottom row triggers first. Tap a rune, then tap a slot.</div>
+      <div class="board-lane">
+        <div class="bl-fort">FORT</div>
+        <div class="bl-grid" id="boardGrid"></div>
+        <div class="bl-cannon"><span></span></div>
+      </div>
+      <div class="board-info" id="boardInfo">Tap a rune to see what it does.</div>
+      <div class="sub-h">UNPLACED RUNES</div>
+      <div class="tray" id="boardTray"></div>
+      <button class="btn btn-green big" id="boardDone">DONE</button>
     </section>
 
     <!-- seed entry -->

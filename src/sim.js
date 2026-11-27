@@ -64,8 +64,8 @@ const ROOM_D = [0, 0.3, 0, 0.55, 0, 0.65];
 export const BOSSES = {
   gatekeeper: { name: 'The Gatekeeper', tip: 'Shockwaves crush small soldiers', phases: [
     { attacks: [{ k: 'shock', every: 8, dmg: 2 }] },
-    { at: 0.66, tip: 'The gates start to shift!', enter: ['shuffle'], attacks: [{ k: 'shock', every: 6.5, dmg: 2 }] },
-    { at: 0.33, tip: 'Gates are being cursed!', attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'corrupt', every: 4.5 }] },
+    { at: 0.66, tip: 'Your runes are shuffled!', enter: ['shuffle'], attacks: [{ k: 'shock', every: 6.5, dmg: 2 }] },
+    { at: 0.33, tip: 'Runes are being cursed!', attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'corrupt', every: 4.5 }] },
   ] },
   broodmother: { name: 'Brood Mother', tip: 'Spawns swarms of runners', phases: [
     { attacks: [{ k: 'burst', every: 5.5 }] },
@@ -89,7 +89,7 @@ export const BOSSES = {
   ] },
   heart: { name: 'The Heart', tip: 'Everything at once', phases: [
     { attacks: [{ k: 'shock', every: 5.5, dmg: 3 }, { k: 'column', every: 3.4, dmg: 3 }] },
-    { at: 0.66, tip: 'Shield up, gates cursed!', enter: ['shield'], attacks: [{ k: 'shock', every: 5.5, dmg: 3 }, { k: 'burst', every: 7.5, split: true }, { k: 'corrupt', every: 6 }] },
+    { at: 0.66, tip: 'Shield up, runes cursed!', enter: ['shield'], attacks: [{ k: 'shock', every: 5.5, dmg: 3 }, { k: 'burst', every: 7.5, split: true }, { k: 'corrupt', every: 6 }] },
     { at: 0.33, tip: 'The Heart goes berserk!', enter: ['frenzy', 'mega'], attacks: [{ k: 'shock', every: 4.5, dmg: 3 }, { k: 'column', every: 3, dmg: 3, n: 2 }, { k: 'chainZap', every: 5 }] },
   ] },
 };
@@ -118,7 +118,8 @@ export function newRun(seed = randomSeed(), opts = {}) {
     seed, rand: makeRng(seed), floor: 0, room: 0, floorsMax, pool,
     bossOrder: FLOORS.map((f) => f.bosses[Math.floor(bossR() * f.bosses.length)]),
     coreHp: 12, coreMax: 12, coins: 0, coinFrac: 0,
-    items: [], stats: computeStats([]), totalKills: 0, vampAcc: 0, shopRerolls: 0,
+    items: ['r_split', 'r_split', 'r_split'], board: [null, 'r_split', null, null, 'r_split', null, null, 'r_split', null],
+    stats: computeStats([]), totalKills: 0, vampAcc: 0, shopRerolls: 0,
     luck: 0, secondWindUsed: false, floorLeaks: 0, setsDone: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
     custom: !!opts.custom, daily: !!opts.daily,
   };
@@ -136,8 +137,22 @@ export function deserializeRun(o) {
   return run;
 }
 
+// Board slots filled first: centre column bottom-up, then the sides.
+const PLACE_ORDER = [1, 4, 7, 0, 2, 3, 5, 6, 8];
+export function placeRune(run, id) {
+  const k = PLACE_ORDER.find((i) => !run.board[i]);
+  if (k !== undefined) run.board[k] = id;
+}
+export function unplacedRunes(run) {
+  const left = {};
+  for (const id of run.items) if (ITEM_BY_ID[id].rune) left[id] = (left[id] || 0) + 1;
+  for (const id of run.board) if (id) left[id]--;
+  return Object.entries(left).flatMap(([id, n]) => Array(Math.max(0, n)).fill(id));
+}
+
 export function addItem(run, id) {
-  if (run.items.includes(id)) return [];
+  if (run.items.includes(id) && !ITEM_BY_ID[id].rune) return [];
+  if (ITEM_BY_ID[id].rune) placeRune(run, id);
   const before = activeSets(run.items);
   run.items.push(id);
   const it = ITEM_BY_ID[id];
@@ -180,7 +195,7 @@ export function draftOptions(run, kind, n = 3) {
   const owned = tagCounts(run.items);
   const picks = [];
   for (let k = 0; k < n; k++) {
-    let cands = ITEMS.filter((i) => run.pool.includes(i.id) && !run.items.includes(i.id) && !picks.includes(i));
+    let cands = ITEMS.filter((i) => run.pool.includes(i.id) && (i.rune || !run.items.includes(i.id)) && !picks.includes(i));
     if (!cands.length) break;
     // synergy nudge: one option usually shares a tag you already own
     if (k === 0 && Object.keys(owned).length && R() < 0.7) {
@@ -230,46 +245,39 @@ function enemyMix(def) {
   return m;
 }
 
+// ---------------- rune board ----------------
+// 9 slots: 3 columns x 3 rows. Row 0 is nearest the cannon, so soldiers meet it first.
+export const SLOT_X = [140, 270, 400];
+export const SLOT_Y = [650, 470, 300];
+export const RUNE_R = 42;
+export const MULT_RUNES = { r_split: 2, r_trident: 3 };
+
 function makeGates(st) {
-  const R = st.R, s = st.run.stats, def = st.def;
+  const R = st.R, s = st.run.stats, def = st.def, run = st.run;
+  const board = st.boardOverride || run.board;
   const gates = [];
   let id = 0;
-  const add = (x, y, w, op, v, range = 0, speed = 0) => {
-    const g = { id: id++, bx: x, x, y, w: w * s.gateWidth, op, v, range: s.anchor ? 0 : range, speed, phase: R() * 6.28, flash: 0, count: 0, pulse: 0 };
+  const add = (slot, type, extra = {}) => {
+    const x = SLOT_X[slot % 3], y = SLOT_Y[Math.floor(slot / 3)];
+    const g = { id: id++, slot, type, bx: x, x, y, r: RUNE_R * s.gateWidth, w: RUNE_R * 2 * s.gateWidth, flash: 0, count: 0, pulse: 0, forge: 0, gold: 0, ...extra };
     gates.push(g);
     return g;
   };
-  const rows = [640, 430];
-  const trap = Math.min(0.75, 0.2 + def.floor * 0.12 + def.room * 0.03);
-  rows.forEach((y, ri) => {
-    const p = R();
-    if (p < 0.3) {
-      add(270, y, 180, 'mul', 2, 120 + R() * 40, 0.8 + R() * 0.6);
-    } else if (p < 0.6) {
-      const flip = R() < 0.5;
-      add(flip ? 160 : 380, y, 150, 'mul', 2);
-      add(flip ? 400 : 140, y, 96, 'mul', 3, 30, 1.6);
-    } else if (p < 0.85 || ri === 0) {
-      const flip = R() < 0.5;
-      add(flip ? 150 : 390, y, 120, 'mul', 3, 70, 1.3 + R() * 0.6);
-      add(flip ? 390 : 150, y, 170, R() < trap ? 'div' : 'mul', 2);
-    } else {
-      add(270, y, 110, 'mul', 3, 170, 1.1 + R() * 0.5);
-      if (R() < trap) add(R() < 0.5 ? 110 : 430, y + 70, 150, 'div', 2);
-    }
-  });
-  // from floor 3: a risk row near the fort, a narrow moving x2 next to a wide ÷2
-  if (def.floor >= 2) {
-    const flip = R() < 0.5;
-    add(flip ? 150 : 390, 285, 90, 'mul', 2, 60, 1.6 + R() * 0.6);
-    add(flip ? 380 : 160, 285, 210, 'div', 2);
+  board.forEach((type, slot) => { if (type) add(slot, type); });
+  if (st.boardOverride) return gates;
+  const empty = () => [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((k) => !gates.some((g) => g.slot === k));
+  // free temporary Splitters (Fork, Runesmith)
+  for (let k = 0; k < Math.min(3, s.extraGates); k++) { const e = empty(); if (e.length) add(e[Math.floor(R() * e.length)], 'r_split', { temp: true }); }
+  // enemy Hex sigils on empty slots: every second soldier that passes dies
+  if (!s.anchor && def.type !== 'boss') {
+    let hex = def.floor >= 1 && R() < 0.3 + 0.12 * def.floor ? 1 : 0;
+    if (def.floor >= 3 && R() < 0.4) hex++;
+    for (let k = 0; k < hex; k++) { const e = empty(); if (e.length) add(e[Math.floor(R() * e.length)], 'hex', { temp: true }); }
   }
-  const extraY = [752, 592, 482];
-  for (let k = 0; k < Math.min(3, s.extraGates); k++) add(270, extraY[k], 130, 'mul', 2, 150, 1.2 + k * 0.3);
   if (s.jackpot) {
-    const muls = gates.filter((g) => g.op === 'mul');
-    const g = muls[Math.floor(R() * muls.length)];
-    if (g) { g.v = 5; g.w *= 0.72; g.jackpot = true; }
+    const own = gates.filter((g) => g.type !== 'hex');
+    const g = own[Math.floor(R() * own.length)];
+    if (g) g.super = true;
   }
   return gates;
 }
@@ -278,7 +286,7 @@ function makeGates(st) {
 // Room layouts (seeded) plus one hazard that belongs to each floor.
 export const LAYOUTS = ['open', 'pillars', 'crates', 'bumpers', 'mover', 'funnel'];
 export const FLOOR_HAZARD = ['hedge', 'lava', 'icepillar', 'pylon', 'piston', 'flesh'];
-const ROW_A = 540, ROW_B = 355;
+const ROW_A = 562, ROW_B = 386;
 
 function layoutObstacles(st, name, y) {
   const R = st.R, f = st.def.floor, out = [];
@@ -320,10 +328,10 @@ function makeObstacles(st) {
   const n = tutorial ? 0 : def.type === 'elite' ? 2 : def.type === 'boss' ? (def.floor === 0 ? 0 : 1) : 1;
   for (let k = 0; k < n; k++) {
     for (let tries = 0; tries < 12; tries++) {
-      const y = [ROW_B, ROW_A, 470][tries % 3] + (R() - 0.5) * 16;
+      const y = [ROW_B, ROW_A][tries % 2] + (R() - 0.5) * 10;
       const x = 100 + R() * 340;
       const clear = out.every((o) => Math.abs(o.y - y) > 60 || Math.abs(o.x - x) > (o.w || 2 * o.r) / 2 + 75);
-      const gateClear = st.gates.every((g) => Math.abs(g.y - y) > 52);
+      const gateClear = st.gates.every((g) => Math.abs(g.y - y) > g.r + 26 || Math.abs(g.x - x) > g.r + 70);
       if (clear && gateClear) { out.push(hazardAt(st, FLOOR_HAZARD[def.floor], x, y)); break; }
     }
   }
@@ -423,10 +431,13 @@ function enemyObstacles(st, e) {
   }
 }
 
+// How many soldiers a rune turns one soldier into (0 = Hex: kills every second one).
 export function gateMult(g, s) {
-  if (g.cursed) return 0;
-  if (g.op === 'mul') return g.v + s.mulBonus;
-  return s.divToMul ? 2 + s.mulBonus : 0; // 0 = divide
+  if (g.cursed || g.type === 'hex') return 0;
+  if (MULT_RUNES[g.type]) return MULT_RUNES[g.type] + s.mulBonus;
+  if (g.type === 'r_mirror') return 2 + s.mulBonus;
+  if (g.type === 'r_prism') return 3;
+  return 1;
 }
 
 export function newStage(run) {
@@ -469,7 +480,7 @@ function mkPlayer(st, x, y, hp, o = {}) {
   const u = {
     team: 0, x, y, py: y, vx: Math.sin(ang) * sp, vy: -Math.cos(ang) * sp, sp, hp, maxHp: hp,
     r: o.mini ? 6.5 : o.champ ? 27 : radiusFor(hp), mask: o.mask || 0, depth: o.depth || 0,
-    mini: !!o.mini, titan: !!o.titan, champ: !!o.champ, pod: !!o.pod, mom: !!o.mom, muls: o.muls || 0,
+    mini: !!o.mini, titan: !!o.titan, champ: !!o.champ, pod: !!o.pod, mom: !!o.mom, charged: !!o.charged, ward: !!o.ward, echo: !!o.echo,
     burn: o.burn !== undefined ? o.burn : R() < s.burnChance, frost: o.frost !== undefined ? o.frost : R() < s.frostChance,
     born: st.t, phase: R() * 6.28, dead: false, wave: -1,
   };
@@ -597,6 +608,7 @@ function zap(st, x, y, dmg, jumps, range = 120) {
 function hurtPlayer(st, u, dmg, cause) {
   if (u.dead) return;
   const s = st.run.stats;
+  if (u.ward && cause !== 'silent' && cause !== 'crate') { u.ward = false; u.hit = st.t; ev(st, { t: 'wardPop', x: u.x, y: u.y }); return; }
   if (s.titanHalf && (u.titan || u.champ)) dmg = Math.ceil(dmg / 2);
   u.hp -= dmg;
   u.hit = st.t;
@@ -648,30 +660,76 @@ function processDeaths(st) {
   }
 }
 
+function copySoldier(st, u, x, y, extra = {}) {
+  return mkPlayer(st, clamp(x, LANE_L + 8, LANE_R - 8), y, u.hp, { mask: u.mask, depth: u.depth, mini: u.mini, titan: u.titan, sp: u.sp, mom: u.mom,
+    burn: u.burn, frost: u.frost, ang: (st.R() - 0.5) * 0.3, ...extra, charged: u.charged, ward: u.ward, echo: u.echo });
+}
+
+function runeEffect(st, u, g) {
+  const s = st.run.stats, R = st.R, run = st.run;
+  const t = g.cursed ? 'hex' : g.type;
+  if (t === 'hex') {
+    if (g.count % 2 === 0 && !u.champ) { u.dead = true; st.pDeaths.push([u, 'silent']); }
+    ev(st, { t: 'gate', g: g.id, x: u.x, y: g.y, div: true });
+    return 0;
+  }
+  if (u.champ && t !== 'r_fire' && t !== 'r_storm' && t !== 'r_ward') return 0;
+  let made = 0;
+  if (MULT_RUNES[t] || t === 'r_mirror' || t === 'r_prism') {
+    if (u.pod) return 0;
+    const m = gateMult(g, s);
+    for (let k = 0; k < m - 1; k++) {
+      let c;
+      if (t === 'r_mirror') c = copySoldier(st, u, W - u.x + (Math.abs(W - 2 * u.x) < 24 ? 30 * (k + 1) : (R() - 0.5) * 16), g.y - 4);
+      else if (t === 'r_prism') c = copySoldier(st, u, u.x, g.y - 4, { ang: k ? 0.5 : -0.5 });
+      else c = copySoldier(st, u, u.x + (R() - 0.5) * 26, g.y - 2 - R() * 10);
+      if (c) made++;
+      else if (s.mergeHp) { u.hp += s.mergeHp; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
+    }
+    if (t === 'r_prism') {
+      const half = Math.max(1, Math.ceil(u.hp / 2));
+      for (const p of st.players.slice(-made)) { p.hp = half; p.r = radiusFor(half); }
+      u.hp = half; u.r = radiusFor(half);
+    }
+  } else if (t === 'r_brood') { if (mkPlayer(st, u.x, g.y + 6, 1, { mini: true, depth: 99, mask: u.mask, sp: s.speed * s.miniSpeed, ang: (R() - 0.5) * 0.6 })) made++; }
+  else if (t === 'r_fire') u.burn = true;
+  else if (t === 'r_frost') u.frost = true;
+  else if (t === 'r_storm') u.charged = true;
+  else if (t === 'r_growth') { u.hp += 1; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
+  else if (t === 'r_ward') u.ward = true;
+  else if (t === 'r_haste') u.sp *= 1.4;
+  else if (t === 'r_echo') u.echo = true;
+  else if (t === 'r_gold') { g.gold++; if (g.gold % 6 === 0) { st.coins += gainCoins(run, 1); ev(st, { t: 'coin', x: g.x, y: g.y, n: 1 }); } }
+  else if (t === 'r_forge') {
+    u.dead = true; st.pDeaths.push([u, 'silent']);
+    g.forge = (g.forge || 0) + u.hp; g.forgeN = (g.forgeN || 0) + 1;
+    if (g.forgeN >= 4) {
+      const hp = Math.round(g.forge * 1.5);
+      mkPlayer(st, g.x, g.y - g.r - 6, hp, { titan: true, sp: s.speed * 0.7, mask: u.mask | (1 << g.id), force: true });
+      g.forge = 0; g.forgeN = 0;
+      ev(st, { t: 'forge', x: g.x, y: g.y });
+    }
+  }
+  return made;
+}
+
 function passGate(st, u, g) {
   const s = st.run.stats, R = st.R, run = st.run;
   g.flash = 1; g.count++; g.pulse = 1;
-  if (s.gateHp && !u.champ) { u.hp += s.gateHp; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
+  if (s.gateHp && !u.champ && !g.cursed && g.type !== 'hex') { u.hp += s.gateHp; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
   if (s.momentum && !u.mom) { u.mom = true; u.sp *= 1.35; }
-  const m = gateMult(g, s);
-  if (m === 0) {
-    if (g.count % 2 === 0 && !u.champ) { u.dead = true; st.pDeaths.push([u, 'silent']); }
-    ev(st, { t: 'gate', g: g.id, x: u.x, y: g.y, div: true });
-    return;
-  }
-  if (u.champ || u.pod) return;
-  if (u.muls >= s.maxMul) { ev(st, { t: 'gate', g: g.id, x: u.x, y: g.y, spent: true }); return; }
-  u.muls++;
-  let copies = m - 1;
+  let made = runeEffect(st, u, g);
+  if (u.dead) return;
   const lucky = s.luckyGate + 0.03 * (run.luck || 0);
-  if (lucky && R() < lucky) { copies = m * m - 1; ev(st, { t: 'lucky', x: u.x, y: g.y }); }
-  for (let k = 0; k < copies; k++) {
-    const c = mkPlayer(st, clamp(u.x + (R() - 0.5) * 26, LANE_L + 8, LANE_R - 8), g.y - 2 - R() * 10, u.hp,
-      { mask: u.mask, depth: u.depth, mini: u.mini, titan: u.titan, sp: u.sp, mom: u.mom, muls: u.muls, ang: (R() - 0.5) * 0.3 });
-    if (!c && s.mergeHp) { u.hp += s.mergeHp; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
+  if (g.super || (lucky && R() < lucky)) {
+    if (!g.super) ev(st, { t: 'lucky', x: u.x, y: g.y });
+    const before = st.players.length - made;
+    const kids = st.players.slice(before);
+    made += runeEffect(st, u, g);
+    for (const c of kids) if (!c.dead) made += runeEffect(st, c, g);
   }
-  if (s.midas) {
-    st.midasAcc += copies * s.midas;
+  if (s.midas && made) {
+    st.midasAcc += made * s.midas;
     if (st.midasAcc >= 8) { const n = Math.floor(st.midasAcc / 8); st.midasAcc -= n * 8; st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: u.x, y: g.y, n }); }
   }
   if (s.gateZap && R() < s.gateZap) zap(st, u.x, g.y, s.zapDmg, 1 + s.zapChain, 160);
@@ -704,7 +762,7 @@ function bossAttack(st, a) {
     }
     ev(st, { t: 'warnCol', x });
   } else if (a.k === 'corrupt') {
-    const cands = st.gates.filter((g) => g.op === 'mul' && !g.cursed && !g.curseWarn);
+    const cands = st.run.stats.anchor ? [] : st.gates.filter((g) => g.type !== 'hex' && !g.cursed && !g.curseWarn);
     const g = cands[Math.floor(R() * cands.length)];
     if (g) { g.curseWarn = 1.1; ev(st, { t: 'warnCurse', x: g.x, y: g.y }); }
   } else if (a.k === 'stun') {
@@ -730,7 +788,11 @@ function enterPhase(st, idx) {
   st.fort.shieldT = 1.4;
   st.waves = [];
   for (const e of ph.enter || []) {
-    if (e === 'shuffle' && !s.anchor) for (const g of st.gates) { g.range = Math.max(g.range, 90 + R() * 60); g.speed = (g.speed || 1) * 1.6 + 0.5; }
+    if (e === 'shuffle' && !s.anchor) {
+      const pos = st.gates.map((g) => [g.bx, g.y]);
+      for (let i = pos.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [pos[i], pos[j]] = [pos[j], pos[i]]; }
+      st.gates.forEach((g, i) => { g.bx = pos[i][0]; g.ty = pos[i][1]; });
+    }
     if (e === 'shield') { const hp = Math.round(st.fort.maxHp * 0.1); st.shield = { x: W / 2, w: 170, hp, maxHp: hp, down: 0 }; }
     if (e === 'frenzy') st.enemyHaste = 1.3;
     if (e === 'mega') { const m = mkEnemy(st, 'brute', W / 2, FORT_Y + 14, 26 + st.def.floor * 10); m.r = 27; m.mega = true; m.sp *= 0.8; }
@@ -781,7 +843,7 @@ export function step(st, dt, input) {
   }
 
   // gates
-  for (const g of st.gates) if (g.range) g.x = clamp(g.bx + Math.sin(st.t * g.speed + g.phase) * g.range, LANE_L + g.w / 2, LANE_R - g.w / 2);
+  for (const g of st.gates) { g.x += (g.bx - g.x) * Math.min(1, dt * 3); if (g.ty) g.y += (g.ty - g.y) * Math.min(1, dt * 3); }
 
   // enemy spawns
   if (st.t > 1.2) {
@@ -821,7 +883,7 @@ export function step(st, dt, input) {
     const type = roll < PICKUPS.heart.w ? 'heart' : roll < PICKUPS.heart.w + PICKUPS.clover.w ? 'clover' : 'coins';
     const hp = 10 + 5 * st.def.floor + (type === 'clover' ? 6 : 0);
     const bx = 90 + R() * (W - 180);
-    st.pickups.push({ type, bx, x: bx, y: R() < 0.5 ? 535 : 360, hp, maxHp: hp, r: 22, life: 13, phase: R() * 6.28, born: st.t, hit: 0 });
+    st.pickups.push({ type, bx, x: bx, y: R() < 0.5 ? 222 : 760, hp, maxHp: hp, r: 22, life: 13, phase: R() * 6.28, born: st.t, hit: 0 });
     ev(st, { t: 'pickupSpawn' });
   }
   for (const p of st.pickups) { p.x = clamp(p.bx + Math.sin(st.t * 0.9 + p.phase) * 110, LANE_L + 30, LANE_R - 30); p.life -= dt; }
@@ -899,7 +961,8 @@ export function step(st, dt, input) {
       for (const g of st.gates) {
         if ((u.mask & (1 << g.id)) || gateMult(g, s) === 0) continue;
         const dy = u.y - g.y;
-        if (dy > 0 && dy < 120 && Math.abs(u.x - g.x) < g.w / 2 + 70) { u.vx += (Math.sign(g.x - u.x) * u.sp * 0.6 - u.vx) * Math.min(1, dt * 4 * s.gatePull); break; }
+        if (gateMult(g, s) < 2) continue;
+        if (dy > 0 && dy < 120 && Math.abs(u.x - g.x) < g.r + 70) { u.vx += (Math.sign(g.x - u.x) * u.sp * 0.6 - u.vx) * Math.min(1, dt * 4 * s.gatePull); break; }
       }
     }
     if (s.homing && !u.champ && !u.titan) {
@@ -922,7 +985,7 @@ export function step(st, dt, input) {
     } else for (const g of st.gates) {
       const bit = 1 << g.id;
       if (u.mask & bit) continue;
-      if (u.py > g.y && u.y <= g.y && Math.abs(u.x - g.x) < g.w / 2) { u.mask |= bit; passGate(st, u, g); if (u.dead) break; }
+      if (u.py > g.y && u.y <= g.y && Math.abs(u.x - g.x) < g.r) { u.mask |= bit; passGate(st, u, g); if (u.dead) break; }
     }
     if (u.dead) continue;
     if (u.pod && u.y < CANNON_Y - 170) {
@@ -954,7 +1017,7 @@ export function step(st, dt, input) {
     if (spent) { u.dead = true; st.pDeaths.push([u, 'silent']); continue; }
     if (u.y <= FORT_Y) {
       u.dead = true;
-      const dmg = fort.shieldT > 0 ? 0 : u.hp * s.siege * (u.champ ? 1.5 : 1);
+      const dmg = fort.shieldT > 0 ? 0 : u.hp * s.siege * (u.champ ? 1.5 : 1) * (u.echo ? 2 : 1);
       fort.hp -= dmg; fort.flash = 1; fort.shake = Math.min(1, fort.shake + 0.15); fort.lastHit = st.t;
       ev(st, { t: 'fortHit', x: u.x, dmg, big: u.titan || u.champ });
       if (s.recycle && !u.champ && R() < s.recycle) mkPlayer(st, st.cannon.x, CANNON_Y - 40, s.unitHp, { ang: (R() - 0.5) * 0.3 });
@@ -970,6 +1033,7 @@ export function step(st, dt, input) {
           if (e.dead) continue;
           const dx = e.x - u.x, dy = e.y - u.y, rr = e.r + u.r;
           if (dx * dx + dy * dy < rr * rr) {
+            if (u.charged) { u.charged = false; zap(st, u.x, u.y, s.zapDmg + 1, 3 + s.zapChain, 60); if (e.dead) continue; }
             const d = Math.min(u.hp, e.hp);
             hurtEnemy(st, e, d, 'fight');
             hurtPlayer(st, u, d, 'fight');
@@ -1023,9 +1087,12 @@ export function autoAim(st) {
   for (const e of st.enemies) { if (e.y < 520) continue; const w = e.hp * (e.y - 520); ws += w; xs += w * e.x; }
   if (ws > 900) return xs / ws;
   const s = st.run.stats;
-  let best = null, bv = -1;
-  for (const g of st.gates) { const m = gateMult(g, s); const v = m * 1000 + g.y; if (m > 0 && v > bv) { bv = v; best = g; } }
-  let x = best ? best.x : W / 2;
+  let x = W / 2, bv = -1;
+  for (const cx of SLOT_X) {
+    let v = 1;
+    for (const g of st.gates) if (Math.abs(g.x - cx) < 30) { const m = gateMult(g, s); v *= m === 0 ? 0.45 : m === 1 ? 1.15 : m; }
+    if (v > bv + 0.01) { bv = v; x = cx; }
+  }
   for (const c of st.columns) if (!c.done && Math.abs(x - c.x) < c.w) x = c.x + (x < c.x ? -1 : 1) * c.w * 1.2;
   return x;
 }

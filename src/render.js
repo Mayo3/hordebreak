@@ -1,5 +1,6 @@
-// Canvas renderer: arena, units, gates, fort, cannon and all the effects.
+// Canvas renderer: arena, units, runes, fort, cannon and all the effects.
 import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, gateMult } from './sim.js';
+import { ITEM_BY_ID, glyphSvg, itemColor } from './items.js';
 
 export const PAL = {
   mint: '#35E0B8', mintDark: '#0F8F7A', mintLight: '#B8FFEC',
@@ -443,51 +444,68 @@ function drawUnit(ctx, u, t) {
   }
 }
 
+// rune icons: the item SVG rendered once into an Image
+const runeImgs = new Map();
+function runeImg(id) {
+  let img = runeImgs.get(id);
+  if (!img) {
+    img = new Image();
+    const it = ITEM_BY_ID[id] || { id, tags: [] };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(glyphSvg(it, 96));
+    runeImgs.set(id, img);
+  }
+  return img;
+}
+
 function drawGates(ctx, st, s, now) {
   for (const g of st.gates) {
-    const m = gateMult(g, s);
-    const good = m > 0;
-    const x = g.x - g.w / 2, y = g.y - 20, h = 40;
-    const pulse = g.pulse;
+    const hex = g.type === 'hex' || g.cursed;
+    const it = ITEM_BY_ID[g.type];
+    const col = hex ? '#7A2BD0' : it ? itemColor(it) : '#7C86AE';
+    const r = g.r * (1 + g.pulse * 0.08);
     ctx.save();
     ctx.translate(g.x, g.y);
-    const k = 1 + pulse * 0.06;
-    ctx.scale(k, k);
-    ctx.translate(-g.x, -g.y);
-    // panel
-    const grd = ctx.createLinearGradient(0, y, 0, y + h);
-    if (g.cursed) { grd.addColorStop(0, 'rgba(170,70,255,.9)'); grd.addColorStop(1, 'rgba(90,20,160,.75)'); }
-    else if (g.jackpot) { grd.addColorStop(0, 'rgba(255,220,90,.9)'); grd.addColorStop(1, 'rgba(255,160,0,.7)'); }
-    else if (good) { grd.addColorStop(0, 'rgba(110,170,255,.80)'); grd.addColorStop(1, 'rgba(60,110,255,.55)'); }
-    else { grd.addColorStop(0, 'rgba(255,110,120,.85)'); grd.addColorStop(1, 'rgba(230,50,70,.6)'); }
-    ctx.fillStyle = grd;
-    roundRect(ctx, x, y, g.w, h, 10); ctx.fill();
-    // sheen sweep
-    const sweep = ((now * 0.6 + g.id * 0.37) % 1.6) - 0.3;
-    ctx.save(); roundRect(ctx, x, y, g.w, h, 10); ctx.clip();
-    const sx = x + sweep * g.w;
-    const sh = ctx.createLinearGradient(sx - 30, 0, sx + 30, 0);
-    sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, 'rgba(255,255,255,.45)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = sh; ctx.fillRect(x, y, g.w, h);
-    ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(x, y, g.w, h * 0.4);
-    if (g.flash) { ctx.fillStyle = `rgba(255,255,255,${g.flash * 0.5})`; ctx.fillRect(x, y, g.w, h); }
-    if (g.curseWarn) { ctx.fillStyle = `rgba(170,70,255,${0.35 + 0.35 * Math.sin(now * 30)})`; ctx.fillRect(x, y, g.w, h); }
+    // glow on the floor
+    const glow = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.5);
+    glow.addColorStop(0, col + '66'); glow.addColorStop(1, col + '00');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, r * 1.5, 0, Math.PI * 2); ctx.fill();
+    // sigil plate (drawn as a squashed disc so it reads as lying on the ground)
+    ctx.scale(1, 0.82);
+    ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(0, 4, r + 4, 0, Math.PI * 2); ctx.fill();
+    const disc = ctx.createRadialGradient(-r * 0.3, -r * 0.4, 2, 0, 0, r);
+    disc.addColorStop(0, '#FFFFFF'); disc.addColorStop(0.25, col); disc.addColorStop(1, hex ? '#2E0A5C' : PAL.navy);
+    ctx.globalAlpha = 0.92; ctx.fillStyle = disc; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    // rotating rune ring
+    ctx.save(); ctx.rotate(now * (g.id % 2 ? 0.7 : -0.7));
+    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 2.5; ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.arc(0, 0, r - 6, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(Math.cos(a) * (r - 6), Math.sin(a) * (r - 6), 2.4, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
-    ctx.lineWidth = 3; ctx.strokeStyle = good ? 'rgba(255,255,255,.9)' : 'rgba(255,230,230,.95)';
-    roundRect(ctx, x, y, g.w, h, 10); ctx.stroke();
-    // posts
-    for (const px of [x - 4, x + g.w - 6]) {
-      ctx.fillStyle = g.cursed ? '#4B1590' : g.jackpot ? '#C27A00' : good ? '#2F5FD0' : '#B8283C'; roundRect(ctx, px, y - 8, 10, h + 16, 5); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,.4)'; roundRect(ctx, px + 2, y - 6, 3, h + 8, 2); ctx.fill();
+    if (g.super) { ctx.strokeStyle = `rgba(255,210,60,${0.7 + 0.3 * Math.sin(now * 8)})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 0, r + 8, 0, Math.PI * 2); ctx.stroke(); }
+    if (g.flash) { ctx.fillStyle = `rgba(255,255,255,${g.flash * 0.45})`; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); }
+    if (g.curseWarn) { ctx.fillStyle = `rgba(170,70,255,${0.4 + 0.4 * Math.sin(now * 30)})`; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+    // icon (upright)
+    const img = runeImg(hex ? 'hex' : g.type);
+    const is = r * 1.15;
+    if (img.complete && img.naturalWidth) ctx.drawImage(img, g.x - is / 2, g.y - is / 2 - 4, is, is);
+    // badge: what the rune does to the count
+    const m = gateMult(g, s);
+    const label = hex ? '÷2' : m >= 2 ? '×' + (g.super ? m * m : m) : g.super ? '×2' : '';
+    if (label) {
+      ctx.font = '19px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const bw = ctx.measureText(label).width + 14, bx = g.x + r * 0.62, by = g.y - r * 0.62;
+      ctx.fillStyle = PAL.navy; roundRect(ctx, bx - bw / 2 - 2, by - 13, bw + 4, 26, 13); ctx.fill();
+      ctx.fillStyle = hex ? '#B44BFF' : g.super ? '#FFC83D' : '#3D7BFF'; roundRect(ctx, bx - bw / 2, by - 11, bw, 22, 11); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(label, bx, by + 1); ctx.textBaseline = 'alphabetic';
     }
-    // label
-    const label = g.cursed ? '☠÷2' : good ? '×' + m : '÷2';
-    ctx.font = `${30 + pulse * 6}px Lilita, sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineWidth = 6; ctx.strokeStyle = g.cursed ? '#2E0A5C' : g.jackpot ? '#8A4B00' : good ? '#1B3C9E' : '#7A1020';
-    ctx.strokeText(label, g.x, g.y + 1); ctx.fillStyle = '#fff'; ctx.fillText(label, g.x, g.y + 1);
-    ctx.textBaseline = 'alphabetic';
-    ctx.restore();
+    if (g.type === 'r_forge') {
+      for (let k = 0; k < 4; k++) { ctx.fillStyle = k < (g.forgeN || 0) ? '#FFC83D' : 'rgba(255,255,255,.3)'; ctx.beginPath(); ctx.arc(g.x - 15 + k * 10, g.y + r * 0.82 + 6, 3.5, 0, Math.PI * 2); ctx.fill(); }
+    }
+    if (g.temp && !hex) {
+      ctx.font = '12px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = PAL.navy;
+      ctx.strokeText('FREE', g.x, g.y + r * 0.82 + 14); ctx.fillStyle = '#9FE8FF'; ctx.fillText('FREE', g.x, g.y + r * 0.82 + 14);
+    }
   }
 }
 
