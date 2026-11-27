@@ -43,11 +43,6 @@ function playRun(policy, seed, pool) {
       // the bot skips puzzle logic: count it as solved half the time
     } else {
       let st = newStage(run);
-      // like a player using the preview: move the strongest column under the fort
-      if (policy !== 'none') {
-        const col = [140, 270, 400].reduce((b, x, i) => (Math.abs(x - st.fort.x) < Math.abs([140, 270, 400][b] - st.fort.x) ? i : b), 1);
-        if (col !== 1) { for (const row of [0, 1, 2]) { const a = row * 3 + 1, b = row * 3 + col; [run.board[a], run.board[b]] = [run.board[b], run.board[a]]; } st = newStage(run); }
-      }
       const input = { aimX: 270, firing: true, surge: false };
       while (!st.result && st.t < 150) {
         input.aimX = autoAim(st);

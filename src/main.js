@@ -1,7 +1,7 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
   W, CANNON_Y, LEAK_Y, FORT_Y, FLOORS, STEPS, BOSSES, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
-  advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, SLOT_X, SLOT_Y, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
+  advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
 } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies } from './items.js';
 import { draw, FX, THEMES, drawPreview } from './render.js';
@@ -49,9 +49,9 @@ stageEl.addEventListener('pointerdown', (e) => {
   initAudio();
   if (mode !== 'play' || e.target.closest('button')) return;
   const p = toLocal(e);
-  // bottom strip: slide the cannon; anywhere above: aim at the finger (and fire)
-  drag = { id: e.pointerId, x0: p.x, aim0: st ? st.cannon.x : W / 2, slide: p.y > 780 };
-  if (!drag.slide) aimAt(p);
+  // the cannon stays in the middle: hold anywhere to aim at your finger and fire
+  drag = { id: e.pointerId };
+  aimAt(p);
   input.firing = true;
   if (st) st.aiming = true;
   try { stageEl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
@@ -60,8 +60,7 @@ stageEl.addEventListener('pointerdown', (e) => {
 stageEl.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   const p = toLocal(e);
-  if (drag.slide) input.aimX = Math.max(40, Math.min(W - 40, drag.aim0 + (p.x - drag.x0) * 1.2));
-  else aimAt(p);
+  aimAt(p);
 });
 function aimAt(p) {
   const cx = st ? st.cannon.x : W / 2;
@@ -174,7 +173,8 @@ function renderBoard() {
   for (let i = 0; i < 9; i++) {
     const row = Math.floor(i / 3), col = i % 3, id = run.board[i];
     const b = document.createElement('button');
-    b.style.left = SLOT_X[col] * k + 'px'; b.style.top = SLOT_Y[row] * k + 'px';
+    const [sx, sy] = slotPos(i);
+    b.style.left = sx * k + 'px'; b.style.top = sy * k + 'px';
     if (!id && pv && pv.hexSlots.includes(i)) b.classList.add('hexwarn');
     b.className += ' slot' + (id ? '' : ' empty') + (boardSel && boardSel.from === 'slot' && boardSel.i === i ? ' sel' : '') + (boardSel && !(boardSel.from === 'slot' && boardSel.i === i) ? ' target' : '');
     b.innerHTML = '';
@@ -953,12 +953,11 @@ function frame(now) {
   }
 
   if (st && (mode === 'play' || mode === 'cleared')) {
-    if (keys.has('ArrowLeft') || keys.has('KeyA')) input.aimX = Math.max(40, input.aimX - 520 * real);
-    if (keys.has('ArrowRight') || keys.has('KeyD')) input.aimX = Math.min(W - 40, input.aimX + 520 * real);
     const kbFire = keys.has('Space') || keys.has('ArrowUp') || keys.has('KeyW');
-    if (keys.has('KeyZ')) input.angle = Math.max(-1.48, (input.angle || 0) - 1.6 * real);
-    if (keys.has('KeyX')) input.angle = Math.min(1.48, (input.angle || 0) + 1.6 * real);
-    st.aiming = !!drag || keys.has('KeyZ') || keys.has('KeyX');
+    const kl = keys.has('KeyZ') || keys.has('ArrowLeft') || keys.has('KeyA'), kr = keys.has('KeyX') || keys.has('ArrowRight') || keys.has('KeyD');
+    if (kl) input.angle = Math.max(-1.48, (input.angle || 0) - 1.6 * real);
+    if (kr) input.angle = Math.min(1.48, (input.angle || 0) + 1.6 * real);
+    st.aiming = !!drag || kl || kr;
     const inp = { aimX: input.aimX, angle: input.angle, firing: input.firing || kbFire, surge: input.surge };
     acc += real * timeScale;
     let n = 0;

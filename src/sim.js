@@ -336,10 +336,18 @@ function enemyMix(def) {
 
 // ---------------- rune board ----------------
 // 9 slots: 3 columns x 3 rows. Row 0 is nearest the cannon, so soldiers meet it first.
-export const SLOT_X = [140, 270, 400];
-export const SLOT_Y = [650, 470, 300];
-export const RUNE_R = 42;
-const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => [SLOT_X[k % 3], SLOT_Y[Math.floor(k / 3)]]);
+// The cannon is fixed in the middle, so the board is 3 rays fanning out from it (left, centre, right).
+// Aim along a ray and your shots pass all three of its runes, bottom row first.
+export const CANNON_X = W / 2;
+export const RAY_ANGLE = 0.32;               // ~18 degrees between rays
+export const SLOT_Y = [600, 450, 300];
+export const RUNE_R = 36;
+export function slotPos(k) {
+  const row = Math.floor(k / 3), col = k % 3, y = SLOT_Y[row];
+  return [CANNON_X + (col - 1) * Math.tan(RAY_ANGLE) * (CANNON_Y - y), y];
+}
+export const SLOT_X = [0, 1, 2].map((c) => slotPos(6 + c)[0]);   // top-row x of each ray
+const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(slotPos);
 export const MULT_RUNES = { r_split: 2, r_trident: 3 };
 
 function makeGates(st) {
@@ -348,7 +356,7 @@ function makeGates(st) {
   const gates = [];
   let id = 0;
   const add = (slot, type, extra = {}) => {
-    const x = SLOT_X[slot % 3], y = SLOT_Y[Math.floor(slot / 3)];
+    const [x, y] = slotPos(slot);
     const g = { id: id++, slot, type, bx: x, x, y, r: RUNE_R * s.gateWidth, w: RUNE_R * 2 * s.gateWidth, flash: 0, count: 0, pulse: 0, forge: 0, gold: 0, ...extra };
     gates.push(g);
     return g;
@@ -371,13 +379,13 @@ function makeGates(st) {
 // Room layouts (seeded) plus one hazard that belongs to each floor.
 export const LAYOUTS = ['open', 'pillars', 'crates', 'bumpers', 'mover', 'funnel'];
 export const FLOOR_HAZARD = ['hedge', 'lava', 'icepillar', 'pylon', 'piston', 'flesh'];
-const ROW_A = 562, ROW_B = 386;
+const ROW_A = 525, ROW_B = 375;
 
 function layoutObstacles(st, name, y) {
   const R = st.L, f = st.def.floor, out = [];
   const wall = (x, w, h, extra = {}) => out.push({ kind: 'wall', x, y, w, h, ...extra });
   if (name === 'pillars') {
-    const xs = f >= 2 ? [120, 270, 420] : [165, 375];
+    const xs = f >= 2 ? [108, 222, 318, 432] : [222, 318];
     for (const x of xs) wall(x + (R() - 0.5) * 30, 44, 58);
   } else if (name === 'crates') {
     const n = 7, w = 62, gap = 1 + Math.floor(R() * (n - 2));
@@ -411,14 +419,14 @@ function makeObstacles(st) {
     // a locked chest in a small vault: break the crate door, then bring a key
     if (R() < (def.type === 'elite' ? 0.55 : 0.3)) {
       // never in the fort's own column: the chest is a side trip, not a wall between you and the fort
-      const xs = [140, 270, 400].filter((cx) => Math.abs(cx - st.fort.x) > 70).sort(() => R() - 0.5);
+      const xs = [197, 343].filter((cx) => Math.abs(cx - st.fort.x) > 70).sort(() => R() - 0.5);
       const x = xs.find((cx) => out.every((o) => (Math.abs(o.y - 380) > 70 || Math.abs(o.x - cx) > 110)
         && !(Math.abs(o.y - ROW_A) < 40 && o.kind !== 'crate' && Math.abs(o.x - cx) < (o.w || 2 * o.r) / 2 + 50)));
       if (x !== undefined) {
-        out.push({ kind: 'chest', x, y: 366, w: 46, h: 34 });
-        out.push({ kind: 'wall', style: 'vault', x: x - 54, y: 372, w: 16, h: 74 });
-        out.push({ kind: 'wall', style: 'vault', x: x + 54, y: 372, w: 16, h: 74 });
-        out.push({ kind: 'crate', x, y: 416, w: 92, h: 22, hp: 6 + 3 * def.floor });
+        out.push({ kind: 'chest', x, y: 358, w: 40, h: 30 });
+        out.push({ kind: 'wall', style: 'vault', x: x - 44, y: 362, w: 12, h: 64 });
+        out.push({ kind: 'wall', style: 'vault', x: x + 44, y: 362, w: 12, h: 64 });
+        out.push({ kind: 'crate', x, y: 400, w: 80, h: 16, hp: 6 + 3 * def.floor });
       }
     }
   }
@@ -1231,9 +1239,9 @@ export function step(st, dt, input) {
   st.pDeaths = []; st.eDeaths = [];
 
   // cannon
-  const tx = clamp(input.aimX, LANE_L + 34, LANE_R - 34);
-  st.cannon.x += clamp(tx - st.cannon.x, -1800 * dt, 1800 * dt);
-  const ta = clamp(input.angle || 0, -1.48, 1.48);
+  st.cannon.x = CANNON_X;
+  const want = typeof input.angle === 'number' ? input.angle : Math.atan2((input.aimX ?? CANNON_X) - CANNON_X, CANNON_Y - (st.aimY || 300));
+  const ta = clamp(want, -1.48, 1.48);
   st.cannon.ang += clamp(ta - st.cannon.ang, -5 * dt, 5 * dt);
   if (input.firing && st.t >= st.stunUntil) {
     st.shotTimer -= dt;
@@ -1531,13 +1539,16 @@ function nearestAhead(st, u, range) {
 export function autoAim(st) {
   let ws = 0, xs = 0;
   for (const e of st.enemies) { if (e.y < 520) continue; const w = e.hp * (e.y - 520); ws += w; xs += w * e.x; }
-  if (ws > 900) return xs / ws;
+  if (ws > 900) { st.aimY = 560; return xs / ws; }
+  st.aimY = 300;
   const s = st.run.stats;
   let x = W / 2, bv = -1;
-  for (const cx of SLOT_X) {
+  for (let col = 0; col < 3; col++) {
+    const cx = SLOT_X[col];
     let v = 1;
-    for (const g of st.gates) if (Math.abs(g.x - cx) < 30) { const m = gateMult(g, s); v *= m === 0 ? 0.45 : m === 1 ? 1.15 : m; }
-    if (Math.abs(cx - st.fort.x) > st.fort.w / 2) v *= 0.35;
+    for (const g of st.gates) if (g.slot % 3 === col) { const m = gateMult(g, s); v *= m === 0 ? 0.45 : m === 1 ? 1.15 : m; }
+    const fortX = CANNON_X + (col - 1) * Math.tan(RAY_ANGLE) * (CANNON_Y - FORT_Y);
+    if (Math.abs(fortX - st.fort.x) > st.fort.w / 2) v *= 0.5;
     if (v > bv + 0.01) { bv = v; x = cx; }
   }
   for (const c of st.columns) if (!c.done && Math.abs(x - c.x) < c.w) x = c.x + (x < c.x ? -1 : 1) * c.w * 1.2;

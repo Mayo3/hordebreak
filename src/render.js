@@ -1,5 +1,5 @@
 // Canvas renderer: arena, units, runes, fort, cannon and all the effects.
-import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, gateMult } from './sim.js';
+import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, gateMult } from './sim.js';
 import { ITEM_BY_ID, glyphSvg, itemColor } from './items.js';
 
 export const PAL = {
@@ -527,6 +527,12 @@ function runeImg(id) {
 }
 
 function drawGates(ctx, st, s, now) {
+  // faint guide rays from the cannon through each column of rune slots
+  if (!st.puzzle) {
+    ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 3; ctx.setLineDash([10, 12]);
+    for (const k of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(W / 2, CANNON_Y - 10); ctx.lineTo(W / 2 + k * Math.tan(RAY_ANGLE) * (CANNON_Y - 250), 250); ctx.stroke(); }
+    ctx.restore();
+  }
   for (const g of st.gates) {
     const hex = g.type === 'hex' || g.cursed;
     const it = ITEM_BY_ID[g.type];
@@ -882,8 +888,6 @@ function drawCannon(ctx, st, now) {
   const c = st.cannon;
   const x = c.x, y = CANNON_Y;
   const rec = easeOut(c.recoil) * 7;
-  // rail
-  ctx.fillStyle = 'rgba(29,33,71,.25)'; roundRect(ctx, LANE_L + 10, y + 26, LANE_R - LANE_L - 20, 10, 5); ctx.fill();
   // base
   ctx.fillStyle = 'rgba(30,25,90,.25)'; ctx.beginPath(); ctx.ellipse(x, y + 30, 46, 13, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = PAL.navy; roundRect(ctx, x - 42, y + 4, 84, 30, 14); ctx.fill();
