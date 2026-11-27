@@ -71,7 +71,7 @@ export const SIDE_ROOMS = ['shop', 'treasure', 'puzzle', 'locked'];
 
 // Curses make later floors harder (seeded per run).
 export const CURSES = {
-  darkness: { name: 'Curse of Darkness', desc: 'You only see near your soldiers and the cannon.' },
+  darkness: { name: 'Curse of Darkness', desc: 'You only see near your balls and the cannon.' },
   maze: { name: 'Curse of the Maze', desc: 'Every room has extra obstacles.' },
   haste: { name: 'Curse of Haste', desc: 'Enemies move 20% faster.' },
   blind: { name: 'Curse of the Blind', desc: "You can't see what is behind the doors." },
@@ -238,16 +238,16 @@ export const BLOCKS = {
   coin:     { name: 'Coin Block', floor: 0, hpMul: 0.8, w: 1.2, tip: 'Drops coins when destroyed.' },
   key:      { name: 'Key Block', floor: 0, hpMul: 1.3, w: 0.5, tip: 'Drops a key when destroyed.' },
   explosive:{ name: 'Explosive', floor: 1, hpMul: 0.7, w: 1.6, tip: 'Blows up and damages the blocks around it.' },
-  magma:    { name: 'Magma', floor: 1, hpMul: 1, w: 1.6, tip: 'Sets soldiers that touch it on fire.' },
-  ice:      { name: 'Ice', floor: 2, hpMul: 1, w: 1.8, tip: 'Slippery: soldiers glance off at odd angles.' },
+  magma:    { name: 'Magma', floor: 1, hpMul: 1, w: 1.6, tip: 'Sets balls that touch it on fire.' },
+  ice:      { name: 'Ice', floor: 2, hpMul: 1, w: 1.8, tip: 'Slippery: balls glance off at odd angles.' },
   armor:    { name: 'Armoured', floor: 2, hpMul: 1.2, w: 1.5, tip: 'Weak hits barely scratch it: hits of 2+ damage, fire and lightning hurt it fully.' },
   shift:    { name: 'Shifting', floor: 3, hpMul: 1, w: 1.4, tip: 'Teleports to a new spot every few seconds.' },
-  charged:  { name: 'Charged', floor: 3, hpMul: 1, w: 1.4, tip: 'Zaps soldiers that come close.' },
+  charged:  { name: 'Charged', floor: 3, hpMul: 1, w: 1.4, tip: 'Zaps balls that come close.' },
   regrow:   { name: 'Regrowing', floor: 4, hpMul: 1, w: 1.5, tip: 'Heals itself unless you finish it fast.' },
   shielded: { name: 'Shielded', floor: 4, hpMul: 1.1, w: 1.3, tip: 'Hits from below do nothing: hit it from the side or above.' },
   splitter: { name: 'Splitter', floor: 4, hpMul: 1.2, w: 1.3, tip: 'Breaks into two small blocks.' },
   heart:    { name: 'Heart', floor: 5, hpMul: 2, w: 0, tip: 'While it lives, every block slowly heals.' },
-  absorber: { name: 'Absorber', floor: 5, hpMul: 1.2, w: 1.2, tip: 'Swallows soldiers until it is cracked (half HP).' },
+  absorber: { name: 'Absorber', floor: 5, hpMul: 1.2, w: 1.2, tip: 'Swallows balls until it is cracked (half damage).' },
 };
 export const BLOCK_PATTERNS = ['rows', 'pyramid', 'checker', 'fortress', 'ring', 'columns', 'diamond', 'zigzag'];
 const BCOLS = 9, BCELL = 50, BX0 = W / 2 - (BCOLS - 1) * BCELL / 2, BY0 = 236, BROWS = 8;
@@ -287,9 +287,10 @@ function makeBlockField(st) {
   const L = st.L, def = st.def, s = st.run.stats;
   const pat = BLOCK_PATTERNS[Math.floor(L() * BLOCK_PATTERNS.length)];
   let cells = blockCells(pat, L);
-  const want = Math.min(34, 16 + 2 * def.floor + Math.floor(def.room / 2) + (def.type === 'elite' ? 4 : 0) + (def.curses.includes('maze') ? 4 : 0));
+  const tutorial = def.floor === 0 && def.room === 0;
+  const want = tutorial ? 10 : Math.min(34, 14 + 2 * def.floor + Math.floor(def.room / 2) + (def.type === 'elite' ? 4 : 0) + (def.curses.includes('maze') ? 4 : 0));
   while (cells.length > want) cells.splice(Math.floor(L() * cells.length), 1);
-  const base = blockBaseHp(def) * (s.crack || 1);
+  const base = blockBaseHp(def) * (s.crack || 1) * (tutorial ? 0.6 : def.floor === 0 ? 0.85 : 1);
   st.blockPattern = pat;
   let heart = def.floor >= 5 && L() < 0.6;
   for (const [c, r] of cells) {
@@ -303,6 +304,7 @@ function makeBlockField(st) {
 }
 export function roomTime(def, s) {
   let t = def.type === 'boss' ? 85 + 6 * def.floor : def.type === 'elite' ? 46 + 4 * def.floor : 36 + 3 * def.floor;
+  if (def.floor === 0 && def.room <= 1) t += 6;
   t += (s.timeBonus || 0);
   t *= (s.timeMult || 1);
   if (def.curses.includes('haste')) t *= 0.85;
@@ -841,6 +843,13 @@ function playerObstacles(st, u, dt) {
       if (u.dead) return true;
       continue;
     }
+    if (!u.pure && (o.kind === 'bouncer' || (o.kind === 'wall' && o.style !== 'vault'))) {
+      // one-way platform: balls fly up through it, and bounce only when they land on its top
+      if (!u.rev || h[1] > -0.3) continue;
+      u.y = o.y - o.h / 2 - u.r - 0.5; u.rev = false; u.vx0 = u.vx; u.slide = undefined;
+      if (o.kind === 'bouncer') { o.flash = 1; const s = st.run.stats; if (s.springs && (u.splits || 0) < s.wallSplits + 2 && !u.champ && !u.pod) { u.bounces = (u.bounces || 0) + 1; splitSoldier(st, u, null); } else wallBounce(st, u, null); ev(st, { t: 'barHit', x: u.x, y: u.y }); }
+      continue;
+    }
     u.x += h[0] * h[2]; u.y += h[1] * h[2];
     if (u.pure) {
       if (h[1] > 0.5) { const dir = u.slide > 0 && u.vx ? Math.sign(u.vx) : openSide(o, u); u.vx = dir * u.sp * 0.8; u.slide = 0.3; }  // hit the underside: slide toward the open edge
@@ -1059,7 +1068,13 @@ export function traceRay(st, angle, sp) {
       if (o.kind === 'bumper' && Math.hypot(o.x - x, o.y - y) < o.r + 9) { pts.push([x, y]); return { pts, end: 'bumper', x, y, firstBounce }; }
       const solid = o.kind === 'wall' || o.kind === 'bouncer' || o.kind === 'crate' || o.kind === 'chest' || (o.kind === 'door' && !o.open) || o.kind === 'spikes' || o.kind === 'lava';
       if (solid && Math.abs(o.x - x) < o.w / 2 + 9 && Math.abs(o.y - y) < o.h / 2 + 9) {
-        if (reflect && (o.kind === 'wall' || o.kind === 'bouncer' || o.kind === 'door') && refl < 8) {
+        if (reflect && (o.kind === 'bouncer' || (o.kind === 'wall' && o.style !== 'vault'))) {
+          if (vy < 0 || y > o.y) continue;                       // one-way: passes up through
+          if (refl++ >= 8) { pts.push([x, y]); return { pts, end: 'blocked', x, y, firstBounce, blockHits }; }
+          vy = -Math.abs(vy); y = o.y - o.h / 2 - 9.5; pts.push([x, y]); if (!firstBounce && o.kind === 'bouncer') firstBounce = [x, y];
+          break;
+        }
+        if (reflect && o.kind === 'door' && refl < 8) {
           refl++;
           const dx = (x - o.x) / (o.w / 2 + 9), dy = (y - o.y) / (o.h / 2 + 9);
           if (Math.abs(dy) >= Math.abs(dx)) { vy = (dy > 0 ? 1 : -1) * Math.abs(vy); y = o.y + (dy > 0 ? 1 : -1) * (o.h / 2 + 9.5); }

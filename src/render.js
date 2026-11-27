@@ -25,6 +25,15 @@ function sprite(key, size, draw) {
 }
 
 // soldier body: a chunky bean with a visor
+function drawBall(g, S, body, dark, light) {
+  const cx = S / 2, cy = S / 2, r = S * 0.36;
+  g.fillStyle = PAL.navy; g.beginPath(); g.arc(cx, cy + 1, r + 2.4, 0, Math.PI * 2); g.fill();
+  const grd = g.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r);
+  grd.addColorStop(0, light); grd.addColorStop(0.45, body); grd.addColorStop(1, dark);
+  g.fillStyle = grd; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.ellipse(cx - r * 0.38, cy - r * 0.42, r * 0.26, r * 0.16, -0.7, 0, Math.PI * 2); g.fill();
+}
+
 function drawBean(g, S, body, dark, light, enemy, variant) {
   const cx = S / 2, cy = S / 2 + 2, r = S * 0.36;
   g.fillStyle = dark;
@@ -93,21 +102,12 @@ function roundRect(g, x, y, w, h, r) {
 function unitSprite(u) {
   if (u.team === 0) {
     const kind = u.champ ? 'champ' : u.golden ? (u.burn ? 'molten' : 'gold') : u.titan ? 'titan' : u.burn && u.frost ? 'steam' : u.burn && u.charged ? 'plasma' : u.frost && u.charged ? 'cryo' : u.burn ? 'burn' : u.frost ? 'frost' : 'p';
-    return sprite('u' + kind, 64, (g, S) => {
-      if (kind === 'champ') drawBean(g, S, '#FFD24D', '#C27A00', '#FFF4C2', false);
-      else if (kind === 'titan') drawBean(g, S, '#7FE3FF', '#2C7FBF', '#E2F9FF', false);
-      else if (kind === 'burn') drawBean(g, S, '#FFB35C', '#C8571E', '#FFE7C2', false);
-      else if (kind === 'frost') drawBean(g, S, '#A8E6FF', '#3D8FC7', '#F0FBFF', false);
-      else if (kind === 'gold') drawBean(g, S, '#FFD84D', '#C27A00', '#FFF6C2', false);
-      else if (kind === 'molten') drawBean(g, S, '#FFB21F', '#C2410C', '#FFF0B0', false);
-      else if (kind === 'steam') drawBean(g, S, '#E8F6FF', '#8FA9C8', '#FFFFFF', false);
-      else if (kind === 'plasma') drawBean(g, S, '#FF5CD6', '#9B1F86', '#FFD3F4', false);
-      else if (kind === 'cryo') drawBean(g, S, '#7FD8FF', '#3B4FD9', '#E6FAFF', false);
-      else drawBean(g, S, PAL.mint, PAL.mintDark, PAL.mintLight, false);
-      if (kind === 'champ') { // crown
-        g.fillStyle = '#FFE16B'; g.strokeStyle = '#8A5200'; g.lineWidth = 1.5;
-        g.beginPath(); g.moveTo(20, 16); g.lineTo(23, 6); g.lineTo(28, 12); g.lineTo(32, 3); g.lineTo(36, 12); g.lineTo(41, 6); g.lineTo(44, 16); g.closePath(); g.fill(); g.stroke();
-      }
+    return sprite('b' + kind, 64, (g, S) => {
+      const C = { champ: ['#FFD24D', '#C27A00', '#FFF4C2'], titan: ['#7FE3FF', '#2C7FBF', '#E2F9FF'], burn: ['#FFB35C', '#C8571E', '#FFE7C2'],
+        frost: ['#A8E6FF', '#3D8FC7', '#F0FBFF'], gold: ['#FFD84D', '#C27A00', '#FFF6C2'], molten: ['#FFB21F', '#C2410C', '#FFF0B0'],
+        steam: ['#E8F6FF', '#8FA9C8', '#FFFFFF'], plasma: ['#FF5CD6', '#9B1F86', '#FFD3F4'], cryo: ['#7FD8FF', '#3B4FD9', '#E6FAFF'], p: [PAL.mint, PAL.mintDark, PAL.mintLight] }[kind] || [PAL.mint, PAL.mintDark, PAL.mintLight];
+      drawBall(g, S, C[0], C[1], C[2]);
+      if (kind === 'champ') { g.fillStyle = '#FFE16B'; g.strokeStyle = '#8A5200'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(22, 12); g.lineTo(25, 4); g.lineTo(29, 9); g.lineTo(32, 2); g.lineTo(35, 9); g.lineTo(39, 4); g.lineTo(42, 12); g.closePath(); g.fill(); g.stroke(); }
     });
   }
   const v = u.type;
@@ -612,15 +612,15 @@ function drawUnit(ctx, u, t) {
   if (u.block) return drawBlock(ctx, u, t, null);
   const age = t - u.born;
   let sc = age < 0.18 ? easeOutBack(age / 0.18) : 1;
-  const bob = Math.sin(t * (u.team ? 11 : 14) + u.phase);
+  const bob = u.team ? Math.sin(t * 11 + u.phase) : 0;
   const sx = 1 + bob * 0.07, sy = 1 - bob * 0.07;
-  const size = u.r * 2.75 * sc;
+  const size = u.r * (u.team ? 2.75 : 2.6) * sc;
   const img = unitSprite(u);
   const hitA = u.hit && t - u.hit < 0.08;
   ctx.save();
   if (u.type === 'ghost') ctx.globalAlpha = u.phased ? 0.28 : 0.95;
   ctx.translate(u.x + (u.cstate === 'wind' ? (Math.random() - 0.5) * 5 : 0), u.y);
-  if (u.team === 0 && u.vx) ctx.rotate(u.vx / u.sp * 0.35);
+
   ctx.scale(sx, sy);
   ctx.drawImage(img, -size / 2, -size / 2 - Math.abs(bob) * 2, size, size);
   if (hitA) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; ctx.drawImage(img, -size / 2, -size / 2, size, size); }

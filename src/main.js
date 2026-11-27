@@ -399,7 +399,7 @@ function roomWon() {
   // leftover time turns into coins
   const timeCoins = st.timeLimit ? Math.floor(Math.max(0, st.timeLeft) / 2) : 0;
   if (timeCoins) gainCoins(run, timeCoins);
-  const statLine = st.timeLimit ? `${Math.ceil(Math.max(0, st.timeLeft))}s left (+${timeCoins}) · ${st.maxBalls} soldiers at once` : '';
+  const statLine = st.timeLimit ? `${Math.ceil(Math.max(0, st.timeLeft))}s left (+${timeCoins}) · ${st.maxBalls} balls at once` : '';
   const rw = run.cur && run.cur.reward;
   let rwText = '';
   pendingDraft = null;
@@ -558,10 +558,10 @@ function updateHud(force) {
 // ---------- stats column (like Isaac): updates and flashes when a stat changes ----------
 const STAT_ROWS = [
   ['dmg', 'Damage per hit', '<path d="M4 20l6-6M14 4h6v6L9 21l-6-6z" fill="#FF9A7A"/>', (s) => (s.unitHp * s.siege / 1.5 + s.blockDmg).toFixed(1)],
-  ['balls', 'Soldiers on screen', '<circle cx="8" cy="14" r="5" fill="#7CFFD0"/><circle cx="16" cy="9" r="4" fill="#7CFFD0"/><circle cx="17" cy="18" r="3" fill="#7CFFD0"/>', () => String(st && st.players ? st.players.length : 0)],
+  ['balls', 'Balls on screen', '<circle cx="8" cy="14" r="5" fill="#7CFFD0"/><circle cx="16" cy="9" r="4" fill="#7CFFD0"/><circle cx="17" cy="18" r="3" fill="#7CFFD0"/>', () => String(st && st.players ? st.players.length : 0)],
   ['time', 'Bonus time per room', '<circle cx="12" cy="13" r="8" fill="none" stroke="#FFB0C8" stroke-width="2.5"/><path d="M12 13V8M9 2h6" stroke="#FFB0C8" stroke-width="2.5"/>', (s, r) => '+' + Math.round((s.timeBonus || 0) + (r.floorTime || 0)) + 's'],
   ['rate', 'Fire rate', '<path d="M13 2L4 14h7l-2 8 9-12h-7z" fill="#FFE36B"/>', (s) => (s.fireRate * s.shots).toFixed(1)],
-  ['hp', 'Soldier HP', '<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="#7FE3FF"/>', (s) => String(s.unitHp)],
+  ['hp', 'Ball power', '<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="#7FE3FF"/>', (s) => String(s.unitHp)],
   ['spd', 'Speed', '<path d="M3 17l6-5-6-5M11 17l6-5-6-5" stroke="#8FE8FF" stroke-width="3" fill="none"/>', (s) => (s.speed / 215).toFixed(2)],
   ['mult', 'Splits: wall splits / copies per split', '<path d="M12 22V12M12 12L5 3M12 12l7-9" stroke="#8FB4FF" stroke-width="3" fill="none" stroke-linecap="round"/>', (s) => (s.wallSplits > 50 ? '∞' : s.wallSplits) + '×' + (1 + s.mulBonus)],
   ['luck', 'Luck', '<circle cx="8" cy="8" r="4" fill="#7CF29A"/><circle cx="16" cy="8" r="4" fill="#7CF29A"/><circle cx="8" cy="16" r="4" fill="#7CF29A"/><circle cx="16" cy="16" r="4" fill="#7CF29A"/>', (s, r) => String(r.luck || 0)],
