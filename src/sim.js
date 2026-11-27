@@ -59,13 +59,45 @@ export const FLOORS = [
 export const ROOMS = ['battle', 'battle', 'treasure', 'elite', 'shop', 'boss'];
 const ROOM_D = [0, 0.3, 0, 0.55, 0, 0.65];
 
+// Bosses change behaviour at 66% and 33% HP. Each phase replaces the attack list;
+// `enter` effects fire once when the phase starts.
 export const BOSSES = {
-  gatekeeper:  { name: 'The Gatekeeper', tip: 'Shockwaves crush small soldiers', attacks: [{ k: 'shock', every: 8, dmg: 2 }] },
-  broodmother: { name: 'Brood Mother', tip: 'Spawns swarms of runners', attacks: [{ k: 'burst', every: 5.5 }] },
-  warden:      { name: 'The Warden', tip: 'Shockwaves and brute escorts', attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'escort', every: 6, n: 1 }] },
-  stormidol:   { name: 'Storm Idol', tip: 'Lightning columns: keep moving', attacks: [{ k: 'column', every: 3.2, dmg: 3 }] },
-  colossus:    { name: 'The Colossus', tip: 'Heavy shockwaves and twin brutes', attacks: [{ k: 'shock', every: 5, dmg: 3 }, { k: 'escort', every: 5, n: 2 }] },
-  heart:       { name: 'The Heart', tip: 'Everything at once', attacks: [{ k: 'shock', every: 5.5, dmg: 3 }, { k: 'column', every: 3.4, dmg: 3 }, { k: 'burst', every: 7.5 }] },
+  gatekeeper: { name: 'The Gatekeeper', tip: 'Shockwaves crush small soldiers', phases: [
+    { attacks: [{ k: 'shock', every: 8, dmg: 2 }] },
+    { at: 0.66, tip: 'The gates start to shift!', enter: ['shuffle'], attacks: [{ k: 'shock', every: 6.5, dmg: 2 }] },
+    { at: 0.33, tip: 'Gates are being cursed!', attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'corrupt', every: 4.5 }] },
+  ] },
+  broodmother: { name: 'Brood Mother', tip: 'Spawns swarms of runners', phases: [
+    { attacks: [{ k: 'burst', every: 5.5 }] },
+    { at: 0.66, tip: 'The brood splits!', attacks: [{ k: 'burst', every: 5, split: true }] },
+    { at: 0.33, tip: 'Frenzy! Enemies move faster', enter: ['frenzy'], attacks: [{ k: 'burst', every: 4, split: true }] },
+  ] },
+  warden: { name: 'The Warden', tip: 'Shockwaves and brute escorts', phases: [
+    { attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'escort', every: 6, n: 1 }] },
+    { at: 0.66, tip: 'Shield wall! Break it or go around', enter: ['shield'], attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'escort', every: 6, n: 1 }] },
+    { at: 0.33, tip: 'Double shockwaves!', attacks: [{ k: 'shock', every: 3.4, dmg: 2 }, { k: 'escort', every: 5, n: 1 }] },
+  ] },
+  stormidol: { name: 'Storm Idol', tip: 'Lightning columns: keep moving', phases: [
+    { attacks: [{ k: 'column', every: 3.2, dmg: 3 }] },
+    { at: 0.66, tip: 'Twin lightning!', attacks: [{ k: 'column', every: 3.2, dmg: 3, n: 2 }] },
+    { at: 0.33, tip: 'Chain lightning hits your army!', attacks: [{ k: 'column', every: 2.8, dmg: 3, n: 2 }, { k: 'chainZap', every: 4 }] },
+  ] },
+  colossus: { name: 'The Colossus', tip: 'Heavy shockwaves and twin brutes', phases: [
+    { attacks: [{ k: 'shock', every: 5, dmg: 3 }, { k: 'escort', every: 5, n: 2 }] },
+    { at: 0.66, tip: 'Ground slams stun your cannon!', attacks: [{ k: 'shock', every: 5, dmg: 3 }, { k: 'escort', every: 5, n: 2 }, { k: 'stun', every: 7 }] },
+    { at: 0.33, tip: 'A Behemoth approaches!', enter: ['mega'], attacks: [{ k: 'shock', every: 4, dmg: 3 }, { k: 'escort', every: 5, n: 2 }, { k: 'stun', every: 6 }] },
+  ] },
+  heart: { name: 'The Heart', tip: 'Everything at once', phases: [
+    { attacks: [{ k: 'shock', every: 5.5, dmg: 3 }, { k: 'column', every: 3.4, dmg: 3 }] },
+    { at: 0.66, tip: 'Shield up, gates cursed!', enter: ['shield'], attacks: [{ k: 'shock', every: 5.5, dmg: 3 }, { k: 'burst', every: 7.5, split: true }, { k: 'corrupt', every: 6 }] },
+    { at: 0.33, tip: 'The Heart goes berserk!', enter: ['frenzy', 'mega'], attacks: [{ k: 'shock', every: 4.5, dmg: 3 }, { k: 'column', every: 3, dmg: 3, n: 2 }, { k: 'chainZap', every: 5 }] },
+  ] },
+};
+
+export const PICKUPS = {
+  heart:  { w: 40, name: 'Heart', desc: '+2 Core' },
+  clover: { w: 22, name: 'Clover', desc: '+1 Luck' },
+  coins:  { w: 38, name: 'Coins', desc: 'Coins' },
 };
 
 export const ENEMY = {
@@ -87,7 +119,7 @@ export function newRun(seed = randomSeed(), opts = {}) {
     bossOrder: FLOORS.map((f) => f.bosses[Math.floor(bossR() * f.bosses.length)]),
     coreHp: 12, coreMax: 12, coins: 0, coinFrac: 0,
     items: [], stats: computeStats([]), totalKills: 0, vampAcc: 0, shopRerolls: 0,
-    secondWindUsed: false, floorLeaks: 0, setsDone: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
+    luck: 0, secondWindUsed: false, floorLeaks: 0, setsDone: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
     custom: !!opts.custom, daily: !!opts.daily,
   };
 }
@@ -142,7 +174,9 @@ const RARITY_WEIGHTS = {
 
 export function draftOptions(run, kind, n = 3) {
   const R = run.rand;
-  const w = RARITY_WEIGHTS[kind] || RARITY_WEIGHTS.treasure;
+  const base = RARITY_WEIGHTS[kind] || RARITY_WEIGHTS.treasure;
+  const luck = run.luck || 0; // each Luck point shifts offers toward better rarities
+  const w = { common: Math.max(0, base.common - 4 * luck), uncommon: base.uncommon + 2.5 * luck, rare: base.rare + 2 * luck };
   const owned = tagCounts(run.items);
   const picks = [];
   for (let k = 0; k < n; k++) {
@@ -170,7 +204,8 @@ export function roomReward(run) {
 
 // Shop prices rise with each floor; Coupon discounts everything.
 export function shopPrice(run, what) {
-  const base = what === 'heal' ? 25 + 10 * (run.healBought || 0) : what === 'reroll' ? 10 + 5 * run.shopRerolls : RARITY[ITEM_BY_ID[what].rarity].price;
+  const base = what === 'heal' ? 25 + 10 * (run.healBought || 0) : what === 'reroll' ? 10 + 5 * run.shopRerolls
+    : what === 'container' ? 40 : RARITY[ITEM_BY_ID[what].rarity].price;
   return Math.round(base * (1 + 0.22 * run.floor) * run.stats.discount);
 }
 
@@ -240,6 +275,7 @@ function makeGates(st) {
 }
 
 export function gateMult(g, s) {
+  if (g.cursed) return 0;
   if (g.op === 'mul') return g.v + s.mulBonus;
   return s.divToMul ? 2 + s.mulBonus : 0; // 0 = divide
 }
@@ -257,9 +293,15 @@ export function newStage(run) {
     blocked: 0, waves: [], columns: [], warn: 0, teslaT: 0, tempestT: 0, snapT: 6, pulseT: 3, kills: 0, coins: 0, midasAcc: 0,
     enraged: false, rate: 1.7 * Math.pow(d, 1.15) * (def.type === 'elite' ? 1.15 : 1), mix: enemyMix(def),
     grid: Array.from({ length: GC * GR }, () => []), dmgTaken: 0, waveId: 0,
-    bossAtk: def.boss ? BOSSES[def.boss].attacks.map((a) => ({ ...a, t: a.every * 0.55 })) : [],
+    bossAtk: def.boss ? BOSSES[def.boss].phases[0].attacks.map((a) => ({ ...a, t: a.every * 0.55 })) : [],
+    phase: 0, shield: null, enemyHaste: 1, stunUntil: 0, stunWarn: 0, pickups: [], pickupTimes: [],
   };
   st.gates = makeGates(st);
+  // floating pickups: shoot them to collect (costs the soldiers that hit them)
+  const R = st.R;
+  let n = def.type === 'boss' ? 1 : def.type === 'elite' ? 2 : R() < 0.65 ? 1 : 0;
+  if (R() < 0.2) n++;
+  for (let k = 0; k < n; k++) st.pickupTimes.push(4 + k * 9 + R() * 4);
   return st;
 }
 
@@ -471,7 +513,8 @@ function passGate(st, u, g) {
   if (u.muls >= s.maxMul) { ev(st, { t: 'gate', g: g.id, x: u.x, y: g.y, spent: true }); return; }
   u.muls++;
   let copies = m - 1;
-  if (s.luckyGate && R() < s.luckyGate) { copies = m * m - 1; ev(st, { t: 'lucky', x: u.x, y: g.y }); }
+  const lucky = s.luckyGate + 0.03 * (run.luck || 0);
+  if (lucky && R() < lucky) { copies = m * m - 1; ev(st, { t: 'lucky', x: u.x, y: g.y }); }
   for (let k = 0; k < copies; k++) {
     const c = mkPlayer(st, clamp(u.x + (R() - 0.5) * 26, LANE_L + 8, LANE_R - 8), g.y - 2 - R() * 10, u.hp,
       { mask: u.mask, depth: u.depth, mini: u.mini, titan: u.titan, sp: u.sp, mom: u.mom, muls: u.muls, ang: (R() - 0.5) * 0.3 });
@@ -496,7 +539,8 @@ function bossAttack(st, a) {
   } else if (a.k === 'burst') {
     const n = st.def.floor === 0 ? 5 : 8;
     for (let k = 0; k < n; k++) mkEnemy(st, 'runner', 60 + k * (420 / (n - 1)) + (R() - 0.5) * 20, FORT_Y + 6 + R() * 12);
-    if (st.def.floor > 0) mkEnemy(st, 'splitter', 270, FORT_Y + 10, st.def.floor);
+    if (st.def.floor > 0 || a.split) mkEnemy(st, 'splitter', 270, FORT_Y + 10, st.def.floor);
+    if (a.split) mkEnemy(st, 'splitter', 140 + R() * 260, FORT_Y + 10, st.def.floor);
     ev(st, { t: 'burst' });
   } else if (a.k === 'column') {
     // aim at the thickest part of your army
@@ -504,8 +548,53 @@ function bossAttack(st, a) {
     for (const u of st.players) if (u.y > 300) { xs += u.x; n++; }
     const x = clamp(n ? xs / n + (R() - 0.5) * 60 : st.cannon.x, LANE_L + 48, LANE_R - 48);
     st.columns.push({ x, w: 96, t: 1.0, dmg: a.dmg, flash: 0 });
+    if (a.n === 2) {
+      const x2 = clamp(x + (R() < 0.5 ? -1 : 1) * (150 + R() * 60), LANE_L + 48, LANE_R - 48);
+      st.columns.push({ x: x2, w: 96, t: 1.25, dmg: a.dmg, flash: 0 });
+    }
     ev(st, { t: 'warnCol', x });
+  } else if (a.k === 'corrupt') {
+    const cands = st.gates.filter((g) => g.op === 'mul' && !g.cursed && !g.curseWarn);
+    const g = cands[Math.floor(R() * cands.length)];
+    if (g) { g.curseWarn = 1.1; ev(st, { t: 'warnCurse', x: g.x, y: g.y }); }
+  } else if (a.k === 'stun') {
+    st.stunWarn = 1.1;
+    ev(st, { t: 'warnStun' });
+  } else if (a.k === 'chainZap') {
+    const pool = st.players.filter((u) => !u.dead && !u.champ);
+    const pts = [[W / 2, FORT_Y - 20]];
+    for (let k = 0; k < 7 && pool.length; k++) {
+      const u = pool.splice(Math.floor(R() * pool.length), 1)[0];
+      pts.push([u.x, u.y]);
+      hurtPlayer(st, u, 2, 'bzap');
+    }
+    if (pts.length > 1) ev(st, { t: 'bzap', pts });
   }
+}
+
+function enterPhase(st, idx) {
+  const s = st.run.stats, R = st.R;
+  const ph = BOSSES[st.def.boss].phases[idx];
+  st.phase = idx;
+  st.bossAtk = ph.attacks.map((a) => ({ ...a, t: a.every * 0.5 }));
+  st.fort.shieldT = 1.4;
+  st.waves = [];
+  for (const e of ph.enter || []) {
+    if (e === 'shuffle' && !s.anchor) for (const g of st.gates) { g.range = Math.max(g.range, 90 + R() * 60); g.speed = (g.speed || 1) * 1.6 + 0.5; }
+    if (e === 'shield') { const hp = Math.round(st.fort.maxHp * 0.1); st.shield = { x: W / 2, w: 170, hp, maxHp: hp, down: 0 }; }
+    if (e === 'frenzy') st.enemyHaste = 1.3;
+    if (e === 'mega') { const m = mkEnemy(st, 'brute', W / 2, FORT_Y + 14, 26 + st.def.floor * 10); m.r = 27; m.mega = true; m.sp *= 0.8; }
+  }
+  ev(st, { t: 'phase', n: idx + 1, tip: ph.tip });
+}
+
+function collectPickup(st, p) {
+  const run = st.run;
+  let amount = 0;
+  if (p.type === 'heart') { amount = Math.min(2, run.coreMax - run.coreHp); run.coreHp += amount; }
+  else if (p.type === 'clover') { run.luck = (run.luck || 0) + 1; amount = 1; }
+  else { amount = 8 + 3 * st.def.floor; st.coins += gainCoins(run, amount); }
+  ev(st, { t: 'pickup', type: p.type, x: p.x, y: p.y, amount });
 }
 
 // ---------------- step ----------------
@@ -527,7 +616,7 @@ export function step(st, dt, input) {
   // cannon
   const tx = clamp(input.aimX, LANE_L + 34, LANE_R - 34);
   st.cannon.x += clamp(tx - st.cannon.x, -1800 * dt, 1800 * dt);
-  if (input.firing) {
+  if (input.firing && st.t >= st.stunUntil) {
     st.shotTimer -= dt;
     let guard = 0;
     while (st.shotTimer <= 0 && guard++ < 4) { fire(st); st.shotTimer += 1 / fireRate(st); }
@@ -560,6 +649,33 @@ export function step(st, dt, input) {
     if (a.k === 'shock' && a.t <= 1) { if (!a.warned) { a.warned = true; ev(st, { t: 'warn' }); } st.warn = 1; }
     if (a.t <= 0) { a.t = a.every; a.warned = false; bossAttack(st, a); }
   }
+  if (st.def.boss) {
+    const phases = BOSSES[st.def.boss].phases, next = phases[st.phase + 1];
+    if (next && st.fort.hp > 0 && st.fort.hp / st.fort.maxHp <= next.at) enterPhase(st, st.phase + 1);
+  }
+  st.fort.shieldT = Math.max(0, (st.fort.shieldT || 0) - dt);
+  if (st.stunWarn > 0) { st.stunWarn -= dt; if (st.stunWarn <= 0) { st.stunUntil = st.t + 1.6; ev(st, { t: 'stun' }); } }
+  for (const g of st.gates) {
+    if (g.curseWarn) { g.curseWarn -= dt; if (g.curseWarn <= 0) { g.curseWarn = 0; g.cursed = true; g.curseT = 4.5; ev(st, { t: 'curse', x: g.x, y: g.y }); } }
+    else if (g.cursed) { g.curseT -= dt; if (g.curseT <= 0) g.cursed = false; }
+  }
+  const sh = st.shield;
+  if (sh) {
+    sh.x = W / 2 + Math.sin(st.t * 0.9) * ((LANE_R - LANE_L) / 2 - sh.w / 2);
+    if (sh.down) { sh.down -= dt; if (sh.down <= 0) { sh.down = 0; sh.hp = sh.maxHp; ev(st, { t: 'shieldUp' }); } }
+  }
+  // pickups
+  while (st.pickupTimes.length && st.t >= st.pickupTimes[0]) {
+    st.pickupTimes.shift();
+    const roll = R() * 100;
+    const type = roll < PICKUPS.heart.w ? 'heart' : roll < PICKUPS.heart.w + PICKUPS.clover.w ? 'clover' : 'coins';
+    const hp = 10 + 5 * st.def.floor + (type === 'clover' ? 6 : 0);
+    const bx = 90 + R() * (W - 180);
+    st.pickups.push({ type, bx, x: bx, y: R() < 0.5 ? 535 : 360, hp, maxHp: hp, r: 22, life: 13, phase: R() * 6.28, born: st.t, hit: 0 });
+    ev(st, { t: 'pickupSpawn' });
+  }
+  for (const p of st.pickups) { p.x = clamp(p.bx + Math.sin(st.t * 0.9 + p.phase) * 110, LANE_L + 30, LANE_R - 30); p.life -= dt; }
+  st.pickups = st.pickups.filter((p) => p.life > 0 && !p.taken);
   for (const w of st.waves) { w.py = w.y; w.y += w.sp * dt; }
   for (const c of st.columns) {
     if (c.done) continue;
@@ -594,7 +710,7 @@ export function step(st, dt, input) {
   const cx = st.cannon.x;
   for (const e of st.enemies) {
     if (e.dead) continue;
-    const slow = (st.t < (e.freezeUntil || 0) ? 0 : st.t < e.slowUntil ? e.slowF : 1) * s.enemySlow;
+    const slow = (st.t < (e.freezeUntil || 0) ? 0 : st.t < e.slowUntil ? e.slowF : 1) * s.enemySlow * st.enemyHaste;
     if (e.y > 500) e.vx += (Math.sign(cx - e.x) * e.sp * 0.4 - e.vx) * Math.min(1, dt * 1.5);
     else e.vx = Math.sin(st.t * 1.7 + e.phase) * 14;
     e.x = clamp(e.x + e.vx * dt * slow, LANE_L + e.r, LANE_R - e.r);
@@ -661,9 +777,26 @@ export function step(st, dt, input) {
       if (u.wave !== w.id && u.y >= w.py - 10 && u.y <= w.y + 10) { u.wave = w.id; hurtPlayer(st, u, w.dmg, 'wave'); }
     }
     if (u.dead) continue;
+    if (sh && !sh.down && u.y <= FORT_Y + 46 && Math.abs(u.x - sh.x) < sh.w / 2) {
+      u.dead = true; st.pDeaths.push([u, 'silent']);
+      sh.hp -= u.hp * s.siege; sh.hit = st.t;
+      if (sh.hp <= 0) { sh.down = 6; ev(st, { t: 'shieldBreak', x: sh.x }); }
+      continue;
+    }
+    let spent = false;
+    for (const p of st.pickups) {
+      if (p.taken) continue;
+      const dx = p.x - u.x, dy = p.y - u.y, rr = p.r + u.r;
+      if (dx * dx + dy * dy < rr * rr) {
+        p.hp -= u.hp; p.hit = st.t; spent = true;
+        if (p.hp <= 0) { p.taken = true; collectPickup(st, p); }
+        break;
+      }
+    }
+    if (spent) { u.dead = true; st.pDeaths.push([u, 'silent']); continue; }
     if (u.y <= FORT_Y) {
       u.dead = true;
-      const dmg = u.hp * s.siege * (u.champ ? 1.5 : 1);
+      const dmg = fort.shieldT > 0 ? 0 : u.hp * s.siege * (u.champ ? 1.5 : 1);
       fort.hp -= dmg; fort.flash = 1; fort.shake = Math.min(1, fort.shake + 0.15); fort.lastHit = st.t;
       ev(st, { t: 'fortHit', x: u.x, dmg, big: u.titan || u.champ });
       if (s.recycle && !u.champ && R() < s.recycle) mkPlayer(st, st.cannon.x, CANNON_Y - 40, s.unitHp, { ang: (R() - 0.5) * 0.3 });

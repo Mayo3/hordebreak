@@ -190,6 +190,8 @@ function openMap() {
   $('mapNext').innerHTML = `${nextTxt[0]}<small>${nextTxt[1]}</small>`;
   $('mapCore').textContent = `${run.coreHp}/${run.coreMax}`;
   $('mapCoins').textContent = run.coins;
+  $('mapLuck').textContent = run.luck || 0;
+  $('mapLuck').style.display = run.luck ? '' : 'none';
   renderOwned($('mapItems'), false);
   $('goBtn').textContent = def.type === 'boss' ? 'FIGHT!' : def.type === 'treasure' ? 'OPEN' : def.type === 'shop' ? 'ENTER' : 'GO!';
   show('mapScreen');
@@ -283,6 +285,8 @@ function pause() {
   mode = 'paused'; input.firing = false; drag = null;
   $('pauseSeed').textContent = 'SEED ' + seedToStr(run.seed);
   renderOwned($('ownedList'), true);
+  const ownedTags = Object.keys(tagCounts(run.items));
+  $('pauseSets').innerHTML = ownedTags.length ? setsPanel({ only: ownedTags }) + '<div class="sets-more">All sets: Codex → Sets</div>' : '<div class="sets-more">Collect 3 items with the same tag to complete a set. All sets: Codex → Sets</div>';
   show('pauseScreen');
 }
 function resume() { mode = 'play'; show(null); }
@@ -360,7 +364,25 @@ function renderOwned(el, withDesc) {
   el.innerHTML = run.items.map((id) => {
     const it = ITEM_BY_ID[id];
     return withDesc ? `<div class="o">${iconSvg(it, 38)}<div><div class="t">${it.name}</div><div class="d">${it.desc}</div></div></div>` : `<div class="o">${iconSvg(it, 34)}</div>`;
-  }).join('') + (withDesc ? setsHtml() : '');
+  }).join('');
+}
+
+// Every set: progress pips, what the bonus does, and which of its items you own.
+function setsPanel(opts = {}) {
+  const owned = run ? tagCounts(run.items) : {};
+  const hot = opts.hot || [];
+  return Object.entries(TAGS).filter(([k]) => !opts.only || opts.only.includes(k)).map(([k, t]) => {
+    const n = owned[k] || 0, on = n >= 3;
+    const pips = [0, 1, 2].map((i) => `<i class="${i < n ? 'f' : ''}"></i>`).join('');
+    const items = ITEMS.filter((i) => i.tags.includes(k));
+    const icons = opts.catalog
+      ? items.map((i) => (isUnlocked(i.id) && save.seen.includes(i.id) ? iconSvg(i, 22) : '<span class="q">?</span>')).join('')
+      : run ? run.items.filter((id) => ITEM_BY_ID[id].tags.includes(k)).map((id) => iconSvg(ITEM_BY_ID[id], 22)).join('') : '';
+    return `<div class="set ${on ? 'on' : ''} ${hot.includes(k) ? 'hot' : ''}" style="--c:${t.color}">
+      <span class="sn">${t.set.toUpperCase()} <small style="opacity:.7">· ${t.name}</small></span><span class="pips">${pips}</span>
+      <span class="sb">${on ? 'ACTIVE: ' : 'At 3 ' + t.name + ' items: '}${t.bonus}</span>
+      ${icons ? `<span class="si">${icons}</span>` : ''}</div>`;
+  }).join('');
 }
 
 function setsHtml(inner = false) {
@@ -384,7 +406,7 @@ function cardHtml(it, extra = '') {
     <span class="ic">${iconSvg(it, 64)}</span>
     <span class="body"><div class="nm">${it.name}</div><div class="ds">${it.desc}</div>
     ${chips ? `<div class="chips">${chips}</div>` : ''}
-    ${completes.length ? `<div class="setnote">★ Completes ${completes.join(' & ')}!</div>` : ''}</span>${extra}`;
+    ${completes.length ? `<div class="setnote">★ Completes ${completes.join(' & ')}!${it.tags.filter((t) => (c[t] || 0) === 2).map((t) => `<small>${TAGS[t].bonus}</small>`).join('')}</div>` : ''}</span>${extra}`;
 }
 
 function openDraft(kind) {
@@ -408,7 +430,11 @@ function openDraft(kind) {
     sfx.card(i);
   });
   if (!opts.length) setTimeout(finishRoom, 600);
-  $('draftSets').innerHTML = setsHtml(true);
+  const offerTags = [...new Set(opts.flatMap((id) => ITEM_BY_ID[id].tags))];
+  const ownedTags = Object.keys(tagCounts(run.items));
+  const only = [...new Set([...ownedTags, ...offerTags])];
+  $('draftSets').className = 'sets-panel';
+  $('draftSets').innerHTML = only.length ? setsPanel({ only, hot: offerTags }) : '';
   show('draftScreen');
 }
 
@@ -450,7 +476,7 @@ function openShop() {
   $('shopTitle').textContent = 'SHOP';
   shopOffers = draftOptions(run, 'shop', 3).map((id) => ({ id, sold: false }));
   markSeen(shopOffers.map((o) => o.id));
-  run.healBought = 0;
+  run.healBought = 0; run.containerBought = false;
   renderShop(true);
   show('shopScreen');
 }
@@ -461,9 +487,11 @@ function renderShop(animate) {
   list.innerHTML = '';
   const healPrice = shopPrice(run, 'heal');
   const heal = document.createElement('button');
-  heal.className = 'card' + (run.coreHp >= run.coreMax ? ' sold' : '') + (run.coins < healPrice ? ' cant' : '');
+  const util = document.createElement('div');
+  util.className = 'util-row';
+  heal.className = 'card mini' + (run.coreHp >= run.coreMax ? ' sold' : '') + (run.coins < healPrice ? ' cant' : '');
   heal.innerHTML = `<span class="ic"><svg viewBox="0 0 48 48" width="56" height="56"><rect x="1" y="1" width="46" height="46" rx="12" fill="#FF5A6A"/><path d="M24 36s-11-6.8-13.7-13.6C8.2 17.3 11.5 12 16.6 12c2.9 0 5.2 1.6 7.4 4.4 2.1-2.8 4.4-4.4 7.4-4.4 5.1 0 8.4 5.3 6.3 10.4C35 29.2 24 36 24 36z" fill="#fff"/></svg></span>
-    <span class="body"><div class="nm">Repair Core</div><div class="ds">Heal 5 Core HP (${run.coreHp}/${run.coreMax}).</div></span>
+    <span class="body"><div class="nm">Repair</div><div class="ds">+5 Core (${run.coreHp}/${run.coreMax})</div></span>
     <span class="price"><i class="coin-ico"></i>${healPrice}</span>`;
   heal.onclick = () => {
     if (run.coins < healPrice || run.coreHp >= run.coreMax) return nope(heal);
@@ -471,7 +499,21 @@ function renderShop(animate) {
     run.coreHp = Math.min(run.coreMax, run.coreHp + 5);
     sfx.heal(); renderShop();
   };
-  list.appendChild(heal);
+  util.appendChild(heal);
+  list.appendChild(util);
+  const cp = shopPrice(run, 'container');
+  const cont = document.createElement('button');
+  cont.className = 'card mini' + (run.containerBought ? ' sold' : '') + (run.coins < cp ? ' cant' : '');
+  cont.innerHTML = `<span class="ic"><svg viewBox="0 0 48 48" width="56" height="56"><rect x="1" y="1" width="46" height="46" rx="12" fill="#C2305A"/><path d="M24 36s-11-6.8-13.7-13.6C8.2 17.3 11.5 12 16.6 12c2.9 0 5.2 1.6 7.4 4.4 2.1-2.8 4.4-4.4 7.4-4.4 5.1 0 8.4 5.3 6.3 10.4C35 29.2 24 36 24 36z" fill="#fff"/><path d="M24 18v12M18 24h12" stroke="#C2305A" stroke-width="3.5" stroke-linecap="round"/></svg></span>
+    <span class="body"><div class="nm">Heart+</div><div class="ds">+2 max Core</div></span>
+    <span class="price"><i class="coin-ico"></i>${cp}</span>`;
+  cont.onclick = () => {
+    if (run.containerBought || run.coins < cp) return nope(cont);
+    run.coins -= cp; run.containerBought = true;
+    run.coreMax += 2; run.coreHp = Math.min(run.coreMax, run.coreHp + 2);
+    sfx.heal(); renderShop();
+  };
+  util.appendChild(cont);
   shopOffers.forEach((o) => {
     const it = ITEM_BY_ID[o.id];
     const p = price(it);
@@ -489,7 +531,7 @@ function renderShop(animate) {
     };
     list.appendChild(b);
   });
-  for (const [i, c] of [...list.children].entries()) {
+  for (const [i, c] of [...list.querySelectorAll('.card')].entries()) {
     if (animate) { c.style.animationDelay = (0.1 + i * 0.08) + 's'; c.classList.add('in'); } else c.style.opacity = 1;
   }
   const rp = shopPrice(run, 'reroll');
@@ -552,7 +594,7 @@ function openCodex() {
     const b = document.createElement('button');
     const unlocked = isUnlocked(it.id), seen = unlocked && save.seen.includes(it.id);
     b.className = seen ? '' : unlocked ? 'unk' : 'lock';
-    b.innerHTML = seen ? iconSvg(it, 56) : unlocked ? '?' : '🔒';
+    b.innerHTML = seen ? iconSvg(it, 48) : unlocked ? '?' : '🔒';
     b.onclick = () => {
       $('codexDetail').innerHTML = seen
         ? `${it.name} <span class="chip" style="background:${RARITY[it.rarity].color}">${RARITY[it.rarity].name}</span> ${it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name}</span>`).join(' ')}<small>${it.desc}</small>`
@@ -562,7 +604,19 @@ function openCodex() {
     grid.appendChild(b);
   }
   $('codexDetail').textContent = 'Tap an item';
+  $('codexSets').innerHTML = setsPanel({ catalog: true });
+  codexTab('items');
 }
+function codexTab(which) {
+  const sets = which === 'sets';
+  $('tabItems').classList.toggle('on', !sets); $('tabSets').classList.toggle('on', sets);
+  $('codexGrid').style.display = sets ? 'none' : '';
+  $('codexDetail').style.display = sets ? 'none' : '';
+  $('codexCount').style.display = sets ? 'none' : '';
+  $('codexSets').style.display = sets ? '' : 'none';
+}
+$('tabItems').onclick = () => codexTab('items');
+$('tabSets').onclick = () => codexTab('sets');
 
 // ---------- events → juice ----------
 const C = { mint: '#35E0B8', coral: '#FF6A4D', gold: '#FFC83D', fire: '#FF8A2E', white: '#FFFFFF', storm: '#B57CFF', blue: '#8FB4FF', green: '#22C97E', ice: '#9BE3FF' };
@@ -608,6 +662,26 @@ function handleEvents(s, live) {
       case 'coin': fx.text(e.x, e.y - 20, '+' + e.n, C.gold, 22); if (live) sfx.coin(); break;
       case 'champ': fx.ring(e.x, CANNON_Y - 40, 90, C.gold, 0.5, 8); fx.text(e.x, CANNON_Y - 100, 'CHAMPION!', C.gold, 32, 1.1); fx.addShake(5); if (live) sfx.champ(); break;
       case 'warn': if (live) sfx.warn(); break;
+      case 'phase':
+        fx.flash = 0.5; fx.addShake(12);
+        fx.ring(W / 2, FORT_Y - 40, 300, '#C9A8FF', 0.6, 10);
+        if (live) { banner('PHASE ' + e.n, e.n === 3 ? 'FINAL PHASE' : 'BOSS ENRAGED', e.tip, 'boss', 1800); sfx.shock(); sfx.warn(); vibrate([30, 30, 60]); }
+        break;
+      case 'pickupSpawn': if (live) sfx.coin(); break;
+      case 'pickup': {
+        const txt = e.type === 'heart' ? (e.amount ? `+${e.amount} CORE` : 'CORE FULL') : e.type === 'clover' ? '+1 LUCK' : `+${e.amount} COINS`;
+        const col = e.type === 'heart' ? '#FF7A8C' : e.type === 'clover' ? '#7CF29A' : C.gold;
+        fx.ring(e.x, e.y, 60, col, 0.45, 8); fx.burst(e.x, e.y, col, 16, 220, 5, 0.6); fx.text(e.x, e.y - 30, txt, col, 28, 1.2);
+        if (live) { e.type === 'heart' ? sfx.heal() : sfx.coin(); sfx.pick(); updateHud(); }
+        break;
+      }
+      case 'warnCurse': if (live) sfx.warn(); break;
+      case 'curse': fx.ring(e.x, e.y, 90, '#A846FF', 0.45, 7); fx.burst(e.x, e.y, '#A846FF', 10, 160, 4, 0.5); if (live) sfx.zap(); break;
+      case 'warnStun': if (live) sfx.warn(); break;
+      case 'stun': fx.addShake(12); fx.ring(st ? st.cannon.x : W / 2, CANNON_Y, 120, '#FFE16B', 0.5, 8); if (live) { sfx.shock(); vibrate(80); } break;
+      case 'bzap': fx.zap(e.pts, true); fx.addShake(5); if (live) sfx.zap(); break;
+      case 'shieldBreak': fx.burst(e.x, FORT_Y + 40, '#C9A8FF', 24, 260, 5, 0.6); fx.text(e.x, FORT_Y + 80, 'SHIELD BROKEN!', '#C9A8FF', 24); fx.addShake(6); if (live) sfx.boom(); break;
+      case 'shieldUp': if (live) sfx.block(); break;
       case 'shock': fx.addShake(8); if (live) { sfx.shock(); vibrate(30); } break;
       case 'split': if (Math.random() < 0.5) fx.burst(e.x, e.y, C.green, 2, 70, 3, 0.3); break;
       case 'pod': fx.ring(e.x, e.y, 46, C.green, 0.35, 5); fx.burst(e.x, e.y, C.green, 8, 160, 4, 0.4); break;

@@ -47,9 +47,12 @@ try {
   await click('#goBtn'); await winRoom(); await waitMode('map');                 // elite
   await page.evaluate(() => { window.__hb.run.coins = 200; });
   await click('#goBtn'); await waitMode('shop'); await wait(900); await shot('07-shop');
-  await click('#shopList .card:nth-child(2)'); await wait(300);
+  await click('#shopList > .card'); await wait(300);
   await click('#leaveShopBtn'); await waitMode('map'); await shot('08-map-boss');
-  await click('#goBtn'); await waitMode('play'); await play(6000); await shot('09-boss');
+  await click('#goBtn'); await waitMode('play'); await play(3000);
+  await page.evaluate(() => { const st = window.__hb.st; st.fort.hp = st.fort.maxHp * 0.6; st.pickupTimes = [st.t]; }); await wait(700); await shot('09-boss-phase2');
+  await play(2500); await shot('09b-boss-pickup');
+  await page.evaluate(() => { const st = window.__hb.st; st.fort.hp = st.fort.maxHp * 0.3; }); await play(2500); await shot('09c-boss-phase3');
   await page.evaluate(() => window.__hb.win()); await waitMode('draft', 6000); await wait(1200); await shot('10-boss-reward');
   await click('#cards .card'); await waitMode('map'); await wait(600); await shot('11-floor2-map');
   await click('#goBtn'); await waitMode('play'); await play(2500);
@@ -80,6 +83,7 @@ try {
   }
   console.log('seed offers:', offers[0], '|', offers[1], '| same:', offers[0] === offers[1]);
   await click('#codexBtn'); await wait(700); await shot('14-codex');
+  await click('#tabSets'); await wait(300); await shot('15-codex-sets');
 } catch (e) {
   errors.push('script: ' + e.message);
   await shot('zz-failure').catch(() => {});

@@ -66,7 +66,7 @@
       <div class="floor-track" id="floorTrack"></div>
       <div class="map-path" id="mapPath"></div>
       <div class="map-next" id="mapNext"></div>
-      <div class="map-status"><span class="ms-core" id="mapCore"></span><span class="ms-coin"><i class="coin-ico"></i><b id="mapCoins">0</b></span></div>
+      <div class="map-status"><span class="ms-core" id="mapCore"></span><span class="ms-coin"><i class="coin-ico"></i><b id="mapCoins">0</b></span><span class="ms-luck" id="mapLuck" title="Luck: better item rarities and lucky gates">0</span></div>
       <div class="owned small" id="mapItems"></div>
       <div class="menu">
         <button class="btn btn-gold big" id="goBtn">GO!</button>
@@ -110,6 +110,8 @@
       <h2 class="screen-title">PAUSED</h2>
       <div class="seed-tag" id="pauseSeed"></div>
       <div class="owned" id="ownedList"></div>
+      <div class="sub-h">SETS</div>
+      <div class="sets-panel" id="pauseSets"></div>
       <div class="menu">
         <button class="btn btn-green big" id="resumeBtn">RESUME</button>
         <div class="row">
@@ -136,8 +138,10 @@
     <!-- codex -->
     <section class="screen" id="codexScreen">
       <h2 class="screen-title">CODEX</h2>
+      <div class="tabs"><button class="tab on" id="tabItems">ITEMS</button><button class="tab" id="tabSets">SETS</button></div>
       <div class="codex-count" id="codexCount"></div>
       <div class="codex" id="codexGrid"></div>
+      <div class="sets-panel" id="codexSets" style="display:none"></div>
       <div class="codex-detail" id="codexDetail">Tap an item</div>
       <button class="btn btn-blue" id="codexBack">BACK</button>
     </section>

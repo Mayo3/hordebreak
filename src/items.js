@@ -209,10 +209,11 @@ export function itemColor(item) {
   return item.tags.length ? TAGS[item.tags[0]].color : '#7C86AE';
 }
 
+let iconSeq = 0;
 export function iconSvg(item, size = 48) {
   const c1 = itemColor(item);
   const c2 = item.tags[1] ? TAGS[item.tags[1]].color : c1;
-  const gid = 'g' + item.id;
+  const gid = 'g' + item.id + (iconSeq++);
   return `<svg viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true">
     <defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
     <rect x="1" y="1" width="46" height="46" rx="12" fill="url(#${gid})"/>
