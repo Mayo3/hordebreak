@@ -1,6 +1,6 @@
 // Headless balance bot: plays many runs with simple policies and prints where they die.
 // Usage: node tools/sim.mjs [runs=100] [floors=6]
-import { newRun, newStage, step, ROOMS, FLOORS, draftOptions, addItem, roomReward, gainCoins, advanceRoom, autoAim, shopPrice } from '../src/sim.js';
+import { newRun, newStage, step, STEPS, FLOORS, draftOptions, addItem, roomReward, gainCoins, advanceRoom, autoAim, shopPrice, chooseDoor } from '../src/sim.js';
 import { ITEMS, ITEM_BY_ID, RARITY, tagCounts, LOCKED_AT_START } from '../src/items.js';
 
 const RUNS = +process.argv[2] || 100;
@@ -23,7 +23,10 @@ function choose(run, opts, policy) {
 function playRun(policy, seed, pool) {
   const run = newRun(seed, { floorsMax: FLOORS_MAX, pool });
   for (;;) {
-    const type = ROOMS[run.room];
+    // bot door choice: treasure > shop (with coins) > battle > elite > puzzle
+    const pref = (d) => ({ treasure: 5, shop: run.coins > 50 ? 4 : 1, battle: 3, elite: 2, puzzle: 0, boss: 9 })[d.type];
+    const best = run.doors.reduce((b, d, i) => (pref(d) > pref(run.doors[b]) ? i : b), 0);
+    const type = chooseDoor(run, best).type;
     if (type === 'shop') {
       if (policy !== 'none') {
         run.healBought = 0;
@@ -36,6 +39,8 @@ function playRun(policy, seed, pool) {
     } else if (type === 'treasure') {
       const pick = choose(run, draftOptions(run, 'treasure'), policy);
       if (pick) addItem(run, pick);
+    } else if (type === 'puzzle') {
+      // the bot skips puzzle logic: count it as solved half the time
     } else {
       let st = newStage(run);
       // like a player using the preview: move the strongest column under the fort
@@ -50,7 +55,7 @@ function playRun(policy, seed, pool) {
         step(st, 1 / 60, input);
         st.events.length = 0;
       }
-      if (st.result !== 'win') return { at: run.floor * ROOMS.length + run.room, items: run.items.length, where: `${run.floor + 1}-${type}${st.def.boss ? ':' + st.def.boss : ''}${st.result ? '' : '(timeout)'}` };
+      if (st.result !== 'win') return { at: run.floor * STEPS + run.room, items: run.items.length, where: `${run.floor + 1}-${type}${st.def.boss ? ':' + st.def.boss : ''}${st.result ? '' : '(timeout)'}` };
       gainCoins(run, roomReward(run));
       if (type === 'boss') {
         run.coreHp = Math.min(run.coreMax, run.coreHp + 3);
@@ -58,7 +63,7 @@ function playRun(policy, seed, pool) {
         if (pick) addItem(run, pick);
       }
     }
-    if (advanceRoom(run)) return { at: FLOORS_MAX * ROOMS.length, won: true, items: run.items.length };
+    if (advanceRoom(run)) return { at: FLOORS_MAX * STEPS, won: true, items: run.items.length };
   }
 }
 
@@ -74,9 +79,9 @@ for (const [label, pool] of [['start pool', startPool], ['full pool', fullPool]]
       const r = playRun(policy, 5000 + i, pool);
       items += r.items;
       if (r.won) { wins++; continue; }
-      floorDeaths[Math.floor(r.at / ROOMS.length)]++;
+      floorDeaths[Math.floor(r.at / STEPS)]++;
       where[r.where] = (where[r.where] || 0) + 1;
-      if (r.at % ROOMS.length === ROOMS.length - 1) bossDeaths++;
+      if (r.at % STEPS === STEPS - 1) bossDeaths++;
     }
     console.log(`${policy.padEnd(8)} wins ${(wins / RUNS * 100).toFixed(0).padStart(3)}%  deaths by floor [${floorDeaths.join(' ')}]  at bosses ${bossDeaths}  avg items ${(items / RUNS).toFixed(1)}  ${((Date.now() - t0) / RUNS).toFixed(0)}ms/run`);
     if (process.env.WHERE) console.log('   ', Object.entries(where).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(' · '));

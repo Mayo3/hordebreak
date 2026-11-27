@@ -1,7 +1,7 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
-  W, CANNON_Y, LEAK_Y, FORT_Y, FLOORS, ROOMS, BOSSES, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
-  advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, SLOT_X, SLOT_Y, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
+  W, CANNON_Y, LEAK_Y, FORT_Y, FLOORS, STEPS, BOSSES, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
+  advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, SLOT_X, SLOT_Y, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
 } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies } from './items.js';
 import { draw, FX, THEMES, drawPreview } from './render.js';
@@ -166,10 +166,10 @@ function runeInfo(id) {
 function renderBoard() {
   const grid = $('boardGrid');
   grid.innerHTML = '';
-  const pv = previewStage(run);
+  const pv = previewDoor(run, (run.doors || [])[selDoor]) || previewStage(run);
   drawPreview($('boardPreview'), pv);
   const nextDef = pv ? pv.def : null;
-  $('boardHint').textContent = nextDef ? `Next fight: ${nextDef.type === 'boss' ? nextDef.name : nextDef.type === 'elite' ? 'Elite' : 'Battle'} (floor ${nextDef.floor + 1}). Tap a rune, then a slot.` : 'Tap a rune, then tap a slot.';
+  $('boardHint').textContent = nextDef ? `Showing: ${nextDef.type === 'boss' ? nextDef.name : pv.puzzle ? pv.puzzle.name : nextDef.type === 'elite' ? 'Elite' : 'Battle'} (the selected door). Tap a rune, then a slot.` : 'Tap a rune, then tap a slot.';
   const k = 252 / 540;
   for (let i = 0; i < 9; i++) {
     const row = Math.floor(i / 3), col = i % 3, id = run.board[i];
@@ -236,6 +236,7 @@ const NODE_ICON = {
   elite: '<svg viewBox="0 0 24 24"><path d="M12 2C7 2 4 5.5 4 10c0 3 1.5 5 3 6v3a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3c1.5-1 3-3 3-6 0-4.5-3-8-8-8z"/><circle cx="9" cy="11" r="2" fill="#1D2147"/><circle cx="15" cy="11" r="2" fill="#1D2147"/></svg>',
   shop: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2" stroke="#fff" stroke-width="2" fill="#fff"/></svg>',
   boss: '<svg viewBox="0 0 24 24"><path d="M3 18l2-11 4 4 3-7 3 7 4-4 2 11z"/><rect x="3" y="19" width="18" height="3" rx="1"/></svg>',
+  puzzle: '<svg viewBox="0 0 24 24"><path d="M12 2l8 8-8 12-8-12z"/></svg>',
 };
 const ROOM_LABEL = { battle: 'Battle', treasure: 'Treasure', elite: 'Elite', shop: 'Shop', boss: 'Boss' };
 
@@ -250,35 +251,49 @@ function openMap() {
   $('mapScreen').style.background = `radial-gradient(circle at 50% 30%, ${T.outA}cc, ${T.tint}ee 55%, #0E1030f2)`;
   $('frame').style.background = `radial-gradient(circle at 50% 30%, ${T.outA}, ${T.tint} 60%, #0E1030)`;
   $('floorTrack').innerHTML = FLOORS.map((_, i) => `<span class="${i < run.floor ? 'done' : i === run.floor ? 'cur' : i >= run.floorsMax ? 'locked' : ''}"></span>`).join('');
-  const path = $('mapPath');
-  path.innerHTML = `<div class="fill" style="width:0"></div>` + ROOMS.map((t, i) => {
-    const cls = i < run.room ? 'done' : i === run.room ? 'next' : '';
-    const label = i === run.room ? ROOM_LABEL[t] : '';
-    return `<div class="node ${t} ${cls}">${NODE_ICON[t]}<span class="nl">${label}</span></div>`;
-  }).join('');
-  requestAnimationFrame(() => { const fill = path.querySelector('.fill'); fill.style.width = `calc(${(run.room / (ROOMS.length - 1)) * 100}% - ${run.room ? 60 * run.room / (ROOMS.length - 1) : 0}px)`; });
-  const def = roomDef(run);
-  const nextTxt = {
-    battle: ['Battle', 'Break the fort. Coins for the shop.'],
-    treasure: ['Treasure Room', 'Pick 1 of 3 items. Free!'],
-    elite: ['Elite Fort', 'Tougher enemies. Big coin reward.'],
-    shop: ['Shop', 'Spend coins on items and repairs.'],
-    boss: [`Boss: ${def.boss ? BOSSES[def.boss].name : ''}`, def.boss ? BOSSES[def.boss].tip + ' · Rare item reward' : ''],
-  }[def.type];
-  $('mapNext').innerHTML = `${nextTxt[0]}<small>${nextTxt[1]}</small>`;
-  drawPreview($('mapPreview'), previewStage(run));
+  $('mapSteps').innerHTML = Array.from({ length: STEPS }, (_, i) => `<i class="${i === STEPS - 1 ? 'boss ' : ''}${i < run.room ? 'done' : i === run.room ? 'cur' : ''}"></i>`).join('');
+  if (selDoor >= (run.doors || []).length) selDoor = 0;
+  renderDoors();
   $('mapCore').textContent = `${run.coreHp}/${run.coreMax}`;
   $('mapCoins').textContent = run.coins;
   $('mapKeys').textContent = run.keys || 0;
   $('mapLuck').textContent = run.luck || 0;
   $('mapLuck').style.display = run.luck ? '' : 'none';
   renderOwned($('mapItems'), false);
-  $('goBtn').textContent = def.type === 'boss' ? 'FIGHT!' : def.type === 'treasure' ? 'OPEN' : def.type === 'shop' ? 'ENTER' : 'GO!';
   show('mapScreen');
 }
 
+const DOOR_INFO = {
+  battle: ['Battle', ''], elite: ['Elite', 'Tougher fort'], boss: ['Boss', ''], treasure: ['Treasure', 'Free item'],
+  shop: ['Shop', 'Buy & repair'], puzzle: ['Puzzle', 'No enemies'],
+};
+let selDoor = 0;
+function renderDoors() {
+  const box = $('mapDoors');
+  const doors = run.doors || [];
+  box.className = 'doors' + (doors.length === 1 ? ' one' : '');
+  $('doorsH').textContent = doors.length > 1 ? 'CHOOSE YOUR PATH' : run.room >= STEPS - 1 ? 'THE BOSS AWAITS' : 'NEXT ROOM';
+  box.innerHTML = '';
+  doors.forEach((d, i) => {
+    const b = document.createElement('button');
+    b.className = 'door' + (i === selDoor ? ' sel' : '');
+    const pv = previewDoor(run, d);
+    const name = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && pv ? pv.puzzle.name : DOOR_INFO[d.type][0];
+    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.type === 'puzzle' && pv ? pv.puzzle.tip : DOOR_INFO[d.type][1];
+    b.innerHTML = (pv ? '<canvas width="270" height="480"></canvas>' : `<div class="dbig">${NODE_ICON[d.type] || ''}</div>`)
+      + `<div class="dt ${d.type}">${name}</div>` + (d.reward ? `<div class="dr">Reward: ${REWARDS[d.reward]}</div>` : '') + (sub ? `<div class="dr" style="background:rgba(255,255,255,.08);color:#fff">${sub}</div>` : '');
+    b.onclick = () => { if (selDoor === i) return enterRoom(); selDoor = i; renderDoors(); sfx.click(); };
+    box.appendChild(b);
+    if (pv) drawPreview(b.querySelector('canvas'), pv);
+  });
+  const d = doors[selDoor];
+  $('goBtn').textContent = !d ? 'GO!' : d.type === 'boss' ? 'FIGHT!' : d.type === 'treasure' ? 'OPEN' : d.type === 'shop' ? 'ENTER' : 'GO!';
+}
+
 function enterRoom() {
-  const type = ROOMS[run.room];
+  const type = chooseDoor(run, selDoor).type;
+  selDoor = 0;
+  saveCurrent();
   if (type === 'treasure') openDraft('treasure');
   else if (type === 'shop') openShop();
   else startStage();
@@ -286,8 +301,10 @@ function enterRoom() {
 
 // opened chests give an item pick before moving on
 let pendingChests = 0;
+let pendingDraft = null;
 function afterRoom() {
   if (pendingChests > 0) { pendingChests--; openDraft('chest'); return; }
+  if (pendingDraft) { const k = pendingDraft; pendingDraft = null; openDraft(k); return; }
   finishRoom();
 }
 
@@ -309,8 +326,9 @@ function startStage() {
   $('stageNum').textContent = `${run.floor + 1}-${run.room + 1}`;
   updateHud(true);
   const def = st.def;
-  const kick = def.type === 'boss' ? 'BOSS' : def.type === 'elite' ? 'ELITE' : `FLOOR ${def.floor + 1} · ROOM ${def.room + 1}`;
-  banner(kick, def.name.toUpperCase(), def.boss ? BOSSES[def.boss].tip : def.type === 'elite' ? 'Tougher enemies, bigger reward' : '', def.type);
+  const kick = def.type === 'boss' ? 'BOSS' : def.type === 'elite' ? 'ELITE' : def.type === 'puzzle' ? 'PUZZLE' : `FLOOR ${def.floor + 1} · ROOM ${def.room + 1}`;
+  if (st.puzzle) banner(kick, st.puzzle.name.toUpperCase(), st.puzzle.tip, 'boss');
+  else banner(kick, def.name.toUpperCase(), def.boss ? BOSSES[def.boss].tip : def.type === 'elite' ? 'Tougher enemies, bigger reward' : '', def.type);
   hintShown = true; hideHint();
   if (run.floor === 0 && run.room === 0 && save.runs <= 3) { $('hint').classList.remove('hidden'); hintShown = true; }
 }
@@ -323,8 +341,18 @@ function roomWon() {
     run.coreHp = Math.min(run.coreMax, run.coreHp + 3);
     run.bossesBeaten.push(def.floor);
   }
-  if (def.type === 'elite') run.keys = (run.keys || 0) + 1;
   pendingChests = st.chests || 0;
+  const rw = run.cur && run.cur.reward;
+  let rwText = '';
+  pendingDraft = null;
+  if (def.type !== 'boss' && rw) {
+    if (rw === 'coins') { const n = 12 + 4 * run.floor; gainCoins(run, n); rwText = `+${n} COINS`; }
+    else if (rw === 'key') { run.keys = (run.keys || 0) + 1; rwText = '+1 KEY'; }
+    else if (rw === 'clover') { run.luck = (run.luck || 0) + 1; rwText = '+1 LUCK'; }
+    else if (rw === 'shard') { const k = ['dmg', 'rate', 'spd'][Math.floor(Math.random() * 3)]; run.bonus[k] += SHARDS[k].add; recalc(run); rwText = SHARDS[k].label; }
+    else if (rw === 'item') pendingDraft = 'chest';
+    else if (rw === 'rune') pendingDraft = 'rune';
+  }
   updateHud();
   checkUnlocks();
   saveKillsLive();
@@ -334,7 +362,7 @@ function roomWon() {
     openDraft('boss');
     banner('+' + reward + ' COINS', 'BOSS DOWN!', '+3 Core', '', 1300, true);
   } else {
-    banner('+' + reward + ' COINS', 'FORT DOWN!', def.type === 'elite' ? '+1 KEY' : '', '', 1100, true);
+    banner('+' + reward + ' COINS', def.type === 'puzzle' ? 'SOLVED!' : 'FORT DOWN!', rwText, '', 1100, true);
     mode = 'cleared';
     setTimeout(() => { if (mode === 'cleared') afterRoom(); }, 900);
   }
@@ -561,7 +589,7 @@ function openDraft(kind) {
   hud(false);
   const opts = draftOptions(run, kind);
   markSeen(opts);
-  $('draftKicker').textContent = kind === 'boss' ? 'BOSS REWARD' : kind === 'chest' ? 'CHEST OPENED' : 'TREASURE ROOM';
+  $('draftKicker').textContent = kind === 'boss' ? 'BOSS REWARD' : kind === 'rune' ? 'RUNE REWARD' : kind === 'chest' ? (run.cur && run.cur.reward === 'item' && !pendingChests ? 'ROOM REWARD' : 'CHEST OPENED') : 'TREASURE ROOM';
   $('draftKicker').className = 'screen-kicker ' + (kind === 'boss' ? 'boss' : '');
   const box = $('cards');
   box.innerHTML = '';
@@ -576,7 +604,7 @@ function openDraft(kind) {
     requestAnimationFrame(() => b.classList.add('in'));
     sfx.card(i);
   });
-  if (!opts.length) setTimeout(kind === 'chest' ? afterRoom : finishRoom, 600);
+  if (!opts.length) setTimeout(kind === 'chest' || kind === 'rune' ? afterRoom : finishRoom, 600);
   const offerTags = [...new Set(opts.flatMap((id) => ITEM_BY_ID[id].tags))];
   const ownedTags = Object.keys(tagCounts(run.items));
   const only = [...new Set([...ownedTags, ...offerTags])];
@@ -603,7 +631,7 @@ function pickItem(id, el) {
     if (fresh.length) announceSets(fresh);
     announceSyns();
     checkUnlocks();
-    const next = draftKind === 'chest' ? afterRoom : finishRoom;
+    const next = draftKind === 'chest' || draftKind === 'rune' ? afterRoom : finishRoom;
     if (ITEM_BY_ID[id].rune) openBoard(next, id);
     else next();
   }, 620);
@@ -868,6 +896,11 @@ function handleEvents(s, live) {
       case 'locked': fx.text(e.x, e.y - 34, 'NEED A KEY', '#FFD84D', 18, 0.9); if (live) sfx.block(); break;
       case 'chestOpen': fx.ring(e.x, e.y, 70, C.gold, 0.5, 8); fx.burst(e.x, e.y, C.gold, 30, 260, 5, 0.7, 200); fx.text(e.x, e.y - 40, 'CHEST OPENED!', C.gold, 26, 1.3); if (live) { sfx.set(); vibrate(40); } break;
       case 'wall': if (Math.random() < 0.25) fx.burst(e.x, e.y, '#FFFFFF', 3, 90, 2.5, 0.25); break;
+      case 'crystal': fx.burst(e.x, e.y, '#C9A8FF', 24, 260, 5, 0.6); fx.ring(e.x, e.y, 60, '#C9A8FF', 0.4, 7); if (live) { sfx.boom(); sfx.coin(); } break;
+      case 'crystalHit': if (Math.random() < 0.4) fx.burst(e.x, e.y, '#E9DBFF', 3, 80, 3, 0.3); if (live) sfx.clash(); break;
+      case 'wrong': fx.text(e.x, e.y - 30, 'WRONG ORDER!', '#FF7A8C', 22); fx.addShake(4); if (live) sfx.leak(); break;
+      case 'puzzleDone': fx.flash = 0.6; fx.confettiBurst(); if (live) sfx.fortDown(); break;
+      case 'puzzleFail': if (live) sfx.lose(); break;
       case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
       case 'crate': {
         const col = e.style === 'hedge' ? '#7CD86A' : e.style === 'ice' ? '#CFEFFF' : e.style === 'flesh' ? '#FF7FA8' : '#E0A35A';
@@ -933,6 +966,7 @@ function frame(now) {
     if (endTimer && mode === 'play') {
       endTimer += real;
       if (st.result === 'win' && endTimer > 1.6) roomWon();
+      else if (st.result === 'fail') { mode = 'cleared'; banner('OUT OF SHOTS', 'PUZZLE FAILED', 'No reward this time', 'boss', 1300); setTimeout(() => { if (mode === 'cleared') finishRoom(); }, 1400); }
       else if (st.result === 'lose') {
         if (!loseSlowDone) { loseSlowDone = true; timeScale = 0.3; slowT = 1.2; sfx.lose(); }
         if (endTimer > 1.8) endRun(false);
@@ -951,8 +985,9 @@ requestAnimationFrame(frame);
 window.__hb = {
   get st() { return st; }, get run() { return run; }, get mode() { return mode; }, save,
   startRun, enterRoom, input,
-  win() { if (st && !st.result) st.fort.hp = 0; },
+  win() { if (st && !st.result) { if (st.puzzle) { st.result = 'win'; } else st.fort.hp = 0; } },
   lose() { if (run) run.coreHp = 0; },
   give(id) { addItem(run, id); renderStrip(); },
-  goto(f, r) { run.floor = f; run.room = r; startStage(); },
+  goto(f, r, type = 'battle') { run.floor = f; run.room = r; run.cur = { type, reward: 'coins' }; startStage(); },
+  winPuzzle() { if (st && st.puzzle) for (const t of st.puzzle.targets) { t.hp = 0; } },
 };

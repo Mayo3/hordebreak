@@ -339,3 +339,22 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 
 .card .cons { font: 700 13px system-ui, sans-serif; color: #D0304A; margin-top: 2px; }
 .hint-txt small { font-size: 15px; opacity: .9; }
+
+/* ---------- doors (branching map) ---------- */
+.steps { display: flex; gap: 8px; align-items: center; margin: 2px 0 12px; }
+.steps i { width: 14px; height: 14px; border-radius: 50%; background: rgba(255,255,255,.18); }
+.steps i.done { background: var(--mint); } .steps i.cur { background: var(--gold); box-shadow: 0 0 0 4px rgba(255,200,61,.3); }
+.steps i.boss { width: 20px; height: 20px; border-radius: 6px; background: #6C4FD6; }
+.doors-h { font-size: 16px; opacity: .8; letter-spacing: .12em; margin-bottom: 8px; }
+.doors { display: flex; gap: 10px; justify-content: center; width: 100%; margin-bottom: 14px; }
+.door { flex: 1; max-width: 160px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 8px 12px; border-radius: 20px;
+  background: linear-gradient(#2E3478, #1D2147); box-shadow: 0 6px 0 #10132F, inset 0 0 0 2px rgba(255,255,255,.12); transition: transform .15s var(--ease-out), box-shadow .15s; animation: cardIn .5s var(--ease-back) both; }
+.door:nth-child(2) { animation-delay: .08s; } .door:nth-child(3) { animation-delay: .16s; }
+.door.sel { transform: translateY(-6px); box-shadow: 0 10px 0 #10132F, 0 0 0 3px var(--gold), 0 0 24px rgba(255,200,61,.5); }
+.door canvas { width: 100%; aspect-ratio: 540 / 960; border-radius: 12px; display: block; }
+.door .dbig { width: 100%; aspect-ratio: 540 / 960; border-radius: 12px; display: grid; place-items: center; background: rgba(255,255,255,.06); }
+.door .dbig svg { width: 56px; height: 56px; fill: #fff; }
+.door .dt { font-size: 18px; }
+.door .dt.elite { color: #FF8A80; } .door .dt.boss { color: #C9A8FF; } .door .dt.puzzle { color: #C9A8FF; } .door .dt.shop { color: #8FE8FF; } .door .dt.treasure { color: var(--gold); }
+.door .dr { font: 700 12px system-ui, sans-serif; padding: 3px 9px; border-radius: 9px; background: rgba(255,200,61,.2); color: #FFE08A; }
+.doors.one .door { max-width: 190px; }

@@ -556,8 +556,55 @@ function drawGates(ctx, st, s, now) {
   }
 }
 
+function drawPuzzle(ctx, st, now) {
+  const P = st.puzzle;
+  for (const t of P.targets) {
+    if (t.dead) {
+      ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.setLineDash([4, 6]); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      continue;
+    }
+    const k = 1 + (t.flash || 0) * 0.15 + Math.sin(now * 3 + t.order) * 0.04;
+    ctx.save(); ctx.translate(t.x, t.y); ctx.scale(k, k);
+    const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, t.r * 2);
+    glow.addColorStop(0, P.kind === 'sequence' ? 'rgba(255,200,61,.6)' : 'rgba(160,120,255,.6)'); glow.addColorStop(1, 'rgba(160,120,255,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, t.r * 2, 0, Math.PI * 2); ctx.fill();
+    if (P.kind === 'sequence') {
+      const nextOne = t.order === P.next;
+      ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(0, 0, t.r + 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = t.flash ? '#fff' : nextOne ? '#FFC83D' : '#8E97AA'; ctx.beginPath(); ctx.arc(0, 0, t.r, 0, Math.PI * 2); ctx.fill();
+      ctx.font = '24px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = PAL.navy;
+      ctx.fillText(t.order, 0, 1); ctx.textBaseline = 'alphabetic';
+    } else {
+      ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.moveTo(0, -t.r - 6); ctx.lineTo(t.r + 4, -4); ctx.lineTo(0, t.r + 8); ctx.lineTo(-t.r - 4, -4); ctx.closePath(); ctx.fill();
+      const g = ctx.createLinearGradient(-t.r, -t.r, t.r, t.r);
+      g.addColorStop(0, t.flash ? '#FFFFFF' : '#E9DBFF'); g.addColorStop(0.5, '#A866FF'); g.addColorStop(1, '#5B2BC2');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, -t.r - 2); ctx.lineTo(t.r, -4); ctx.lineTo(0, t.r + 4); ctx.lineTo(-t.r, -4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.moveTo(0, -t.r + 2); ctx.lineTo(t.r * 0.5, -4); ctx.lineTo(0, 2); ctx.lineTo(-t.r * 0.5, -4); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    if (t.hp < t.maxHp) {
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(t.x, t.y, t.r + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (t.hp / t.maxHp)); ctx.stroke();
+    }
+  }
+  // top bar: shots left and targets left
+  const left = P.targets.filter((t) => !t.dead).length;
+  const bw = 300, bx = W / 2 - bw / 2, by = 56;
+  ctx.fillStyle = 'rgba(20,20,60,.75)'; roundRect(ctx, bx, by, bw, 34, 17); ctx.fill();
+  ctx.font = '17px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+  ctx.fillText(`${P.name.toUpperCase()} · SHOTS ${P.ammo} · LEFT ${left}`, W / 2, by + 23);
+}
+
 function drawFort(ctx, st, now) {
   const f = st.fort;
+  if (st.puzzle) {
+    const cg = ctx.createLinearGradient(0, 0, 0, FORT_Y + 10);
+    cg.addColorStop(0, '#0B0C26'); cg.addColorStop(1, '#262A66');
+    ctx.fillStyle = cg; ctx.fillRect(LANE_L - 14, 0, LANE_R - LANE_L + 28, FORT_Y + 6);
+    drawPuzzle(ctx, st, now);
+    return;
+  }
   const boss = st.def.boss;
   const shake = f.shake * 5;
   const ox = (Math.random() - 0.5) * shake, oy = (Math.random() - 0.5) * shake;

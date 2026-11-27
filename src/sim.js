@@ -58,8 +58,46 @@ export const FLOORS = [
   { name: 'Iron Citadel', theme: 4, bosses: ['colossus', 'warden'] },
   { name: 'The Heart', theme: 5, bosses: ['heart'] },
 ];
-export const ROOMS = ['battle', 'battle', 'treasure', 'elite', 'shop', 'boss'];
-const ROOM_D = [0, 0.3, 0, 0.55, 0, 0.65];
+// A floor is 6 steps. Step 1 is a battle, step 6 the boss; in between you choose a door.
+export const STEPS = 6;
+export const COMBAT = ['battle', 'elite', 'boss'];
+export const REWARDS = {
+  coins: 'Coins', key: 'Key', shard: 'Stat Shard', clover: 'Clover', item: 'Item', rune: 'Rune',
+};
+
+// The doors on offer for the current step (seeded, so a seed always shows the same doors).
+export function makeDoors(run) {
+  const R = makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:doors`));
+  const battleReward = () => { const q = R(); return q < 0.35 ? 'coins' : q < 0.6 ? 'shard' : q < 0.82 ? 'key' : 'clover'; };
+  if (run.room >= STEPS - 1) return [{ type: 'boss', reward: 'item' }];
+  if (run.room === 0) return [{ type: 'battle', reward: battleReward() }];
+  const used = run.floorUsed || {};
+  const w = {
+    battle: 40, elite: run.room >= 2 ? 20 : 0, treasure: used.treasure ? 0 : 13,
+    shop: run.room >= 2 && !used.shop ? 16 : 0, puzzle: (used.puzzle || 0) < 2 ? 16 : 0,
+  };
+  const n = 2 + (R() < 0.45 ? 1 : 0);
+  const doors = [];
+  // the step before the boss always offers the shop if you haven't been to one
+  if (run.room === STEPS - 2 && !used.shop) doors.push({ type: 'shop', reward: null });
+  for (let guard = 0; doors.length < n && guard < 40; guard++) {
+    let tot = 0; for (const k in w) tot += w[k];
+    let roll = R() * tot, type = 'battle';
+    for (const k in w) { roll -= w[k]; if (roll <= 0) { type = k; break; } }
+    const reward = type === 'battle' ? battleReward() : type === 'elite' ? 'item' : type === 'puzzle' ? (R() < 0.5 ? 'item' : 'rune') : type === 'treasure' ? 'item' : null;
+    if (doors.some((d) => d.type === type && (type !== 'battle' || d.reward === reward))) continue;
+    doors.push({ type, reward });
+  }
+  return doors;
+}
+
+export function chooseDoor(run, i) {
+  run.cur = run.doors[i] || run.doors[0];
+  run.floorUsed = run.floorUsed || {};
+  if (run.cur.type === 'shop' || run.cur.type === 'treasure') run.floorUsed[run.cur.type] = true;
+  if (run.cur.type === 'puzzle') run.floorUsed.puzzle = (run.floorUsed.puzzle || 0) + 1;
+  return run.cur;
+}
 
 // Bosses change behaviour at 66% and 33% HP. Each phase replaces the attack list;
 // `enter` effects fire once when the phase starts.
@@ -131,6 +169,9 @@ export const ENEMY = {
 
 // ---------------- run ----------------
 export function newRun(seed = randomSeed(), opts = {}) {
+  return startRunDoors(createRun(seed, opts));
+}
+function createRun(seed, opts) {
   const pool = opts.pool || ITEMS.map((i) => i.id);
   const bossR = makeRng(seed ^ 0x9e3779b9);
   const floorsMax = Math.min(FLOORS.length, opts.floorsMax || 3);
@@ -141,9 +182,11 @@ export function newRun(seed = randomSeed(), opts = {}) {
     items: ['r_split', 'r_split', 'r_split'], board: [null, 'r_split', null, null, 'r_split', null, null, 'r_split', null],
     stats: computeStats([]), totalKills: 0, vampAcc: 0, shopRerolls: 0,
     luck: 0, keys: 0, bonus: { dmg: 0, rate: 0, spd: 0 }, active: 'a_banner', activeCharge: 0.5, secondWindUsed: false, floorLeaks: 0, setsDone: [], synergies: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
-    custom: !!opts.custom, daily: !!opts.daily,
+    custom: !!opts.custom, daily: !!opts.daily, floorUsed: {}, cur: null, doors: null,
   };
 }
+
+export function startRunDoors(run) { run.doors = makeDoors(run); return run; }
 
 export function serializeRun(run) {
   const o = { ...run, rngState: run.rand.state() };
@@ -193,21 +236,25 @@ export function addItem(run, id) {
 }
 
 export function roomDef(run) {
-  const type = ROOMS[run.room];
+  const type = run.room >= STEPS - 1 ? 'boss' : run.cur ? run.cur.type : 'battle';
   const f = FLOORS[run.floor];
-  const d = 1 + 0.6 * run.floor + 0.24 * run.floor * run.floor + ROOM_D[run.room];
+  const d = 1 + 0.6 * run.floor + 0.24 * run.floor * run.floor + 0.13 * run.room + (type === 'elite' ? 0.4 : 0);
   const boss = type === 'boss' ? run.bossOrder[run.floor] : null;
   return { type, d, floor: run.floor, room: run.room, floorName: f.name, theme: f.theme, boss, name: boss ? BOSSES[boss].name : f.name };
 }
 
 export function advanceRoom(run) {
   run.room++;
-  if (run.room >= ROOMS.length) {
+  run.cur = null;
+  if (run.room >= STEPS) {
     run.room = 0; run.floor++;
     if (run.floorLeaks === 0) run.flawlessFloors++;
     run.floorLeaks = 0;
+    run.floorUsed = {};
   }
-  return run.floor >= run.floorsMax; // true = run is won
+  const won = run.floor >= run.floorsMax; // true = run is won
+  if (!won) run.doors = makeDoors(run);
+  return won;
 }
 
 const RARITY_WEIGHTS = {
@@ -215,6 +262,7 @@ const RARITY_WEIGHTS = {
   boss:     { common: 0,  uncommon: 45, rare: 55 },
   shop:     { common: 50, uncommon: 35, rare: 15 },
   chest:    { common: 25, uncommon: 50, rare: 25 },
+  rune:     { common: 45, uncommon: 38, rare: 17 },
 };
 
 export function draftOptions(run, kind, n = 3) {
@@ -225,7 +273,7 @@ export function draftOptions(run, kind, n = 3) {
   const owned = tagCounts(run.items);
   const picks = [];
   for (let k = 0; k < n; k++) {
-    let cands = ITEMS.filter((i) => run.pool.includes(i.id) && (i.rune || !run.items.includes(i.id)) && i.id !== run.active && !picks.includes(i));
+    let cands = ITEMS.filter((i) => run.pool.includes(i.id) && (i.rune || !run.items.includes(i.id)) && i.id !== run.active && !picks.includes(i) && (kind !== 'rune' || i.rune));
     if (!cands.length) break;
     // synergy nudge: one option usually shares a tag you already own
     if (k === 0 && Object.keys(owned).length && R() < 0.7) {
@@ -243,7 +291,8 @@ export function draftOptions(run, kind, n = 3) {
 }
 
 export function roomReward(run) {
-  const t = ROOMS[run.room];
+  const t = roomDef(run).type;
+  if (t === 'puzzle') return 4 + run.floor;
   return t === 'boss' ? 22 + 3 * run.floor : t === 'elite' ? 15 + 2 * run.floor : 5 + run.floor;
 }
 
@@ -527,34 +576,99 @@ export function gateMult(g, s) {
 
 // The next room you will fight in (skips treasure rooms and shops), for planning your board.
 export function previewStage(run) {
-  for (let f = run.floor, r = run.room; f < run.floorsMax; r++) {
-    if (r >= ROOMS.length) { r = 0; f++; if (f >= run.floorsMax) break; }
-    if (['battle', 'elite', 'boss'].includes(ROOMS[r])) return newStage({ ...run, floor: f, room: r });
+  return previewDoor(run, (run.doors || [])[0]);
+}
+// Preview of the room behind a door (null for shops and treasure rooms).
+export function previewDoor(run, door) {
+  if (!door || !(COMBAT.includes(door.type) || door.type === 'puzzle')) return null;
+  return newStage({ ...run, cur: door });
+}
+
+// ---------------- puzzle rooms: no enemies, limited shots, break the targets ----------------
+export const PUZZLES = {
+  crystals: { name: 'Crystal Cave', tip: 'Break all 3 crystals before your shots run out' },
+  gallery: { name: 'Shooting Gallery', tip: 'The crystals move. Time your shots' },
+  sequence: { name: 'Rune Lock', tip: 'Hit the switches in order: 1, 2, 3' },
+};
+function makePuzzleStage(st) {
+  const L = st.L = makeRng(hashStr(`${st.run.seed}:${st.run.floor}:${st.run.room}:puzzle`));
+  const f = st.def.floor;
+  const kind = ['crystals', 'gallery', 'sequence'][Math.floor(L() * 3)];
+  st.fort.w = 0; st.fort.x = W / 2; st.fort.hp = st.fort.maxHp = 1e9;
+  st.rate = 0; st.hexSlots = [];
+  const hp = kind === 'sequence' ? 2 + f : 5 + 3 * f;
+  const targets = [];
+  const ys = [220, 386, 560].sort(() => L() - 0.5);
+  for (let k = 0; k < 3; k++) {
+    const x = 80 + L() * 380;
+    const t = { x, y: ys[k], bx: x, r: kind === 'sequence' ? 20 : 22, hp, maxHp: hp, order: k + 1, range: kind === 'gallery' ? 120 + L() * 60 : 0, speed: 0.8 + L() * 0.8, phase: L() * 6.28 };
+    if (kind === 'gallery') t.y = [230, 300, 386][k];
+    targets.push(t);
   }
-  return null;
+  st.puzzle = { kind, name: PUZZLES[kind].name, tip: PUZZLES[kind].tip, targets, next: 1, ammo: kind === 'sequence' ? 34 : 34, maxAmmo: 34 };
+  st.gates = makeGates(st);
+  // cover: something in front of some targets
+  const out = [];
+  for (const t of targets) if (kind !== 'gallery' && L() < 0.4) {
+    out.push(L() < 0.5 ? { kind: 'wall', x: t.x, y: t.y + 52, w: 70, h: 18 } : { kind: 'bumper', x: t.x + (L() - 0.5) * 30, y: t.y + 60, r: 18 });
+  }
+  for (const o of out) { o.maxHp = o.hp; o.flash = 0; o.hit = -1; }
+  st.obstacles = out;
+  return st;
+}
+
+function updatePuzzle(st, dt) {
+  const P = st.puzzle;
+  for (const t of P.targets) { t.flash = Math.max(0, (t.flash || 0) - dt * 4); if (t.range && !t.dead) t.x = clamp(t.bx + Math.sin(st.t * t.speed + t.phase) * t.range, LANE_L + 26, LANE_R - 26); }
+}
+
+// a soldier touching a target; returns true if the soldier is used up
+function puzzleHit(st, u) {
+  const P = st.puzzle;
+  for (const t of P.targets) {
+    if (t.dead) continue;
+    const dx = u.x - t.x, dy = u.y - t.y, rr = t.r + u.r;
+    if (dx * dx + dy * dy > rr * rr) continue;
+    t.flash = 1;
+    if (P.kind === 'sequence' && t.order !== P.next) {
+      for (const o of P.targets) { o.dead = false; o.hp = o.maxHp; }   // wrong order: everything resets
+      P.next = 1;
+      ev(st, { t: 'wrong', x: t.x, y: t.y });
+      return true;
+    }
+    t.hp -= u.hp;
+    if (t.hp <= 0) {
+      t.dead = true; P.next++;
+      ev(st, { t: 'crystal', x: t.x, y: t.y });
+      if (P.targets.every((o) => o.dead)) { st.result = 'win'; ev(st, { t: 'puzzleDone' }); }
+    } else ev(st, { t: 'crystalHit', x: t.x, y: t.y });
+    return true;
+  }
+  return false;
 }
 
 export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
   const mult = def.type === 'boss' ? (def.floor === 0 ? 1.05 : 1.6) : def.type === 'elite' ? 1.2 : 1;
-  const fortHp = Math.round(102 * Math.pow(d, 1.8) * mult);
+  const fortHp = Math.round(128 * Math.pow(d, 1.8) * mult);
   const st = {
-    run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}`)), t: 0, players: [], enemies: [], gates: null,
+    run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
     cannon: { x: W / 2, recoil: 0, ang: 0 },
     shotTimer: 0, shotIdx: 0, spawnAcc: 0, surge: run.activeCharge || 0, events: [], result: null, endT: 0,
     overdriveUntil: 0, twinUntil: 0, goldUntil: 0, superUntil: 0, holes: [], bombs: [],
     blocked: 0, waves: [], columns: [], warn: 0, teslaT: 0, tempestT: 0, snapT: 6, pulseT: 3, kills: 0, coins: 0, midasAcc: 0,
-    enraged: false, rate: 1.7 * Math.pow(d, 1.15) * (def.type === 'elite' ? 1.15 : 1), mix: enemyMix(def),
+    enraged: false, rate: 2.1 * Math.pow(d, 1.15) * (def.type === 'elite' ? 1.15 : 1), mix: enemyMix(def),
     grid: Array.from({ length: GC * GR }, () => []), dmgTaken: 0, waveId: 0,
     bossAtk: def.boss ? BOSSES[def.boss].phases[0].attacks.map((a) => ({ ...a, t: a.every * 0.55 })) : [],
     phase: 0, shield: null, enemyHaste: 1, stunUntil: 0, stunWarn: 0, pickups: [], pickupTimes: [],
   };
+  if (def.type === 'puzzle') return makePuzzleStage(st);
   // the fort covers only part of the top: soldiers that miss it fall into the chasm
   // Everything about the room's layout comes from its own seed stream, independent of your board,
   // so the preview you plan with is exactly the room you get.
-  const L = st.L = makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:layout`));
+  const L = st.L = makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}:layout`));
   st.fort.w = def.type === 'boss' ? 280 : def.type === 'elite' ? 215 : 240;
   st.fort.x = st.fort.bx = def.type === 'boss' || (def.floor === 0 && def.room <= 1) ? W / 2 : [185, 270, 355][Math.floor(L() * 3)];
   // enemy Hex sigils: every second soldier that passes dies (a rune on that slot blocks it)
@@ -691,6 +805,7 @@ function volley(st, cx, y) {
 
 function fire(st) {
   const s = st.run.stats, R = st.R;
+  if (st.puzzle) { if (st.puzzle.ammo <= 0) return; st.puzzle.ammo--; }
   const i = ++st.shotIdx;
   const a = st.cannon.ang;
   const cx = st.cannon.x + Math.sin(a) * 40, y = CANNON_Y - 6 - Math.cos(a) * 40;   // muzzle tip
@@ -1131,6 +1246,10 @@ export function step(st, dt, input) {
   if (s.frostPulse) { st.pulseT -= dt; if (st.pulseT <= 0) { st.pulseT = 3; chill(st, st.cannon.x, CANNON_Y, 230, 2); } }
 
   updateObstacles(st, dt);
+  if (st.puzzle) {
+    updatePuzzle(st, dt);
+    if (st.puzzle.ammo <= 0 && !st.players.length && !st.result) { st.result = 'fail'; ev(st, { t: 'puzzleFail' }); return; }
+  }
 
   // move enemies
   const cx = st.cannon.x;
@@ -1221,6 +1340,7 @@ export function step(st, dt, input) {
       if (sh.hp <= 0) { sh.down = 6; ev(st, { t: 'shieldBreak', x: sh.x }); }
       continue;
     }
+    if (st.puzzle && puzzleHit(st, u)) { u.dead = true; st.pDeaths.push([u, 'silent']); continue; }
     let spent = false;
     for (const p of st.pickups) {
       if (p.taken) continue;

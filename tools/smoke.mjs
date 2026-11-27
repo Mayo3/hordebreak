@@ -33,7 +33,7 @@ async function pickCard() {
   if (!boardShot) await page.evaluate(() => { window.__hb.give('mitosis'); });
   await click('#cards .card'); await wait(900);
   if ((await mode()) === 'board') { if (!boardShot) { boardShot = true; await wait(500); await shot('06b-board'); } await click('#boardDone'); }
-  await waitMode('map');
+  await wait(300);
 }
 async function winRoom() { await waitMode('play'); await play(1500); await page.evaluate(() => window.__hb.win()); }
 
@@ -49,21 +49,46 @@ try {
   { const box = await page.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return { x: r.left, y: r.top, s: r.width / 540 }; });
     await page.mouse.move(box.x + 470 * box.s, box.y + 420 * box.s); await page.mouse.down(); await wait(1500); await shot('04-battle-aim'); await page.mouse.up(); }
   await page.evaluate(() => window.__hb.win()); await wait(700); await shot('05-fort-down');
-  await waitMode('map');
-  await click('#goBtn'); await winRoom(); await waitMode('map');                 // room 2
-  await click('#goBtn'); await waitMode('draft'); await wait(1200); await shot('06-treasure');
-  await pickCard();
-  await click('#goBtn'); await winRoom(); await waitMode('map');                 // elite
-  await page.evaluate(() => { window.__hb.run.coins = 200; });
-  await click('#goBtn'); await waitMode('shop'); await wait(900); await shot('07-shop');
-  await click('#shopList > .card'); await wait(300);
-  await click('#leaveShopBtn'); await waitMode('map'); await shot('08-map-boss');
-  await click('#goBtn'); await waitMode('play'); await play(3000);
-  await page.evaluate(() => { const st = window.__hb.st; st.fort.hp = st.fort.maxHp * 0.6; st.pickupTimes = [st.t]; }); await wait(700); await shot('09-boss-phase2');
-  await play(2500); await shot('09b-boss-pickup');
-  await page.evaluate(() => { const st = window.__hb.st; st.fort.hp = st.fort.maxHp * 0.3; }); await play(2500); await shot('09c-boss-phase3');
-  await page.evaluate(() => window.__hb.win()); await waitMode('draft', 6000); await wait(1200); await shot('10-boss-reward');
-  await pickCard(); await wait(600); await shot('11-floor2-map');
+  await waitMode('map'); await wait(500); await shot('06-doors');
+  // walk the rest of floor 1 through the doors, preferring a puzzle, then a shop, treasure, battle
+  const seen = new Set();
+  for (let guard = 0; guard < 12 && (await page.evaluate(() => window.__hb.run.floor)) === 0; guard++) {
+    await waitMode('map');
+    const doors = await page.evaluate(() => window.__hb.run.doors.map((d) => d.type));
+    const order = ['puzzle', 'shop', 'treasure', 'elite', 'battle', 'boss'];
+    const want = order.find((t) => doors.includes(t) && !seen.has(t)) || doors[0];
+    seen.add(want);
+    const idx = doors.indexOf(want);
+    await page.evaluate((i) => { const b = document.querySelectorAll('#mapDoors .door')[i]; b.click(); }, idx);
+    await page.evaluate(() => document.getElementById('goBtn').click());
+    await wait(700);
+    const m = await mode();
+    if (m === 'play') {
+      const isPuzzle = await page.evaluate(() => !!window.__hb.st.puzzle);
+      const isBoss = await page.evaluate(() => !!window.__hb.st.def.boss);
+      if (isPuzzle) { await play(2500); await shot('08-puzzle'); await page.evaluate(() => window.__hb.win()); }
+      else if (isBoss) {
+        await play(2500);
+        await page.evaluate(() => { const st = window.__hb.st; st.fort.hp = st.fort.maxHp * 0.6; st.pickupTimes = [st.t]; }); await wait(700); await shot('09-boss-phase2');
+        await play(2500); await shot('09b-boss-pickup');
+        await page.evaluate(() => { const st = window.__hb.st; st.fort.hp = st.fort.maxHp * 0.3; }); await play(2000); await shot('09c-boss-phase3');
+        await page.evaluate(() => window.__hb.win());
+      } else { await play(1500); await page.evaluate(() => window.__hb.win()); }
+      await wait(2600);
+    } else if (m === 'shop') {
+      await page.evaluate(() => { window.__hb.run.coins = 200; }); await click('#rerollBtn'); await wait(900); await shot('07-shop');
+      await click('#shopList > .card'); await wait(300); await click('#leaveShopBtn');
+    } else if (m === 'draft') { await wait(1000); await shot('06-treasure'); }
+    // resolve any drafts / board screens that follow
+    for (let k = 0; k < 4; k++) {
+      const mm = await mode();
+      if (mm === 'draft') { if (seen.has('boss') && !(await page.evaluate(() => window.__bossShot))) { await wait(900); await shot('10-boss-reward'); await page.evaluate(() => { window.__bossShot = 1; }); } await pickCard(); }
+      else if (mm === 'board') await click('#boardDone');
+      else break;
+      await wait(400);
+    }
+  }
+  await waitMode('map'); await wait(600); await shot('11-floor2-map');
   await click('#boardBtn'); await wait(700); await shot('11b-board'); await click('#boardDone'); await waitMode('map');
   await click('#goBtn'); await waitMode('play'); await play(2500);
   await page.evaluate(() => { window.__hb.input.firing = false; }); await wait(200);
@@ -85,7 +110,7 @@ try {
     await click('#seedBtn'); await waitMode('seed');
     await page.evaluate(() => { document.getElementById('seedInput').value = 'TEST-123'; });
     await click('#seedGo'); await waitMode('map');
-    await page.evaluate(() => { window.__hb.run.room = 2; });
+    await page.evaluate(() => { window.__hb.run.room = 2; window.__hb.run.doors = [{ type: 'treasure', reward: 'item' }]; });
     await click('#goBtn'); await waitMode('draft'); await wait(300);
     offers.push(await page.evaluate(() => [...document.querySelectorAll('#cards .nm')].map((e) => e.textContent).join(', ')));
     await page.evaluate(() => { window.__hb.run && (window.__hb.save.current = null); });
