@@ -537,6 +537,17 @@ export function draw(ctx, st, fx, now) {
   drawFx(ctx, fx);
   if (now) ambient(ctx, T, now);
   if (st.def.curses && st.def.curses.includes('darkness') && !st.puzzle) drawDarkness(ctx, st);
+  // hit combo counter
+  if (st.combo >= 10 && st.t - (st.comboT || 0) < 1.2) {
+    const k = Math.min(1, st.combo / 200), fade = 1 - Math.max(0, (st.t - st.comboT - 0.6) / 0.6);
+    ctx.save(); ctx.globalAlpha = fade;
+    const size = 22 + 14 * k, x = LANE_R - 16, y = FORT_Y + 46;
+    ctx.font = `${Math.round(size)}px Lilita, sans-serif`; ctx.textAlign = 'right'; ctx.lineWidth = 6; ctx.strokeStyle = PAL.navy;
+    const txt = `×${st.combo}`;
+    ctx.strokeText(txt, x, y); ctx.fillStyle = k > 0.5 ? '#FF7AD9' : k > 0.2 ? '#FFC83D' : '#FFFFFF'; ctx.fillText(txt, x, y);
+    ctx.font = '13px Lilita, sans-serif'; ctx.lineWidth = 4; ctx.strokeText('HIT COMBO', x, y + 16); ctx.fillStyle = '#E6EAFF'; ctx.fillText('HIT COMBO', x, y + 16);
+    ctx.restore();
+  }
   ctx.restore();
 
   // full-screen overlays

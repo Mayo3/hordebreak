@@ -399,7 +399,10 @@ function roomWon() {
   // leftover time turns into coins
   const timeCoins = st.timeLimit ? Math.floor(Math.max(0, st.timeLeft) / 2) : 0;
   if (timeCoins) gainCoins(run, timeCoins);
-  const statLine = st.timeLimit ? `${Math.ceil(Math.max(0, st.timeLeft))}s left (+${timeCoins}) · ${st.maxBalls} balls at once` : '';
+  const fast = st.timeLimit && st.timeLeft >= st.timeLimit * 0.5;
+  let fastText = '';
+  if (fast) { const n = 6 + 2 * run.floor; gainCoins(run, n); fastText = `FAST CLEAR +${n}`; if (st.timeLeft >= st.timeLimit * 0.66 && Math.random() < 0.35 + 0.05 * (run.luck || 0)) { run.keys = (run.keys || 0) + 1; fastText += ' · +1 KEY'; } }
+  const statLine = st.timeLimit ? [fastText, `${Math.ceil(Math.max(0, st.timeLeft))}s left (+${timeCoins})`, `${st.maxBalls} balls`, st.bestCombo ? `best combo ×${st.bestCombo}` : ''].filter(Boolean).join(' · ') : '';
   const rw = run.cur && run.cur.reward;
   let rwText = '';
   pendingDraft = null;
@@ -921,6 +924,8 @@ function handleEvents(s, live) {
       case 'chill': if (e.r > 100 || Math.random() < 0.4) fx.ring(e.x, e.y, Math.min(e.r, 260), C.ice, 0.4, 4); break;
       case 'freeze': fx.flash = 0.35; fx.text(W / 2, 520, 'FREEZE!', C.ice, 34); if (live) sfx.zap(); break;
       case 'zap': fx.zap(e.pts); if (live) sfx.zap(); break;
+      case 'dmgNum': if (!QUALITY.low || Math.random() < 0.4) fx.text(e.x + (Math.random() - 0.5) * 14, e.y, String(e.n), e.n >= 8 ? '#FF7AD9' : '#FFE16B', 14 + Math.min(10, e.n), 0.5); break;
+      case 'comboMile': if (live) { fx.text(LANE_R - 60, 260, `×${e.n}!`, '#FF7AD9', 30, 0.8); if (e.n % 100 === 0) sfx.coin(); } break;
       case 'timePlus': fx.text(e.x || 270, (e.y || 500) - 10, `+${e.n}s`, '#FFB0C8', 22); break;
       case 'timeUp': if (live) banner('TIME', "TIME'S UP!", 'The run is over', 'boss', 1600); break;
       case 'blockHit': if (live && Math.random() < 0.35) sfx.pop(); break;

@@ -2286,6 +2286,7 @@ function blockHit(st, u, e, dx, dy, rr) {
     return true;
   }
   if (dmg > 0) hurtEnemy(st, e, dmg, 'fight');
+  if (dmg >= 3 && st.R() < 0.5) ev(st, { t: 'dmgNum', x: e.x, y: e.y - e.r, n: Math.round(dmg) });
   e.hitT = st.t;
   if (s.shatterPoint && !e.dead && e.hp < e.maxHp * 0.25 && st.t < (e.slowUntil || 0)) { hurtEnemy(st, e, e.hp + 1, 'ice'); ev(st, { t: 'boom', x: e.x, y: e.y, r: 30, cause: 'ice' }); }
   if (u.pierce > 0 && !e.dead) {
@@ -2307,6 +2308,9 @@ function blockHit(st, u, e, dx, dy, rr) {
   if (Math.abs(vy) < u.sp * 0.2) vy = (vy < 0 ? -1 : 1) * u.sp * 0.2;
   u.vx = clamp(vx, -u.sp * 0.97, u.sp * 0.97); u.vx0 = u.vx; u.rev = vy > 0; u.slide = undefined;
   st.blockHits = (st.blockHits || 0) + 1;
+  st.combo = st.t - (st.comboT || -9) < 1.2 ? (st.combo || 0) + 1 : 1; st.comboT = st.t;
+  if (st.combo > (st.bestCombo || 0)) st.bestCombo = st.combo;
+  if (st.combo % 50 === 0) ev(st, { t: 'comboMile', n: st.combo });
   if (st.blockHits % 3 === 0) ev(st, { t: 'blockHit', x: e.x, y: e.y });
   return false;
 }
