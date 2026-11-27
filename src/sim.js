@@ -96,11 +96,28 @@ export const BOSSES = {
   ] },
 };
 
+// Pickups never heal. Their stats last for the whole run. Luck makes them appear more often and better.
 export const PICKUPS = {
-  heart:  { w: 40, name: 'Heart', desc: '+2 Core' },
-  clover: { w: 22, name: 'Clover', desc: '+1 Luck' },
-  coins:  { w: 38, name: 'Coins', desc: 'Coins' },
+  coins:  { w: 45, name: 'Coins', desc: 'Coins' },
+  clover: { w: 20, name: 'Clover', desc: '+1 Luck for the run' },
+  shard:  { w: 35, name: 'Stat Shard', desc: 'A permanent stat boost' },
 };
+export const SHARDS = {
+  dmg:  { name: 'Damage', add: 0.1, label: '+10% DAMAGE' },
+  rate: { name: 'Fire rate', add: 0.3, label: '+0.3 FIRE RATE' },
+  spd:  { name: 'Speed', add: 0.07, label: '+7% SPEED' },
+};
+
+// item stats + permanent run bonuses (shards)
+export function recalc(run) {
+  const s = computeStats(run.items, run.active);
+  const b = run.bonus || {};
+  s.siege *= 1 + (b.dmg || 0);
+  s.fireRate += b.rate || 0;
+  s.speed *= 1 + (b.spd || 0);
+  run.stats = s;
+  return s;
+}
 
 export const ENEMY = {
   grunt:    { hp: 1, sp: 62, r: 9, cost: 1 },
@@ -122,7 +139,7 @@ export function newRun(seed = randomSeed(), opts = {}) {
     coreHp: 12, coreMax: 12, coins: 0, coinFrac: 0,
     items: ['r_split', 'r_split', 'r_split'], board: [null, 'r_split', null, null, 'r_split', null, null, 'r_split', null],
     stats: computeStats([]), totalKills: 0, vampAcc: 0, shopRerolls: 0,
-    luck: 0, active: 'a_banner', activeCharge: 0.5, secondWindUsed: false, floorLeaks: 0, setsDone: [], synergies: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
+    luck: 0, bonus: { dmg: 0, rate: 0, spd: 0 }, active: 'a_banner', activeCharge: 0.5, secondWindUsed: false, floorLeaks: 0, setsDone: [], synergies: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
     custom: !!opts.custom, daily: !!opts.daily,
   };
 }
@@ -135,12 +152,12 @@ export function serializeRun(run) {
 export function deserializeRun(o) {
   const run = { ...o, rand: makeRng(o.seed, o.rngState) };
   delete run.rngState;
-  run.stats = computeStats(run.items, run.active);
+  recalc(run);
   return run;
 }
 
 function refreshSynergies(run) {
-  run.stats = computeStats(run.items, run.active);
+  recalc(run);
   const now = activeSynergies(run.items, run.active);
   run.lastSyns = now.filter((id) => !(run.synergies || []).includes(id));
   run.synergies = now;
@@ -371,7 +388,7 @@ function breakCrate(st, o) {
   ev(st, { t: 'crate', x: o.x, y: o.y, style: o.style || 'crate' });
   if (o.style === 'flesh') { o.dead = true; o.regrow = o.regrowT; return; }
   o.dead = true;
-  if (R() < 0.15) st.pickups.push({ type: R() < 0.5 ? 'heart' : 'coins', bx: o.x, x: o.x, y: o.y, hp: 1, maxHp: 1, r: 20, life: 9, phase: 0, born: st.t, hit: 0, still: true });
+  if (R() < 0.15 + 0.04 * (run.luck || 0)) st.pickups.push(makePickup(st, R() < 0.6 ? 'coins' : 'shard', o.x, o.y, 1, 9));
 }
 
 function updateObstacles(st, dt) {
@@ -471,8 +488,9 @@ export function newStage(run) {
   st.obstacles = makeObstacles(st);
   // floating pickups: shoot them to collect (costs the soldiers that hit them)
   const R = st.R;
-  let n = def.type === 'boss' ? 1 : def.type === 'elite' ? 2 : R() < 0.65 ? 1 : 0;
-  if (R() < 0.2) n++;
+  const luck = run.luck || 0;
+  let n = def.type === 'boss' ? 1 : def.type === 'elite' ? 2 : R() < 0.55 + 0.06 * luck ? 1 : 0;
+  if (R() < 0.15 + 0.05 * luck) n++;
   for (let k = 0; k < n; k++) st.pickupTimes.push(4 + k * 9 + R() * 4);
   return st;
 }
@@ -878,13 +896,22 @@ function enterPhase(st, idx) {
   ev(st, { t: 'phase', n: idx + 1, tip: ph.tip });
 }
 
+function makePickup(st, type, x, y, hp, life = 13) {
+  const R = st.R;
+  const stat = type === 'shard' ? ['dmg', 'rate', 'spd'][Math.floor(R() * 3)] : null;
+  return { type, stat, bx: x, x, y, hp, maxHp: hp, r: 22, life, phase: R() * 6.28, born: st.t, hit: 0, still: hp === 1 };
+}
+
 function collectPickup(st, p) {
   const run = st.run;
   let amount = 0;
-  if (p.type === 'heart') { amount = Math.min(2, run.coreMax - run.coreHp); run.coreHp += amount; }
-  else if (p.type === 'clover') { run.luck = (run.luck || 0) + 1; amount = 1; }
-  else { amount = 8 + 3 * st.def.floor; st.coins += gainCoins(run, amount); }
-  ev(st, { t: 'pickup', type: p.type, x: p.x, y: p.y, amount });
+  if (p.type === 'clover') { run.luck = (run.luck || 0) + 1; amount = 1; }
+  else if (p.type === 'shard') {
+    run.bonus = run.bonus || { dmg: 0, rate: 0, spd: 0 };
+    run.bonus[p.stat] += SHARDS[p.stat].add;
+    recalc(run);
+  } else { amount = 8 + 3 * st.def.floor; st.coins += gainCoins(run, amount); }
+  ev(st, { t: 'pickup', type: p.type, stat: p.stat, x: p.x, y: p.y, amount });
 }
 
 // ---------------- step ----------------
@@ -951,14 +978,16 @@ export function step(st, dt, input) {
   // pickups
   while (st.pickupTimes.length && st.t >= st.pickupTimes[0]) {
     st.pickupTimes.shift();
-    const roll = R() * 100;
-    const type = roll < PICKUPS.heart.w ? 'heart' : roll < PICKUPS.heart.w + PICKUPS.clover.w ? 'clover' : 'coins';
-    const hp = 10 + 5 * st.def.floor + (type === 'clover' ? 6 : 0);
+    const luck = run.luck || 0;
+    const wc = PICKUPS.coins.w, wl = PICKUPS.clover.w, ws = PICKUPS.shard.w + 4 * luck;   // luck favours shards
+    const roll = R() * (wc + wl + ws);
+    const type = roll < wc ? 'coins' : roll < wc + wl ? 'clover' : 'shard';
+    const hp = 10 + 5 * st.def.floor + (type === 'coins' ? 0 : 6);
     const bx = 90 + R() * (W - 180);
-    st.pickups.push({ type, bx, x: bx, y: R() < 0.5 ? 222 : 760, hp, maxHp: hp, r: 22, life: 13, phase: R() * 6.28, born: st.t, hit: 0 });
+    st.pickups.push(makePickup(st, type, bx, R() < 0.5 ? 222 : 760, hp));
     ev(st, { t: 'pickupSpawn' });
   }
-  for (const p of st.pickups) { p.x = clamp(p.bx + Math.sin(st.t * 0.9 + p.phase) * 110, LANE_L + 30, LANE_R - 30); p.life -= dt; }
+  for (const p of st.pickups) { if (!p.still) p.x = clamp(p.bx + Math.sin(st.t * 0.9 + p.phase) * 110, LANE_L + 30, LANE_R - 30); p.life -= dt; }
   st.pickups = st.pickups.filter((p) => p.life > 0 && !p.taken);
   for (const w of st.waves) { w.py = w.y; w.y += w.sp * dt; }
   for (const c of st.columns) {

@@ -607,7 +607,7 @@ function crack(ctx, x, y, n) {
   ctx.stroke();
 }
 
-const PICK_COL = { heart: ['#FF7A8C', '#E8364F'], clover: ['#7CF29A', '#1FA85A'], coins: ['#FFE07A', '#E0A000'] };
+const PICK_COL = { clover: ['#7CF29A', '#1FA85A'], coins: ['#FFE07A', '#E0A000'], dmg: ['#FF9A7A', '#E0402E'], rate: ['#FFE36B', '#E09A00'], spd: ['#8FE8FF', '#1F9FD6'] };
 function drawPickups(ctx, st, now) {
   for (const p of st.pickups) {
     const age = st.t - p.born;
@@ -615,7 +615,7 @@ function drawPickups(ctx, st, now) {
     const fade = p.life < 2 ? (Math.sin(now * 20) > 0 ? 1 : 0.35) : 1;
     const bob = Math.sin(now * 3 + p.phase) * 4;
     const hitK = st.t - p.hit < 0.08 ? 1.12 : 1;
-    const [c1, c2] = PICK_COL[p.type];
+    const [c1, c2] = PICK_COL[p.type === 'shard' ? p.stat : p.type];
     ctx.save();
     ctx.globalAlpha = fade;
     ctx.translate(p.x, p.y + bob);
@@ -634,8 +634,10 @@ function drawPickups(ctx, st, now) {
     ctx.beginPath(); ctx.arc(0, 0, p.r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, p.hp / p.maxHp)); ctx.stroke();
     // icon
     ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = PAL.navy; ctx.lineWidth = 2;
-    if (p.type === 'heart') {
-      ctx.beginPath(); ctx.moveTo(0, 9); ctx.bezierCurveTo(-14, -1, -9, -13, 0, -5); ctx.bezierCurveTo(9, -13, 14, -1, 0, 9); ctx.fill(); ctx.stroke();
+    if (p.type === 'shard') {
+      ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(9, 0); ctx.lineTo(0, 12); ctx.lineTo(-9, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.font = '11px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = PAL.navy;
+      ctx.fillText(p.stat === 'dmg' ? 'D' : p.stat === 'rate' ? 'R' : 'S', 0, 1); ctx.textBaseline = 'alphabetic';
     } else if (p.type === 'clover') {
       for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; ctx.beginPath(); ctx.arc(Math.cos(a) * 6, Math.sin(a) * 6 - 1, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
     } else {

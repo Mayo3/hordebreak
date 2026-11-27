@@ -81,7 +81,7 @@ document.addEventListener('pointerdown', (e) => { const b = e.target.closest('bu
 
 // ---------- screens ----------
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); }
-function hud(on) { $('hud').classList.toggle('hidden', !on); $('bottomHud').classList.toggle('hidden', !on); }
+function hud(on) { $('hud').classList.toggle('hidden', !on); $('bottomHud').classList.toggle('hidden', !on); $('statsHud').classList.toggle('hidden', !on); if (on) renderStats(true); }
 
 function titleScreen() {
   mode = 'title';
@@ -426,7 +426,42 @@ function updateHud(force) {
     const ready = st.surge >= 1;
     if (ready !== lastSurgeReady) { $('surgeBtn').classList.toggle('ready', ready); lastSurgeReady = ready; }
   }
+  renderStats();
 }
+// ---------- stats column (like Isaac): updates and flashes when a stat changes ----------
+const STAT_ROWS = [
+  ['dmg', 'Damage', '<path d="M4 20l6-6M14 4h6v6L9 21l-6-6z" fill="#FF9A7A"/>', (s) => s.siege.toFixed(2)],
+  ['rate', 'Fire rate', '<path d="M13 2L4 14h7l-2 8 9-12h-7z" fill="#FFE36B"/>', (s) => (s.fireRate * s.shots).toFixed(1)],
+  ['hp', 'Soldier HP', '<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="#7FE3FF"/>', (s) => String(s.unitHp)],
+  ['spd', 'Speed', '<path d="M3 17l6-5-6-5M11 17l6-5-6-5" stroke="#8FE8FF" stroke-width="3" fill="none"/>', (s) => (s.speed / 215).toFixed(2)],
+  ['mult', 'Multiply', '<path d="M12 22V12M12 12L5 3M12 12l7-9" stroke="#8FB4FF" stroke-width="3" fill="none" stroke-linecap="round"/>', (s) => '+' + s.mulBonus],
+  ['luck', 'Luck', '<circle cx="8" cy="8" r="4" fill="#7CF29A"/><circle cx="16" cy="8" r="4" fill="#7CF29A"/><circle cx="8" cy="16" r="4" fill="#7CF29A"/><circle cx="16" cy="16" r="4" fill="#7CF29A"/>', (s, r) => String(r.luck || 0)],
+];
+let lastStats = {};
+function renderStats(force) {
+  if (!run) return;
+  const s = run.stats, box = $('statsHud');
+  if (force || !box.children.length) {
+    box.innerHTML = STAT_ROWS.map(([k, name, ico]) => `<div class="st" id="st_${k}" title="${name}"><svg viewBox="0 0 24 24">${ico}</svg><b></b></div>`).join('');
+  }
+  for (const [k, , , f] of STAT_ROWS) {
+    const v = f(s, run), row = $('st_' + k), b = row.querySelector('b');
+    if (b.textContent !== v) {
+      const old = parseFloat(lastStats[k]), nv = parseFloat(v);
+      b.textContent = v;
+      if (!force && lastStats[k] !== undefined && !isNaN(old) && nv !== old) {
+        row.querySelector('i')?.remove();
+        const d = nv - old;
+        row.insertAdjacentHTML('beforeend', `<i class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${Math.abs(d) < 1 ? d.toFixed(2) : d.toFixed(d % 1 ? 1 : 0)}</i>`);
+        restartAnim(row, 'flash');
+        const tag = row.querySelector('i');
+        setTimeout(() => tag && tag.remove(), 2200);
+      }
+    }
+    lastStats[k] = v;
+  }
+}
+
 function restartAnim(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
 
 function renderStrip() { $('itemStrip').innerHTML = run.items.filter((id) => !ITEM_BY_ID[id].rune).slice(-9).map((id) => iconSvg(ITEM_BY_ID[id], 26)).join(''); }
@@ -772,10 +807,11 @@ function handleEvents(s, live) {
         break;
       case 'pickupSpawn': if (live) sfx.coin(); break;
       case 'pickup': {
-        const txt = e.type === 'heart' ? (e.amount ? `+${e.amount} CORE` : 'CORE FULL') : e.type === 'clover' ? '+1 LUCK' : `+${e.amount} COINS`;
-        const col = e.type === 'heart' ? '#FF7A8C' : e.type === 'clover' ? '#7CF29A' : C.gold;
+        const SH = { dmg: ['+10% DAMAGE', '#FF9A7A'], rate: ['+0.3 FIRE RATE', '#FFE36B'], spd: ['+7% SPEED', '#8FE8FF'] };
+        const txt = e.type === 'shard' ? SH[e.stat][0] : e.type === 'clover' ? '+1 LUCK' : `+${e.amount} COINS`;
+        const col = e.type === 'shard' ? SH[e.stat][1] : e.type === 'clover' ? '#7CF29A' : C.gold;
         fx.ring(e.x, e.y, 60, col, 0.45, 8); fx.burst(e.x, e.y, col, 16, 220, 5, 0.6); fx.text(e.x, e.y - 30, txt, col, 28, 1.2);
-        if (live) { e.type === 'heart' ? sfx.heal() : sfx.coin(); sfx.pick(); updateHud(); }
+        if (live) { sfx.coin(); sfx.pick(); updateHud(); }
         break;
       }
       case 'warnCurse': if (live) sfx.warn(); break;
