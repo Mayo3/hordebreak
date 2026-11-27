@@ -1,1 +1,1 @@
-{"name":"hordebreak","version":"0.1.0","private":true,"type":"module","scripts":{"sim":"node tools/sim.mjs"}}
+{"name":"hordebreak","version":"0.1.0","private":true,"type":"module","scripts":{"sim":"node tools/sim.mjs"},"dependencies":{"@capacitor/android":"^8.6.3","@capacitor/core":"^8.6.3"},"devDependencies":{"@capacitor/cli":"^8.6.3"}}

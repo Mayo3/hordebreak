@@ -1,3 +1,5 @@
-shots/
-node_modules/
 assets-src/
+dist/
+node_modules/
+shots/
+www/
