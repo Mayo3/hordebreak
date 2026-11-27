@@ -718,7 +718,10 @@ function breakCrate(st, o) {
 }
 
 function updateObstacles(st, dt) {
-  for (const o of st.obstacles) if (o.kind === 'spinner') o.ang += o.spd * dt;
+  for (const o of st.obstacles) {
+    if (o.kind === 'spinner') o.ang += o.spd * dt;
+    if (o.slideBx !== undefined) o.x = clamp(o.slideBx + Math.sin(st.t * 0.9 + o.slidePh) * 80, LANE_L + o.w / 2, LANE_R - o.w / 2);
+  }
   const R = st.R;
   for (const o of st.obstacles) {
     o.flash = Math.max(0, o.flash - dt * 4);
@@ -771,7 +774,8 @@ function playerObstacles(st, u, dt) {
     if (o.kind === 'boost') {
       if (!u.boosted && Math.hypot(u.x - o.x, u.y - o.y) < o.r + u.r * 0.5) {
         u.boosted = true; u.sp *= 1.5; o.flash = 1;
-        u.vx = clamp((st.fort.x - u.x) * 1.4, -u.sp * 0.7, u.sp * 0.7);   // launches the soldier at the fort
+        if (st.noFort) { u.vx *= 1.5; u.hp += 1; u.maxHp = u.hp; }          // block rooms: same direction, faster and harder
+        else u.vx = clamp((st.fort.x - u.x) * 1.4, -u.sp * 0.7, u.sp * 0.7);   // launches the ball at the boss
         ev(st, { t: 'boost', x: o.x, y: o.y });
       }
       continue;
@@ -847,7 +851,7 @@ function playerObstacles(st, u, dt) {
       // one-way platform: balls fly up through it, and bounce only when they land on its top
       if (!u.rev || h[1] > -0.3) continue;
       u.y = o.y - o.h / 2 - u.r - 0.5; u.rev = false; u.vx0 = u.vx; u.slide = undefined;
-      if (o.kind === 'bouncer') { o.flash = 1; const s = st.run.stats; if (s.springs && (u.splits || 0) < s.wallSplits + 2 && !u.champ && !u.pod) { u.bounces = (u.bounces || 0) + 1; splitSoldier(st, u, null); } else wallBounce(st, u, null); ev(st, { t: 'barHit', x: u.x, y: u.y }); }
+      if (o.kind === 'bouncer') { o.flash = 1; const s = st.run.stats; if (s.springs && (u.splits || 0) < s.wallSplits + 2 && !u.champ && !u.pod) { padMods(st, u, o); u.bounces = (u.bounces || 0) + 1; splitSoldier(st, u, null); } else wallBounce(st, u, null, o); ev(st, { t: 'barHit', x: u.x, y: u.y }); }
       continue;
     }
     u.x += h[0] * h[2]; u.y += h[1] * h[2];
@@ -1059,7 +1063,7 @@ export function traceRay(st, angle, sp) {
         if (!boosted && Math.hypot(o.x - x, o.y - y) < o.r + 4) {
           boosted = true;
           spd *= 1.5; const spA = spd;
-          vx = clamp((st.fort.x - x) * 1.4, -spA * 0.7, spA * 0.7) / spA; vy = -Math.sqrt(1 - vx * vx);
+          if (!st.noFort) { vx = clamp((st.fort.x - x) * 1.4, -spA * 0.7, spA * 0.7) / spA; vy = -Math.sqrt(1 - vx * vx); }
           pts.push([x, y]);
         }
         continue;
@@ -1172,11 +1176,18 @@ export function newStage(run) {
   st.turrets = []; st.rate = 0; st.formOn = false; st.hexSlots = []; st.bossAtk = [];
   st.gates = makeGates(st);
   st.obstacles = keepLaneOpen(st, makeObstacles(st));
-  for (const o of st.obstacles) if (o.kind === 'bouncer') o.w = Math.min(260, o.w * (run.stats.barWidth || 1));
+  for (let k = 0; k < (run.stats.extraBars || 0); k++) st.obstacles.push({ kind: 'bouncer', x: 110 + ((k * 0.37 + st.L()) % 1) * 320, y: 735 - (k % 3) * 55, w: 110, h: 16 });
+  for (const o of st.obstacles) if (o.kind === 'bouncer') { o.w = Math.min(260, o.w * (run.stats.barWidth || 1)); if (run.stats.slideBars) { o.slideBx = o.x; o.slidePh = st.L() * 6.28; } }
   st.timeLimit = st.timeLeft = roomTime(def, run.stats) + (run.floorTime || 0);
   st.maxBalls = 0; st.blocksBroken = 0;
   if (def.type === 'boss') { applyDefenses(st, BOSSES[def.boss].phases[0].enter || []); st.blocksTotal = 0; }
-  else { st.noFort = true; st.fort.w = 0; st.fort.hp = st.fort.maxHp = 1e9; st.topPad = makeTopPad(st); makeBlockField(st); }
+  else {
+    st.noFort = true; st.fort.w = 0; st.fort.hp = st.fort.maxHp = 1e9; st.topPad = makeTopPad(st);
+    // the block field (top part) stays clear of old-style obstacles so every block can be reached
+    st.obstacles = st.obstacles.filter((o) => o.kind === 'portal' || o.kind === 'hole' || o.kind === 'spinner' || o.y >= 600);
+    for (const o of st.obstacles) if (o.kind === 'portal' && o.y < 600 && o.to) { o.x = Math.min(Math.max(o.x, 60), 480); }
+    makeBlockField(st);
+  }
   // floating pickups: shoot them to collect (costs the soldiers that hit them)
   const R = st.R;
   const luck = run.luck || 0;
@@ -1308,6 +1319,7 @@ function fireRate(st) {
   if (s.glassGod && late) r *= 3;
   if (s.lastStand && late) r *= 1.5;
   if (s.overclock && late) r *= 2;
+  if (s.spinUp) r *= 1 + Math.min(0.5, 0.01 * (st.shotIdx || 0));
   if (st.t < st.overdriveUntil) r *= 3;
   return r;
 }
@@ -1334,6 +1346,9 @@ function fire(st) {
     return;
   }
   const i = ++st.shotIdx;
+  const before = st.players.length;
+  if (s.magazineEvery && i % s.magazineEvery === 0) for (let k = 0; k < 4; k++) mkPlayer(st, cx, y, s.unitHp, { ang: a + (k - 1.5) * 0.12, force: true });
+  if (s.scatterEvery && i % s.scatterEvery === 0) for (let k = 0; k < 5; k++) mkPlayer(st, cx, y, 1, { mini: true, sp: s.speed * 1.1, ang: a + (k - 2) * 0.18, depth: 9 });
   if (s.titanEvery && i % s.titanEvery === 0) {
     mkPlayer(st, cx, y, s.titanHp + s.unitHp - 1, { titan: true, sp: s.speed * 0.62, force: true, ang: a });
   } else if (s.broodEvery && i % s.broodEvery === 0) {
@@ -1346,6 +1361,7 @@ function fire(st) {
     if (st.t < st.twinUntil) volley(st, W - cx, y);
   }
   for (let m = 0; m < s.miniPerShot; m++) mkPlayer(st, cx, y, 1, { mini: true, sp: s.speed * s.miniSpeed, ang: a + (R() - 0.5) * 0.5, depth: 99 });
+  if ((s.hotBarrel || s.cryoBarrel) && i % 3 === 0) for (let k = before; k < st.players.length; k++) { if (s.hotBarrel) st.players[k].burn = true; if (s.cryoBarrel) st.players[k].frost = true; }
   st.cannon.recoil = 1;
   ev(st, { t: 'shot', x: cx, y });
 }
@@ -1610,8 +1626,20 @@ function processDeaths(st) {
   }
 }
 
-function wallBounce(st, u, left) {
+function padMods(st, u, o) {
   const s = st.run.stats;
+  if (s.frostPads) u.frost = true;
+  if (s.chargePads) u.charged = true;
+  if (s.boostPads && (u.boostN || 0) < 3) { u.boostN = (u.boostN || 0) + 1; u.sp *= 1.12; }
+  if (s.freshBounce) u.born = Math.min(st.t, u.born + s.freshBounce);
+  if (s.perpetual) u.born = st.t;
+  if (s.goldPads) { st.padCoins = (st.padCoins || 0) + 1; if (st.padCoins >= 12) { st.padCoins = 0; st.coins += gainCoins(st.run, 1); ev(st, { t: 'coin', x: u.x, y: u.y, n: 1 }); } }
+  if (o && s.growBars) o.w = Math.min(300, o.w * 1.04);
+}
+
+function wallBounce(st, u, left, o) {
+  const s = st.run.stats;
+  padMods(st, u, o);
   u.bounces = (u.bounces || 0) + 1;
   ev(st, { t: 'wall', x: u.x, y: u.y });
   if (s.wallFire) u.burn = true;
@@ -2369,7 +2397,7 @@ export function onTopPad(st, x) {
   return !!st.topPad && x >= st.topPad.x0 && x <= st.topPad.x1;
 }
 function makeTopPad(st) {
-  const len = 130 * (1 + 0.6 * (st.run.stats.gatePull || 0));
+  const len = 130 * (1 + 0.6 * (st.run.stats.gatePull || 0)) * (st.run.stats.skyPad || 1);
   const c = 120 + st.L() * 300;
   return { x0: Math.max(LANE_L, c - len / 2), x1: Math.min(LANE_R, c + len / 2) };
 }
@@ -2386,6 +2414,7 @@ function makePads(st) {
   const skip = oneSide ? (L() < 0.5 ? 'L' : 'R') : null;
   if (skip !== 'L') { const c = pick(); pads.push({ left: true, y0: c - len / 2, y1: c + len / 2 }); }
   if (skip !== 'R') { const c = pick(); pads.push({ left: false, y0: c - len / 2, y1: c + len / 2 }); }
+  if (s.twinPads) for (const p of pads.slice()) { const c = (p.y0 + p.y1) / 2 > 560 ? 400 : 720; pads.push({ left: p.left, y0: c - len / 2, y1: c + len / 2 }); }
   return pads;
 }
 

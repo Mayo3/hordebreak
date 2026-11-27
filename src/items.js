@@ -123,6 +123,24 @@ export const RUNES = [
 ITEMS.push(
   { id: 'rubbersoldiers', name: 'Wrecking Balls', rarity: 'uncommon', tags: ['titan'], desc: 'Balls smash through the first block they destroy and keep going.', apply: (s) => { s.glance = Math.max(s.glance || 0, 1); } },
   { id: 'pinball', name: 'Pinball Core', rarity: 'rare', tags: ['swarm'], desc: 'Balls smash through up to 3 blocks they destroy.', apply: (s) => { s.glance = 3; } },
+  // ---- platform modifiers ----
+  { id: 'scaffold', name: 'Scaffolding', rarity: 'common', tags: ['gate'], desc: '+1 bounce bar low in every room: it catches falling balls.', apply: (s) => { s.extraBars += 1; } },
+  { id: 'twinpads', name: 'Twin Pads', rarity: 'uncommon', tags: ['gate'], desc: 'A second bounce pad on each side wall.', apply: (s) => { s.twinPads = true; } },
+  { id: 'skypad', name: 'Sky Pad', rarity: 'common', tags: ['gate'], desc: 'The top pad is twice as wide.', apply: (s) => { s.skyPad *= 2; } },
+  { id: 'frostpads', name: 'Frost Pads', rarity: 'common', tags: ['frost'], desc: 'Balls that bounce off a pad or bar turn into ice balls.', apply: (s) => { s.frostPads = true; } },
+  { id: 'chargepads', name: 'Charged Pads', rarity: 'common', tags: ['storm'], desc: 'Every pad or bar bounce recharges the ball\'s lightning.', apply: (s) => { s.chargePads = true; } },
+  { id: 'boostpads', name: 'Booster Pads', rarity: 'common', tags: [], desc: 'Each pad or bar bounce makes the ball 12% faster (up to 3 times).', apply: (s) => { s.boostPads = true; } },
+  { id: 'goldpads', name: 'Gold Pads', rarity: 'common', tags: [], desc: 'Every 12 pad or bar bounces drop a coin.', apply: (s) => { s.goldPads = true; } },
+  { id: 'slidebars', name: 'Sliding Bars', rarity: 'uncommon', tags: ['gate'], desc: 'Bounce bars slide side to side, catching more balls.', apply: (s) => { s.slideBars = true; } },
+  { id: 'growbars', name: 'Overgrowth', rarity: 'uncommon', tags: ['gate'], desc: 'Bounce bars grow 4% wider with every bounce.', apply: (s) => { s.growBars = true; } },
+  { id: 'freshbounce', name: 'Fresh Bounce', rarity: 'common', tags: [], desc: 'Each pad or bar bounce gives the ball 2 s more before it fades.', apply: (s) => { s.freshBounce += 2; } },
+  // ---- cannon modifiers ----
+  { id: 'longbarrel', name: 'Long Barrel', rarity: 'common', tags: [], desc: 'Balls fly 25% faster and deal +1 damage.', cons: 'Fire rate -15%', apply: (s) => { s.longBarrel = true; s.speed *= 1.25; s.blockDmg += 1; s.fireRate *= 0.85; } },
+  { id: 'scatter', name: 'Scatter Cannon', rarity: 'uncommon', tags: ['swarm'], desc: 'Every 4th shot also fires a fan of 5 mini balls.', apply: (s) => { s.scatterEvery = s.scatterEvery ? Math.max(2, s.scatterEvery - 1) : 4; } },
+  { id: 'spinup', name: 'Spin-Up', rarity: 'uncommon', tags: [], desc: 'Fire rate rises by 1% per shot in a room (up to +50%).', apply: (s) => { s.spinUp = true; } },
+  { id: 'magazine', name: 'Big Magazine', rarity: 'rare', tags: [], desc: 'Every 10th shot fires 5 balls at once.', apply: (s) => { s.magazineEvery = s.magazineEvery ? Math.max(5, s.magazineEvery - 3) : 10; } },
+  { id: 'hotbarrel', name: 'Hot Barrel', rarity: 'common', tags: ['fire'], desc: 'Every 3rd shot is a fire ball.', apply: (s) => { s.hotBarrel = true; } },
+  { id: 'cryobarrel', name: 'Cryo Barrel', rarity: 'common', tags: ['frost'], desc: 'Every 3rd shot is an ice ball.', apply: (s) => { s.cryoBarrel = true; } },
   { id: 'fireball', name: 'Fire Ball', rarity: 'rare', tags: ['fire'], desc: 'Every ball is a fire ball: sets blocks on fire and explodes when it fades.', apply: (s) => { s.fireBall = true; } },
   { id: 'iceball', name: 'Ice Ball', rarity: 'rare', tags: ['frost'], desc: 'Every ball is an ice ball: blocks it hits are chilled and take +1 damage.', apply: (s) => { s.iceBall = true; } },
   { id: 'stormball', name: 'Storm Ball', rarity: 'rare', tags: ['storm'], desc: 'Every ball is charged: its first hit sends chain lightning.', apply: (s) => { s.stormBall = true; } },
@@ -200,7 +218,7 @@ export function baseStats() {
     homing: 0, bulwark: 0, vampire: 0, surgeRate: 1,
     frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
     luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
-    zapDmg: 2, floorBounces: 0, springs: false, life: 7, brittle: 1, fireBall: false, iceBall: false, stormBall: false, spectral: 0, poisonBall: false, bigBall: 0, barWidth: 1, cluster: false, comet: false, phantom: false, toxic: false, timeBonus: 0, timeMult: 1, crack: 1, blockDmg: 0, wreck: false, shrapnel: false, timeThief: false, overclock: false, recycle: 0, cap: 420, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
+    zapDmg: 2, floorBounces: 0, springs: false, life: 7, brittle: 1, extraBars: 0, twinPads: false, skyPad: 1, frostPads: false, chargePads: false, boostPads: false, goldPads: false, slideBars: false, growBars: false, freshBounce: 0, perpetual: false, longBarrel: false, scatterEvery: 0, spinUp: false, magazineEvery: 0, hotBarrel: false, cryoBarrel: false, fireBall: false, iceBall: false, stormBall: false, spectral: 0, poisonBall: false, bigBall: 0, barWidth: 1, cluster: false, comet: false, phantom: false, toxic: false, timeBonus: 0, timeMult: 1, crack: 1, blockDmg: 0, wreck: false, shrapnel: false, timeThief: false, overclock: false, recycle: 0, cap: 420, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
   };
 }
 
@@ -218,6 +236,14 @@ export function activeSets(itemIds) {
 // ---- named synergies: specific combos that unlock a new effect (some break the game on purpose) ----
 // needs: every group must be satisfied; a group is a list of ids (any one) and an optional copy count n.
 export const SYNERGIES = [
+  { id: 'palace', name: 'Pinball Palace', needs: [{ any: ['scaffold'] }, { any: ['slidebars', 'growbars', 'widebars'] }],
+    desc: '+2 more bounce bars in every room, and bars split balls 1 more time.', apply: (s) => { s.extraBars += 2; s.wallSplits += 1; } },
+  { id: 'prismpads', name: 'Prism Pads', needs: [{ any: ['frostpads'] }, { any: ['chargepads'] }, { any: ['firewall'] }],
+    desc: 'Pad and bar bounces give balls fire, ice and lightning all at once.', apply: (s) => { s.wallFire = true; s.frostPads = true; s.chargePads = true; } },
+  { id: 'perpetual', name: 'Perpetual Motion', god: true, needs: [{ any: ['freshbounce'] }, { any: ['boostpads'] }, { any: ['twinpads', 'skypad', 'padext'] }],
+    desc: 'Balls never fade while they keep bouncing off pads and bars. GOD SYNERGY', apply: (s) => { s.perpetual = true; } },
+  { id: 'artillery', name: 'Artillery', needs: [{ any: ['magazine', 'scatter'] }, { any: ['gatling', 'spinup', 'rapid'] }],
+    desc: 'Scatter fans and magazine volleys come twice as often.', apply: (s) => { if (s.scatterEvery) s.scatterEvery = Math.max(2, Math.ceil(s.scatterEvery / 2)); if (s.magazineEvery) s.magazineEvery = Math.max(4, Math.ceil(s.magazineEvery / 2)); } },
   { id: 'comet', name: 'Comet', needs: [{ any: ['fireball'] }, { any: ['bigballs', 'powercore'] }],
     desc: 'Fire balls explode on every block they hit.', apply: (s) => { s.comet = true; } },
   { id: 'phantom', name: 'Phantom Storm', needs: [{ any: ['spectral'] }, { any: ['stormball', 'chain', 'tesla'] }],
@@ -303,6 +329,22 @@ export function computeStats(itemIds, active) {
 
 // ---- icons: 48x48 SVG drawn in white on a tag-coloured tile ----
 const G = {
+  scaffold: '<rect x="6" y="30" width="36" height="8" rx="4" fill="#fff"/><path d="M12 30V14M36 30V14M12 14h24M12 22h24" stroke="#fff" stroke-width="3"/>',
+  twinpads: '<rect x="4" y="6" width="7" height="14" rx="3" fill="#fff"/><rect x="4" y="28" width="7" height="14" rx="3" fill="#fff"/><rect x="37" y="6" width="7" height="14" rx="3" fill="#fff"/><rect x="37" y="28" width="7" height="14" rx="3" fill="#fff"/>',
+  skypad: '<rect x="4" y="6" width="40" height="8" rx="4" fill="#fff"/><path d="M14 20l10 10 10-10" stroke="#fff" stroke-width="4" fill="none"/><circle cx="24" cy="38" r="5" fill="#fff"/>',
+  frostpads: '<rect x="6" y="30" width="36" height="9" rx="4.5" fill="#fff"/><path d="M24 4v20M15 9l18 10M33 9L15 19" stroke="#fff" stroke-width="3"/>',
+  chargepads: '<rect x="6" y="32" width="36" height="9" rx="4.5" fill="#fff"/><path d="M27 4l-9 14h7l-4 10 10-15h-7z" fill="#fff"/>',
+  boostpads: '<rect x="6" y="32" width="36" height="9" rx="4.5" fill="#fff"/><path d="M14 24l10-12 10 12M14 16l10-12 10 12" stroke="#fff" stroke-width="3.5" fill="none"/>',
+  goldpads: '<rect x="6" y="32" width="36" height="9" rx="4.5" fill="#fff"/><circle cx="24" cy="16" r="10" fill="#fff"/><path d="M24 11v10" stroke="#F5A400" stroke-width="3"/>',
+  slidebars: '<rect x="12" y="20" width="24" height="9" rx="4.5" fill="#fff"/><path d="M8 14l-5 10 5 10M40 14l5 10-5 10" stroke="#fff" stroke-width="3" fill="none"/>',
+  growbars: '<rect x="4" y="30" width="40" height="9" rx="4.5" fill="#fff"/><path d="M24 26V8M16 14c4 0 8 2 8 6M32 12c-4 0-8 2-8 6" stroke="#fff" stroke-width="3" fill="none"/>',
+  freshbounce: '<rect x="6" y="34" width="36" height="8" rx="4" fill="#fff"/><circle cx="24" cy="16" r="10" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M24 10v6l4 3" stroke="#fff" stroke-width="3"/>',
+  longbarrel: '<rect x="4" y="20" width="40" height="9" rx="4" fill="#fff"/><rect x="4" y="16" width="12" height="17" rx="3" fill="#fff"/>',
+  scatter: '<rect x="4" y="20" width="16" height="10" rx="3" fill="#fff"/><circle cx="32" cy="10" r="4" fill="#fff"/><circle cx="38" cy="20" r="4" fill="#fff"/><circle cx="38" cy="32" r="4" fill="#fff"/><circle cx="32" cy="40" r="4" fill="#fff"/><circle cx="26" cy="25" r="4" fill="#fff"/>',
+  spinup: '<circle cx="24" cy="24" r="15" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="20 8"/><path d="M24 16v8l6 4" stroke="#fff" stroke-width="3.5"/>',
+  magazine: '<rect x="14" y="6" width="20" height="36" rx="4" fill="#fff"/><circle cx="24" cy="14" r="3.5" fill="#5A6280"/><circle cx="24" cy="24" r="3.5" fill="#5A6280"/><circle cx="24" cy="34" r="3.5" fill="#5A6280"/>',
+  hotbarrel: '<rect x="4" y="22" width="28" height="10" rx="4" fill="#fff"/><path d="M38 14c3 4 4 7 4 10a5 5 0 0 1-10 0c0-3 2-6 6-10z" fill="#fff"/>',
+  cryobarrel: '<rect x="4" y="22" width="28" height="10" rx="4" fill="#fff"/><path d="M38 12v20M32 17l12 10M44 17L32 27" stroke="#fff" stroke-width="2.5"/>',
   fireball: '<circle cx="24" cy="28" r="12" fill="#fff"/><path d="M14 22c2-8 6-12 10-16 0 6 4 8 6 4 4 5 6 9 4 14" fill="#fff" opacity=".7"/>',
   iceball: '<circle cx="24" cy="24" r="13" fill="#fff"/><path d="M24 14v20M15 19l18 10M33 19L15 29" stroke="#4CC3FF" stroke-width="2.5"/>',
   stormball: '<circle cx="24" cy="24" r="13" fill="#fff"/><path d="M26 13l-7 12h6l-3 10 8-13h-6z" fill="#A866FF"/>',
