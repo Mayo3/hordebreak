@@ -358,3 +358,6 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .door .dt.elite { color: #FF8A80; } .door .dt.boss { color: #C9A8FF; } .door .dt.puzzle { color: #C9A8FF; } .door .dt.shop { color: #8FE8FF; } .door .dt.treasure { color: var(--gold); }
 .door .dr { font: 700 12px system-ui, sans-serif; padding: 3px 9px; border-radius: 9px; background: rgba(255,200,61,.2); color: #FFE08A; }
 .doors.one .door { max-width: 190px; }
+
+.door.nokey { filter: grayscale(.6) brightness(.75); }
+.door .dt.locked { color: #FFD84D; }

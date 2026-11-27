@@ -237,6 +237,7 @@ const NODE_ICON = {
   shop: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2" stroke="#fff" stroke-width="2" fill="#fff"/></svg>',
   boss: '<svg viewBox="0 0 24 24"><path d="M3 18l2-11 4 4 3-7 3 7 4-4 2 11z"/><rect x="3" y="19" width="18" height="3" rx="1"/></svg>',
   puzzle: '<svg viewBox="0 0 24 24"><path d="M12 2l8 8-8 12-8-12z"/></svg>',
+  locked: '<svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="#fff" stroke-width="2.5" fill="none"/></svg>',
 };
 const ROOM_LABEL = { battle: 'Battle', treasure: 'Treasure', elite: 'Elite', shop: 'Shop', boss: 'Boss' };
 
@@ -265,7 +266,7 @@ function openMap() {
 
 const DOOR_INFO = {
   battle: ['Battle', ''], elite: ['Elite', 'Tougher fort'], boss: ['Boss', ''], treasure: ['Treasure', 'Free item'],
-  shop: ['Shop', 'Buy & repair'], puzzle: ['Puzzle', 'No enemies'],
+  shop: ['Shop', 'Buy & repair'], puzzle: ['Puzzle', 'No enemies'], locked: ['Locked Vault', 'Needs a key · rare items'],
 };
 let selDoor = 0;
 function renderDoors() {
@@ -276,25 +277,32 @@ function renderDoors() {
   box.innerHTML = '';
   doors.forEach((d, i) => {
     const b = document.createElement('button');
-    b.className = 'door' + (i === selDoor ? ' sel' : '');
+    const noKey = d.type === 'locked' && !(run.keys > 0);
+    b.className = 'door' + (i === selDoor ? ' sel' : '') + (noKey ? ' nokey' : '');
     const pv = previewDoor(run, d);
     const name = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && pv ? pv.puzzle.name : DOOR_INFO[d.type][0];
     const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.type === 'puzzle' && pv ? pv.puzzle.tip : DOOR_INFO[d.type][1];
     b.innerHTML = (pv ? '<canvas width="270" height="480"></canvas>' : `<div class="dbig">${NODE_ICON[d.type] || ''}</div>`)
       + `<div class="dt ${d.type}">${name}</div>` + (d.reward ? `<div class="dr">Reward: ${REWARDS[d.reward]}</div>` : '') + (sub ? `<div class="dr" style="background:rgba(255,255,255,.08);color:#fff">${sub}</div>` : '');
-    b.onclick = () => { if (selDoor === i) return enterRoom(); selDoor = i; renderDoors(); sfx.click(); };
+    b.onclick = () => {
+      if (noKey) { toast('<div class="t-k">LOCKED VAULT</div><div class="t-t">YOU NEED A KEY</div><div class="t-d">Keys come from battle rewards, crates, pickups and the shop.</div>', 1800); nope(b); return; }
+      if (selDoor === i) return enterRoom(); selDoor = i; renderDoors(); sfx.click();
+    };
     box.appendChild(b);
     if (pv) drawPreview(b.querySelector('canvas'), pv);
   });
   const d = doors[selDoor];
-  $('goBtn').textContent = !d ? 'GO!' : d.type === 'boss' ? 'FIGHT!' : d.type === 'treasure' ? 'OPEN' : d.type === 'shop' ? 'ENTER' : 'GO!';
+  $('goBtn').textContent = !d ? 'GO!' : d.type === 'boss' ? 'FIGHT!' : d.type === 'treasure' ? 'OPEN' : d.type === 'locked' ? 'UNLOCK (1 KEY)' : d.type === 'shop' ? 'ENTER' : 'GO!';
 }
 
 function enterRoom() {
+  const sel = (run.doors || [])[selDoor];
+  if (sel && sel.type === 'locked' && !(run.keys > 0)) { toast('<div class="t-k">LOCKED VAULT</div><div class="t-t">YOU NEED A KEY</div>', 1500); return; }
   const type = chooseDoor(run, selDoor).type;
   selDoor = 0;
   saveCurrent();
   if (type === 'treasure') openDraft('treasure');
+  else if (type === 'locked') { updateHud(true); openDraft('locked'); }
   else if (type === 'shop') openShop();
   else startStage();
 }
@@ -589,7 +597,7 @@ function openDraft(kind) {
   hud(false);
   const opts = draftOptions(run, kind);
   markSeen(opts);
-  $('draftKicker').textContent = kind === 'boss' ? 'BOSS REWARD' : kind === 'rune' ? 'RUNE REWARD' : kind === 'chest' ? (run.cur && run.cur.reward === 'item' && !pendingChests ? 'ROOM REWARD' : 'CHEST OPENED') : 'TREASURE ROOM';
+  $('draftKicker').textContent = kind === 'locked' ? 'LOCKED VAULT' : kind === 'boss' ? 'BOSS REWARD' : kind === 'rune' ? 'RUNE REWARD' : kind === 'chest' ? (run.cur && run.cur.reward === 'item' && !pendingChests ? 'ROOM REWARD' : 'CHEST OPENED') : 'TREASURE ROOM';
   $('draftKicker').className = 'screen-kicker ' + (kind === 'boss' ? 'boss' : '');
   const box = $('cards');
   box.innerHTML = '';
@@ -958,7 +966,7 @@ function frame(now) {
     if (kl) input.angle = Math.max(-1.48, (input.angle || 0) - 1.6 * real);
     if (kr) input.angle = Math.min(1.48, (input.angle || 0) + 1.6 * real);
     st.aiming = !!drag || kl || kr;
-    const inp = { aimX: input.aimX, angle: input.angle, firing: input.firing || kbFire, surge: input.surge };
+    const inp = { aimX: input.aimX, angle: input.angle, firing: st.puzzle ? input.firing || kbFire : true, surge: input.surge };
     acc += real * timeScale;
     let n = 0;
     while (acc >= DT && n++ < 5) {

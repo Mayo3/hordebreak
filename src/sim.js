@@ -73,7 +73,7 @@ export function makeDoors(run) {
   if (run.room === 0) return [{ type: 'battle', reward: battleReward() }];
   const used = run.floorUsed || {};
   const w = {
-    battle: 40, elite: run.room >= 2 ? 20 : 0, treasure: used.treasure ? 0 : 13,
+    battle: 40, elite: run.room >= 2 ? 20 : 0, treasure: used.treasure ? 0 : 13, locked: used.locked ? 0 : 11,
     shop: run.room >= 2 && !used.shop ? 16 : 0, puzzle: (used.puzzle || 0) < 2 ? 16 : 0,
   };
   const n = 2 + (R() < 0.45 ? 1 : 0);
@@ -84,7 +84,7 @@ export function makeDoors(run) {
     let tot = 0; for (const k in w) tot += w[k];
     let roll = R() * tot, type = 'battle';
     for (const k in w) { roll -= w[k]; if (roll <= 0) { type = k; break; } }
-    const reward = type === 'battle' ? battleReward() : type === 'elite' ? 'item' : type === 'puzzle' ? (R() < 0.5 ? 'item' : 'rune') : type === 'treasure' ? 'item' : null;
+    const reward = type === 'battle' ? battleReward() : type === 'elite' ? 'item' : type === 'puzzle' ? (R() < 0.5 ? 'item' : 'rune') : type === 'treasure' || type === 'locked' ? 'item' : null;
     if (doors.some((d) => d.type === type && (type !== 'battle' || d.reward === reward))) continue;
     doors.push({ type, reward });
   }
@@ -94,7 +94,8 @@ export function makeDoors(run) {
 export function chooseDoor(run, i) {
   run.cur = run.doors[i] || run.doors[0];
   run.floorUsed = run.floorUsed || {};
-  if (run.cur.type === 'shop' || run.cur.type === 'treasure') run.floorUsed[run.cur.type] = true;
+  if (run.cur.type === 'shop' || run.cur.type === 'treasure' || run.cur.type === 'locked') run.floorUsed[run.cur.type] = true;
+  if (run.cur.type === 'locked') run.keys = Math.max(0, (run.keys || 0) - 1);
   if (run.cur.type === 'puzzle') run.floorUsed.puzzle = (run.floorUsed.puzzle || 0) + 1;
   return run.cur;
 }
@@ -266,6 +267,7 @@ export function advanceRoom(run) {
 const RARITY_WEIGHTS = {
   treasure: { common: 50, uncommon: 38, rare: 12 },
   boss:     { common: 0,  uncommon: 45, rare: 55 },
+  locked:   { common: 0,  uncommon: 50, rare: 50 },
   shop:     { common: 50, uncommon: 35, rare: 15 },
   chest:    { common: 25, uncommon: 50, rare: 25 },
   rune:     { common: 45, uncommon: 38, rare: 17 },

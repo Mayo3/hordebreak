@@ -24,7 +24,7 @@ function playRun(policy, seed, pool) {
   const run = newRun(seed, { floorsMax: FLOORS_MAX, pool });
   for (;;) {
     // bot door choice: treasure > shop (with coins) > battle > elite > puzzle
-    const pref = (d) => ({ treasure: 5, shop: run.coins > 50 ? 4 : 1, battle: 3, elite: 2, puzzle: 0, boss: 9 })[d.type];
+    const pref = (d) => ({ locked: run.keys > 0 ? 6 : -1, treasure: 5, shop: run.coins > 50 ? 4 : 1, battle: 3, elite: 2, puzzle: 0, boss: 9 })[d.type];
     const best = run.doors.reduce((b, d, i) => (pref(d) > pref(run.doors[b]) ? i : b), 0);
     const type = chooseDoor(run, best).type;
     if (type === 'shop') {
@@ -36,7 +36,7 @@ function playRun(policy, seed, pool) {
           if (run.coins >= p) { run.coins -= p; addItem(run, id); }
         }
       }
-    } else if (type === 'treasure') {
+    } else if (type === 'treasure' || type === 'locked') {
       const pick = choose(run, draftOptions(run, 'treasure'), policy);
       if (pick) addItem(run, pick);
     } else if (type === 'puzzle') {
