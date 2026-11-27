@@ -377,7 +377,7 @@ function makeGates(st) {
 
 // ---------------- obstacles ----------------
 // Room layouts (seeded) plus one hazard that belongs to each floor.
-export const LAYOUTS = ['open', 'pillars', 'crates', 'bumpers', 'mover', 'funnel'];
+export const LAYOUTS = ['open', 'pillars', 'crates', 'bumpers', 'mover', 'funnel', 'portals'];
 export const FLOOR_HAZARD = ['hedge', 'lava', 'icepillar', 'pylon', 'piston', 'flesh'];
 const ROW_A = 525, ROW_B = 375;
 
@@ -397,8 +397,26 @@ function layoutObstacles(st, name, y) {
     wall(W / 2, 150, 26, { bx: W / 2, range: 160, speed: 0.8 + R() * 0.4, phase: R() * 6.28 });
   } else if (name === 'funnel') {
     wall(LANE_L + 75, 150, 24); wall(LANE_R - 75, 150, 24);
+  } else if (name === 'portals') {
+    const left = R() < 0.5;
+    out.push(...portalPair(left ? 90 : 450, y + 20, W / 2 + (left ? 1 : -1) * (60 + R() * 90), 250));
   }
   return out;
+}
+
+// A linked pair of portals: what enters one leaves the other, same direction and speed.
+let portalSeq = 0;
+export function portalPair(x1, y1, x2, y2) {
+  const a = { kind: 'portal', x: x1, y: y1, r: 22, hue: 0, pid: ++portalSeq };
+  const b = { kind: 'portal', x: x2, y: y2, r: 22, hue: 1, pid: portalSeq };
+  a.to = b; b.to = a;
+  return [a, b];
+}
+// A door linked to a switch: hit the switch and the door opens.
+export function switchDoor(sx, sy, door) {
+  const d = { kind: 'door', ...door, open: false };
+  const sw = { kind: 'switch', x: sx, y: sy, r: 15, doors: [d], on: false };
+  return [sw, d];
 }
 
 function hazardAt(st, type, x, y) {
@@ -427,9 +445,15 @@ function makeObstacles(st) {
         out.push({ kind: 'chest', x, y: 358, w: 40, h: 30 });
         out.push({ kind: 'wall', style: 'vault', x: x - 44, y: 362, w: 12, h: 64 });
         out.push({ kind: 'wall', style: 'vault', x: x + 44, y: 362, w: 12, h: 64 });
-        out.push({ kind: 'crate', x, y: 400, w: 80, h: 16, hp: 6 + 3 * def.floor });
+        if (R() < 0.5) out.push({ kind: 'crate', x, y: 400, w: 80, h: 16, hp: 6 + 3 * def.floor });
+        else out.push(...switchDoor(x < W / 2 ? 450 : 90, 300 + R() * 60, { x, y: 400, w: 80, h: 16 }));
       }
     }
+  }
+  // now and then an extra pair of portals
+  if (!tutorial && def.floor >= 1 && def.type !== 'boss' && R() < 0.2 && !out.some((o) => o.kind === 'portal')) {
+    const left = R() < 0.5;
+    out.push(...portalPair(left ? 80 : 460, 700, left ? 400 : 140, 300));
   }
   // pads: boosters help, tar and spikes hurt
   if (!tutorial) {
@@ -523,6 +547,27 @@ function playerObstacles(st, u, dt) {
   const run = st.run;
   for (const o of st.obstacles) {
     if (o.dead) continue;
+    if (o.kind === 'portal') {
+      if (Math.hypot(u.x - o.x, u.y - o.y) < o.r && st.t - (u.tpT || -9) > 0.35) {
+        const v = Math.hypot(u.vx, u.vy) || 1;
+        u.x = o.to.x + (u.vx / v) * (o.to.r + 12); u.y = o.to.y + (u.vy / v) * (o.to.r + 12); u.py = u.y;
+        u.tpT = st.t; o.flash = 1; o.to.flash = 1;
+        ev(st, { t: 'portal', x: o.x, y: o.y, x2: o.to.x, y2: o.to.y });
+        return false;
+      }
+      continue;
+    }
+    if (o.kind === 'switch') {
+      if (!o.on && Math.hypot(u.x - o.x, u.y - o.y) < o.r + u.r) {
+        o.on = true; o.flash = 1;
+        for (const d of o.doors) d.open = true;
+        ev(st, { t: 'switch', x: o.x, y: o.y });
+        u.dead = true; st.pDeaths.push([u, 'silent']);
+        return true;
+      }
+      continue;
+    }
+    if (o.kind === 'door' && o.open) continue;
     if (o.kind === 'boost') {
       if (!u.boosted && Math.hypot(u.x - o.x, u.y - o.y) < o.r + u.r * 0.5) {
         u.boosted = true; u.sp *= 1.5; o.flash = 1;
@@ -584,7 +629,7 @@ function playerObstacles(st, u, dt) {
 
 function enemyObstacles(st, e) {
   for (const o of st.obstacles) {
-    if (o.dead || o.kind === 'lava' || o.kind === 'bumper' || o.kind === 'boost' || o.kind === 'tar' || o.kind === 'spikes') continue;
+    if (o.dead || o.kind === 'lava' || o.kind === 'bumper' || o.kind === 'boost' || o.kind === 'tar' || o.kind === 'spikes' || o.kind === 'portal' || o.kind === 'switch' || (o.kind === 'door' && o.open)) continue;
     const h = o.kind === 'pylon' ? circleHit(o, e) : rectHit(o, e);
     if (!h) continue;
     e.x += h[0] * h[2]; e.y += h[1] * h[2];
@@ -658,40 +703,68 @@ function makePuzzleStage(st) {
     else out.push({ kind: 'wall', x: W / 2, y, w: 110, h: 18, bx: W / 2, range: 150, speed: 0.7 + L() * 0.5, phase: L() * 6.28 });   // sliding wall
     k++;
   }
+  // sometimes a crystal sits in a closed box: hit the switch to open its door
+  if (kind !== 'gallery' && L() < 0.45) {
+    const t = targets[Math.floor(L() * targets.length)];
+    out.push({ kind: 'wall', style: 'vault', x: t.x - 32, y: t.y, w: 10, h: 54 }, { kind: 'wall', style: 'vault', x: t.x + 32, y: t.y, w: 10, h: 54 }, { kind: 'wall', style: 'vault', x: t.x, y: t.y - 30, w: 74, h: 10 });
+    for (let tries = 0; tries < 30; tries++) {
+      const sx = 60 + L() * 420, sy = 230 + L() * 440;
+      if (!free(sx, sy, 60)) continue;
+      out.push(...switchDoor(sx, sy, { x: t.x, y: t.y + 30, w: 74, h: 10 }));
+      st.puzzle.ammo++; st.puzzle.maxAmmo++;
+      break;
+    }
+  }
+  // and sometimes a pair of portals for trick shots
+  if (L() < 0.35) {
+    for (let tries = 0; tries < 30; tries++) {
+      const x1 = 60 + L() * 420, y1 = 560 + L() * 120, x2 = 60 + L() * 420, y2 = 230 + L() * 200;
+      if (!free(x1, y1, 60) || !free(x2, y2, 60) || Math.abs(x1 - x2) < 120) continue;
+      out.push(...portalPair(x1, y1, x2, y2));
+      break;
+    }
+  }
   for (const o of out) { o.maxHp = o.hp; o.flash = 0; o.hit = -1; }
   st.obstacles = out;
-  // every crystal must be reachable: remove the obstacle that blocks a crystal until all can be hit
+  // every crystal (and switch) must be reachable: remove the obstacle that blocks a crystal until all can be hit
   if (kind !== 'gallery') for (let guard = 0; guard < 6; guard++) {
-    const stuck = targets.find((t) => !canReach(st, t));
+    const stuck = [...targets, ...st.obstacles.filter((o) => o.kind === 'switch')].find((t) => !canReach(st, t));
     if (!stuck) break;
     let near = null, bd = Infinity;
-    for (const o of st.obstacles) { if (o.range) continue; const d = Math.hypot(o.x - stuck.x, o.y - stuck.y); if (d < bd) { bd = d; near = o; } }
+    for (const o of st.obstacles) { if (o.range || o.kind === 'portal' || o.kind === 'switch' || o.kind === 'door' || o.style === 'vault') continue; const d = Math.hypot(o.x - stuck.x, o.y - stuck.y); if (d < bd) { bd = d; near = o; } }
     if (!near) break;
     st.obstacles = st.obstacles.filter((o) => o !== near);
   }
   return st;
 }
 
-// Is there an angle where one shot (straight or banked) reaches this target without touching cover?
-function canReach(st, t) {
-  for (let a = -1.48; a <= 1.48; a += 0.008) {
+// Best angle for one shot (straight, banked or through portals) to reach a target without touching cover,
+// or null if there is none. Doors count as open (their switch can be hit first).
+export function findShot(st, t) {
+  let best = null, run = [];
+  const flush = () => { if (run.length && (!best || run.length > best.length)) best = run; run = []; };
+  for (let a = -1.48; a <= 1.48; a += 0.006) {
     let x = W / 2 + Math.sin(a) * 40, y = CANNON_Y - 6 - Math.cos(a) * 40, vx = Math.sin(a), vy = -Math.cos(a);
-    let ok = null;
+    let ok = null, tp = 0;
     for (let k = 0; k < 900 && y > FORT_Y - 40 && ok === null; k++) {
-      x += vx * 4; y += vy * 4;
+      x += vx * 4; y += vy * 4; tp--;
       if (x < LANE_L + 9) { x = LANE_L + 9; vx = Math.abs(vx); }
       if (x > LANE_R - 9) { x = LANE_R - 9; vx = -Math.abs(vx); }
       if (Math.hypot(x - t.x, y - t.y) < t.r + 8) { ok = true; break; }
       for (const o of st.obstacles) {
-        if (o.range || o.kind === 'boost' || o.kind === 'crate') continue;
+        if (o === t) continue;
+        if (o.kind === 'portal' && Math.hypot(o.x - x, o.y - y) < o.r && !(tp > 0)) { x = o.to.x + vx * (o.to.r + 12); y = o.to.y + vy * (o.to.r + 12); tp = 8; break; }
+        if (o.range || o.kind === 'boost' || o.kind === 'crate' || o.kind === 'door' || o.kind === 'switch' || o.kind === 'portal') continue;
         if (o.kind === 'bumper' && Math.hypot(o.x - x, o.y - y) < o.r + 9) ok = false;
         if (o.kind === 'wall' && Math.abs(o.x - x) < o.w / 2 + 9 && Math.abs(o.y - y) < o.h / 2 + 9) ok = false;
       }
     }
-    if (ok) return true;
+    if (ok) run.push(a); else flush();
   }
-  return false;
+  flush();
+  return best ? best[Math.floor(best.length / 2)] : null;
 }
+function canReach(st, t) { return findShot(st, t) !== null; }
 
 function updatePuzzle(st, dt) {
   const P = st.puzzle;

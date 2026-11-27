@@ -285,6 +285,39 @@ function drawObstacles(ctx, st, now) {
     }
     const hit = o.flash > 0;
     const sh = (Math.random() - 0.5) * o.flash * 4;
+    if (o.kind === 'portal') {
+      const col = o.hue ? ['#FFB347', '#E06A00'] : ['#7FD0FF', '#1F6FE0'];
+      const r = o.r * (1 + o.flash * 0.2);
+      const g2 = ctx.createRadialGradient(o.x, o.y, 2, o.x, o.y, r * 1.8);
+      g2.addColorStop(0, col[0] + 'aa'); g2.addColorStop(1, col[0] + '00');
+      ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(o.x, o.y, r * 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(o.x, o.y, r + 4, 0, Math.PI * 2); ctx.fill();
+      const g3 = ctx.createRadialGradient(o.x, o.y, 1, o.x, o.y, r);
+      g3.addColorStop(0, '#FFFFFF'); g3.addColorStop(0.35, col[0]); g3.addColorStop(1, col[1]);
+      ctx.fillStyle = g3; ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 2.5;
+      for (let k = 0; k < 3; k++) { const a0 = now * (o.hue ? -4 : 4) + k * 2.09; ctx.beginPath(); ctx.arc(o.x, o.y, r * (0.35 + k * 0.2), a0, a0 + 2.2); ctx.stroke(); }
+      continue;
+    }
+    if (o.kind === 'switch') {
+      ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(o.x, o.y, o.r + 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = o.on ? '#35E0B8' : o.flash ? '#fff' : '#FF5A6A'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(o.x - 4, o.y - 5, o.r * 0.35, 0, Math.PI * 2); ctx.fill();
+      if (!o.on) { ctx.strokeStyle = `rgba(255,90,106,${0.4 + 0.3 * Math.sin(now * 6)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(o.x, o.y, o.r + 9, 0, Math.PI * 2); ctx.stroke(); }
+      // dotted link to the doors it opens
+      ctx.strokeStyle = o.on ? 'rgba(53,224,184,.35)' : 'rgba(255,90,106,.35)'; ctx.lineWidth = 2; ctx.setLineDash([3, 7]);
+      for (const d of o.doors) { ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(d.x, d.y); ctx.stroke(); }
+      ctx.setLineDash([]);
+      continue;
+    }
+    if (o.kind === 'door') {
+      const x0 = o.x - o.w / 2, y0 = o.y - o.h / 2;
+      if (o.open) { ctx.strokeStyle = 'rgba(53,224,184,.5)'; ctx.setLineDash([4, 5]); ctx.lineWidth = 2; ctx.strokeRect(x0, y0, o.w, o.h); ctx.setLineDash([]); continue; }
+      ctx.fillStyle = PAL.navy; roundRect(ctx, x0 - 3, y0 - 3, o.w + 6, o.h + 6, 5); ctx.fill();
+      ctx.fillStyle = '#FF5A6A'; roundRect(ctx, x0, y0, o.w, o.h, 4); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.35)'; for (let x = x0 + 6; x < x0 + o.w - 4; x += 12) ctx.fillRect(x, y0 + 2, 4, o.h - 4);
+      continue;
+    }
     if (o.kind === 'boost') {
       const r = o.r * (1 + o.flash * 0.15);
       const g2 = ctx.createRadialGradient(o.x, o.y, 2, o.x, o.y, r * 1.6);
@@ -947,6 +980,8 @@ function drawCannon(ctx, st, now) {
     for (let k = 0, d = 0; k < 60 && py > FORT_Y; k++) {
       px += vx * 12; py += vy * 12; d += 12;
       if (px < LANE_L + 8 || px > LANE_R - 8) { vx = -vx; px = Math.max(LANE_L + 8, Math.min(LANE_R - 8, px)); }
+      const pt = (st.obstacles || []).find((o) => o.kind === 'portal' && Math.hypot(o.x - px, o.y - py) < o.r);
+      if (pt) { px = pt.to.x + vx * (pt.to.r + 12); py = pt.to.y + vy * (pt.to.r + 12); k += 1; }
       if (k % 2 === 0) { ctx.globalAlpha = Math.max(0.15, 1 - d / 900); ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fill(); }
     }
     ctx.globalAlpha = 1;
