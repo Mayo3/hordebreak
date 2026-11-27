@@ -1,10 +1,10 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
   W, CANNON_Y, LEAK_Y, FORT_Y, FLOORS, ROOMS, BOSSES, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
-  advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
+  advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, SLOT_X, SLOT_Y, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
 } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies } from './items.js';
-import { draw, FX, THEMES } from './render.js';
+import { draw, FX, THEMES, drawPreview } from './render.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -158,12 +158,20 @@ function runeInfo(id) {
 function renderBoard() {
   const grid = $('boardGrid');
   grid.innerHTML = '';
-  // rows top to bottom on screen = row 2, 1, 0 in the sim
-  for (const row of [2, 1, 0]) for (let col = 0; col < 3; col++) {
-    const i = row * 3 + col, id = run.board[i];
+  const pv = previewStage(run);
+  drawPreview($('boardPreview'), pv);
+  const nextDef = pv ? pv.def : null;
+  $('boardHint').textContent = nextDef ? `Next fight: ${nextDef.type === 'boss' ? nextDef.name : nextDef.type === 'elite' ? 'Elite' : 'Battle'} (floor ${nextDef.floor + 1}). Tap a rune, then a slot.` : 'Tap a rune, then tap a slot.';
+  const k = 252 / 540;
+  for (let i = 0; i < 9; i++) {
+    const row = Math.floor(i / 3), col = i % 3, id = run.board[i];
     const b = document.createElement('button');
-    b.className = 'slot' + (id ? '' : ' empty') + (boardSel && boardSel.from === 'slot' && boardSel.i === i ? ' sel' : '') + (boardSel && !(boardSel.from === 'slot' && boardSel.i === i) ? ' target' : '');
-    b.innerHTML = id ? iconSvg(ITEM_BY_ID[id], 60) + `<span class="rn">${ITEM_BY_ID[id].name}</span>` : '';
+    b.style.left = SLOT_X[col] * k + 'px'; b.style.top = SLOT_Y[row] * k + 'px';
+    if (!id && pv && pv.hexSlots.includes(i)) b.classList.add('hexwarn');
+    b.className += ' slot' + (id ? '' : ' empty') + (boardSel && boardSel.from === 'slot' && boardSel.i === i ? ' sel' : '') + (boardSel && !(boardSel.from === 'slot' && boardSel.i === i) ? ' target' : '');
+    b.innerHTML = '';
+    if (id) b.classList.add('filled');
+    b.title = id ? ITEM_BY_ID[id].name : 'Empty slot';
     b.onclick = () => tapSlot(i);
     grid.appendChild(b);
   }
@@ -250,8 +258,10 @@ function openMap() {
     boss: [`Boss: ${def.boss ? BOSSES[def.boss].name : ''}`, def.boss ? BOSSES[def.boss].tip + ' · Rare item reward' : ''],
   }[def.type];
   $('mapNext').innerHTML = `${nextTxt[0]}<small>${nextTxt[1]}</small>`;
+  drawPreview($('mapPreview'), previewStage(run));
   $('mapCore').textContent = `${run.coreHp}/${run.coreMax}`;
   $('mapCoins').textContent = run.coins;
+  $('mapKeys').textContent = run.keys || 0;
   $('mapLuck').textContent = run.luck || 0;
   $('mapLuck').style.display = run.luck ? '' : 'none';
   renderOwned($('mapItems'), false);
@@ -264,6 +274,13 @@ function enterRoom() {
   if (type === 'treasure') openDraft('treasure');
   else if (type === 'shop') openShop();
   else startStage();
+}
+
+// opened chests give an item pick before moving on
+let pendingChests = 0;
+function afterRoom() {
+  if (pendingChests > 0) { pendingChests--; openDraft('chest'); return; }
+  finishRoom();
 }
 
 function finishRoom() {
@@ -298,6 +315,8 @@ function roomWon() {
     run.coreHp = Math.min(run.coreMax, run.coreHp + 3);
     run.bossesBeaten.push(def.floor);
   }
+  if (def.type === 'elite') run.keys = (run.keys || 0) + 1;
+  pendingChests = st.chests || 0;
   updateHud();
   checkUnlocks();
   saveKillsLive();
@@ -307,9 +326,9 @@ function roomWon() {
     openDraft('boss');
     banner('+' + reward + ' COINS', 'BOSS DOWN!', '+3 Core', '', 1300, true);
   } else {
-    banner('+' + reward + ' COINS', 'FORT DOWN!', '', '', 1100, true);
+    banner('+' + reward + ' COINS', 'FORT DOWN!', def.type === 'elite' ? '+1 KEY' : '', '', 1100, true);
     mode = 'cleared';
-    setTimeout(() => { if (mode === 'cleared') finishRoom(); }, 900);
+    setTimeout(() => { if (mode === 'cleared') afterRoom(); }, 900);
   }
 }
 
@@ -398,7 +417,7 @@ function saveKillsLive() {
 }
 
 // ---------- HUD ----------
-let lastCore = -1, lastCoins = -1, lastSurgeReady = false, lastActive = null;
+let lastCore = -1, lastCoins = -1, lastKeys = -1, lastSurgeReady = false, lastActive = null;
 function updateHud(force) {
   if (!run) return;
   if (force || run.coreHp !== lastCore) {
@@ -409,6 +428,11 @@ function updateHud(force) {
     if (!force && run.coreHp < lastCore) restartAnim($('core'), 'hit');
     if (!force && run.coreHp > lastCore) restartAnim($('core'), 'heal');
     lastCore = run.coreHp;
+  }
+  if (force || run.keys !== lastKeys) {
+    $('keyNum').textContent = run.keys || 0;
+    if (!force && lastKeys >= 0) restartAnim($('keyPill'), 'bump');
+    lastKeys = run.keys;
   }
   if (force || run.coins !== lastCoins) {
     $('coinNum').textContent = run.coins;
@@ -522,12 +546,14 @@ function cardHtml(it, extra = '') {
     ${completes.length ? `<div class="setnote">★ Completes ${completes.join(' & ')}!${it.tags.filter((t) => (c[t] || 0) === 2).map((t) => `<small>${TAGS[t].bonus}</small>`).join('')}</div>` : ''}</span>${extra}`;
 }
 
+let draftKind = 'treasure';
 function openDraft(kind) {
   mode = 'draft';
+  draftKind = kind;
   hud(false);
   const opts = draftOptions(run, kind);
   markSeen(opts);
-  $('draftKicker').textContent = kind === 'boss' ? 'BOSS REWARD' : 'TREASURE ROOM';
+  $('draftKicker').textContent = kind === 'boss' ? 'BOSS REWARD' : kind === 'chest' ? 'CHEST OPENED' : 'TREASURE ROOM';
   $('draftKicker').className = 'screen-kicker ' + (kind === 'boss' ? 'boss' : '');
   const box = $('cards');
   box.innerHTML = '';
@@ -542,7 +568,7 @@ function openDraft(kind) {
     requestAnimationFrame(() => b.classList.add('in'));
     sfx.card(i);
   });
-  if (!opts.length) setTimeout(finishRoom, 600);
+  if (!opts.length) setTimeout(kind === 'chest' ? afterRoom : finishRoom, 600);
   const offerTags = [...new Set(opts.flatMap((id) => ITEM_BY_ID[id].tags))];
   const ownedTags = Object.keys(tagCounts(run.items));
   const only = [...new Set([...ownedTags, ...offerTags])];
@@ -569,8 +595,9 @@ function pickItem(id, el) {
     if (fresh.length) announceSets(fresh);
     announceSyns();
     checkUnlocks();
-    if (ITEM_BY_ID[id].rune) openBoard(finishRoom, id);
-    else finishRoom();
+    const next = draftKind === 'chest' ? afterRoom : finishRoom;
+    if (ITEM_BY_ID[id].rune) openBoard(next, id);
+    else next();
   }, 620);
 }
 
@@ -808,8 +835,8 @@ function handleEvents(s, live) {
       case 'pickupSpawn': if (live) sfx.coin(); break;
       case 'pickup': {
         const SH = { dmg: ['+10% DAMAGE', '#FF9A7A'], rate: ['+0.3 FIRE RATE', '#FFE36B'], spd: ['+7% SPEED', '#8FE8FF'] };
-        const txt = e.type === 'shard' ? SH[e.stat][0] : e.type === 'clover' ? '+1 LUCK' : `+${e.amount} COINS`;
-        const col = e.type === 'shard' ? SH[e.stat][1] : e.type === 'clover' ? '#7CF29A' : C.gold;
+        const txt = e.type === 'shard' ? SH[e.stat][0] : e.type === 'clover' ? '+1 LUCK' : e.type === 'key' ? '+1 KEY' : `+${e.amount} COINS`;
+        const col = e.type === 'shard' ? SH[e.stat][1] : e.type === 'clover' ? '#7CF29A' : e.type === 'key' ? '#FFD84D' : C.gold;
         fx.ring(e.x, e.y, 60, col, 0.45, 8); fx.burst(e.x, e.y, col, 16, 220, 5, 0.6); fx.text(e.x, e.y - 30, txt, col, 28, 1.2);
         if (live) { sfx.coin(); sfx.pick(); updateHud(); }
         break;
@@ -828,6 +855,10 @@ function handleEvents(s, live) {
         break;
       }
       case 'meteor': fx.flash = 0.5; fx.addShake(16); fx.ring(e.x, e.y, 150, '#FF8A2E', 0.55, 12); fx.burst(e.x, e.y, '#FF8A2E', 40, 380, 7, 0.8, 200); if (live) { sfx.boom(); sfx.shock(); } break;
+      case 'boost': if (Math.random() < 0.3) fx.ring(e.x, e.y, 36, '#7CFFD0', 0.25, 4); if (live) sfx.gate(); break;
+      case 'miss': fx.burst(e.x, FORT_Y - 20, '#9AA6C8', 4, 60, 3, 0.4); break;
+      case 'locked': fx.text(e.x, e.y - 34, 'NEED A KEY', '#FFD84D', 18, 0.9); if (live) sfx.block(); break;
+      case 'chestOpen': fx.ring(e.x, e.y, 70, C.gold, 0.5, 8); fx.burst(e.x, e.y, C.gold, 30, 260, 5, 0.7, 200); fx.text(e.x, e.y - 40, 'CHEST OPENED!', C.gold, 26, 1.3); if (live) { sfx.set(); vibrate(40); } break;
       case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
       case 'crate': {
         const col = e.style === 'hedge' ? '#7CD86A' : e.style === 'ice' ? '#CFEFFF' : e.style === 'flesh' ? '#FF7FA8' : '#E0A35A';

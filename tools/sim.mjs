@@ -37,7 +37,12 @@ function playRun(policy, seed, pool) {
       const pick = choose(run, draftOptions(run, 'treasure'), policy);
       if (pick) addItem(run, pick);
     } else {
-      const st = newStage(run);
+      let st = newStage(run);
+      // like a player using the preview: move the strongest column under the fort
+      if (policy !== 'none') {
+        const col = [140, 270, 400].reduce((b, x, i) => (Math.abs(x - st.fort.x) < Math.abs([140, 270, 400][b] - st.fort.x) ? i : b), 1);
+        if (col !== 1) { for (const row of [0, 1, 2]) { const a = row * 3 + 1, b = row * 3 + col; [run.board[a], run.board[b]] = [run.board[b], run.board[a]]; } st = newStage(run); }
+      }
       const input = { aimX: 270, firing: true, surge: false };
       while (!st.result && st.t < 150) {
         input.aimX = autoAim(st);

@@ -99,6 +99,7 @@ export const BOSSES = {
 // Pickups never heal. Their stats last for the whole run. Luck makes them appear more often and better.
 export const PICKUPS = {
   coins:  { w: 45, name: 'Coins', desc: 'Coins' },
+  key:    { w: 12, name: 'Key', desc: 'Opens a chest' },
   clover: { w: 20, name: 'Clover', desc: '+1 Luck for the run' },
   shard:  { w: 35, name: 'Stat Shard', desc: 'A permanent stat boost' },
 };
@@ -139,7 +140,7 @@ export function newRun(seed = randomSeed(), opts = {}) {
     coreHp: 12, coreMax: 12, coins: 0, coinFrac: 0,
     items: ['r_split', 'r_split', 'r_split'], board: [null, 'r_split', null, null, 'r_split', null, null, 'r_split', null],
     stats: computeStats([]), totalKills: 0, vampAcc: 0, shopRerolls: 0,
-    luck: 0, bonus: { dmg: 0, rate: 0, spd: 0 }, active: 'a_banner', activeCharge: 0.5, secondWindUsed: false, floorLeaks: 0, setsDone: [], synergies: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
+    luck: 0, keys: 0, bonus: { dmg: 0, rate: 0, spd: 0 }, active: 'a_banner', activeCharge: 0.5, secondWindUsed: false, floorLeaks: 0, setsDone: [], synergies: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
     custom: !!opts.custom, daily: !!opts.daily,
   };
 }
@@ -213,6 +214,7 @@ const RARITY_WEIGHTS = {
   treasure: { common: 50, uncommon: 38, rare: 12 },
   boss:     { common: 0,  uncommon: 45, rare: 55 },
   shop:     { common: 50, uncommon: 35, rare: 15 },
+  chest:    { common: 25, uncommon: 50, rare: 25 },
 };
 
 export function draftOptions(run, kind, n = 3) {
@@ -248,7 +250,7 @@ export function roomReward(run) {
 // Shop prices rise with each floor; Coupon discounts everything.
 export function shopPrice(run, what) {
   const base = what === 'heal' ? 25 + 10 * (run.healBought || 0) : what === 'reroll' ? 10 + 5 * run.shopRerolls
-    : what === 'container' ? 40 : RARITY[ITEM_BY_ID[what].rarity].price;
+    : what === 'container' ? 40 : what === 'key' ? 15 : RARITY[ITEM_BY_ID[what].rarity].price;
   return Math.round(base * (1 + 0.22 * run.floor) * run.stats.discount);
 }
 
@@ -278,6 +280,7 @@ function enemyMix(def) {
 export const SLOT_X = [140, 270, 400];
 export const SLOT_Y = [650, 470, 300];
 export const RUNE_R = 42;
+const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => [SLOT_X[k % 3], SLOT_Y[Math.floor(k / 3)]]);
 export const MULT_RUNES = { r_split: 2, r_trident: 3 };
 
 function makeGates(st) {
@@ -294,14 +297,9 @@ function makeGates(st) {
   board.forEach((type, slot) => { if (type) add(slot, type); });
   if (st.boardOverride) return gates;
   const empty = () => [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((k) => !gates.some((g) => g.slot === k));
+  if (!s.anchor) for (const k of st.hexSlots || []) if (!gates.some((g) => g.slot === k)) add(k, 'hex', { temp: true });
   // free temporary Splitters (Fork, Runesmith)
   for (let k = 0; k < Math.min(3, s.extraGates); k++) { const e = empty(); if (e.length) add(e[Math.floor(R() * e.length)], 'r_split', { temp: true }); }
-  // enemy Hex sigils on empty slots: every second soldier that passes dies
-  if (!s.anchor && def.type !== 'boss') {
-    let hex = def.floor >= 1 && R() < 0.3 + 0.12 * def.floor ? 1 : 0;
-    if (def.floor >= 3 && R() < 0.4) hex++;
-    for (let k = 0; k < hex; k++) { const e = empty(); if (e.length) add(e[Math.floor(R() * e.length)], 'hex', { temp: true }); }
-  }
   if (s.jackpot) {
     const own = gates.filter((g) => g.type !== 'hex');
     for (let k = 0; k < s.superCount && own.length; k++) own.splice(Math.floor(R() * own.length), 1)[0].super = true;
@@ -316,7 +314,7 @@ export const FLOOR_HAZARD = ['hedge', 'lava', 'icepillar', 'pylon', 'piston', 'f
 const ROW_A = 562, ROW_B = 386;
 
 function layoutObstacles(st, name, y) {
-  const R = st.R, f = st.def.floor, out = [];
+  const R = st.L, f = st.def.floor, out = [];
   const wall = (x, w, h, extra = {}) => out.push({ kind: 'wall', x, y, w, h, ...extra });
   if (name === 'pillars') {
     const xs = f >= 2 ? [120, 270, 420] : [165, 375];
@@ -339,17 +337,45 @@ function hazardAt(st, type, x, y) {
   if (type === 'hedge') return { kind: 'crate', style: 'hedge', x, y, w: 74, h: 34, hp: 5 + 2 * f };
   if (type === 'lava') return { kind: 'lava', x, y, w: 120, h: 64 };
   if (type === 'icepillar') return { kind: 'crate', style: 'ice', x, y, w: 50, h: 56, hp: 16 + 4 * f };
-  if (type === 'pylon') return { kind: 'pylon', x, y, r: 18, zapT: 2 + st.R() * 2 };
-  if (type === 'piston') return { kind: 'wall', style: 'metal', x, y, w: 110, h: 24, bx: x, range: 170, speed: 1.3, phase: st.R() * 6.28 };
+  if (type === 'pylon') return { kind: 'pylon', x, y, r: 18, zapT: 2 + st.L() * 2 };
+  if (type === 'piston') return { kind: 'wall', style: 'metal', x, y, w: 110, h: 24, bx: x, range: 170, speed: 1.3, phase: st.L() * 6.28 };
   return { kind: 'crate', style: 'flesh', x, y, w: 66, h: 40, hp: 10 + 3 * f, regrowT: 6 };
 }
 
 function makeObstacles(st) {
-  const R = st.R, def = st.def, out = [];
+  const R = st.L, def = st.def, out = [];
   const tutorial = def.floor === 0 && def.room === 0;
   if (!tutorial && def.type !== 'boss') {
     const pick = LAYOUTS[1 + Math.floor(R() * (LAYOUTS.length - 1))];
     out.push(...layoutObstacles(st, R() < 0.15 ? 'open' : pick, ROW_A));
+    // a locked chest in a small vault: break the crate door, then bring a key
+    if (R() < (def.type === 'elite' ? 0.55 : 0.3)) {
+      // never in the fort's own column: the chest is a side trip, not a wall between you and the fort
+      const xs = [140, 270, 400].filter((cx) => Math.abs(cx - st.fort.x) > 70).sort(() => R() - 0.5);
+      const x = xs.find((cx) => out.every((o) => (Math.abs(o.y - 380) > 70 || Math.abs(o.x - cx) > 110)
+        && !(Math.abs(o.y - ROW_A) < 40 && o.kind !== 'crate' && Math.abs(o.x - cx) < (o.w || 2 * o.r) / 2 + 50)));
+      if (x !== undefined) {
+        out.push({ kind: 'chest', x, y: 366, w: 46, h: 34 });
+        out.push({ kind: 'wall', style: 'vault', x: x - 54, y: 372, w: 16, h: 74 });
+        out.push({ kind: 'wall', style: 'vault', x: x + 54, y: 372, w: 16, h: 74 });
+        out.push({ kind: 'crate', x, y: 416, w: 92, h: 22, hp: 6 + 3 * def.floor });
+      }
+    }
+  }
+  // pads: boosters help, tar and spikes hurt
+  if (!tutorial) {
+    const pads = [];
+    if (R() < 0.55) pads.push('boost');
+    if (def.floor >= 1 && R() < 0.35 + 0.08 * def.floor) pads.push(R() < 0.5 ? 'tar' : 'spikes');
+    if (def.type === 'elite' && R() < 0.5) pads.push('spikes');
+    for (const kind of pads) {
+      for (let tries = 0; tries < 14; tries++) {
+        const y = [ROW_A, ROW_B, 740][tries % 3] + (R() - 0.5) * 10, x = 90 + R() * 360;
+        const clear = out.every((o) => Math.abs(o.y - y) > 55 || Math.abs(o.x - x) > (o.w || 2 * o.r) / 2 + 60);
+        const gateClear = SLOTS.every(([gx, gy]) => Math.hypot(gx - x, gy - y) > RUNE_R + 40);
+        if (clear && gateClear) { out.push(kind === 'boost' ? { kind, x, y, r: 26 } : { kind, x, y, w: kind === 'tar' ? 110 : 80, h: kind === 'tar' ? 56 : 30 }); break; }
+      }
+    }
   }
   // the floor's own hazard
   const n = tutorial ? 0 : def.type === 'elite' ? 2 : def.type === 'boss' ? (def.floor === 0 ? 0 : 1) : 1;
@@ -358,7 +384,7 @@ function makeObstacles(st) {
       const y = [ROW_B, ROW_A][tries % 2] + (R() - 0.5) * 10;
       const x = 100 + R() * 340;
       const clear = out.every((o) => Math.abs(o.y - y) > 60 || Math.abs(o.x - x) > (o.w || 2 * o.r) / 2 + 75);
-      const gateClear = st.gates.every((g) => Math.abs(g.y - y) > g.r + 26 || Math.abs(g.x - x) > g.r + 70);
+      const gateClear = SLOTS.every(([gx, gy]) => Math.abs(gy - y) > RUNE_R + 26 || Math.abs(gx - x) > RUNE_R + 70);
       if (clear && gateClear) { out.push(hazardAt(st, FLOOR_HAZARD[def.floor], x, y)); break; }
     }
   }
@@ -388,7 +414,7 @@ function breakCrate(st, o) {
   ev(st, { t: 'crate', x: o.x, y: o.y, style: o.style || 'crate' });
   if (o.style === 'flesh') { o.dead = true; o.regrow = o.regrowT; return; }
   o.dead = true;
-  if (R() < 0.15 + 0.04 * (run.luck || 0)) st.pickups.push(makePickup(st, R() < 0.6 ? 'coins' : 'shard', o.x, o.y, 1, 9));
+  if (R() < 0.15 + 0.04 * (run.luck || 0)) { const q = R(); st.pickups.push(makePickup(st, q < 0.5 ? 'coins' : q < 0.8 ? 'shard' : 'key', o.x, o.y, 1, 9)); }
 }
 
 function updateObstacles(st, dt) {
@@ -417,8 +443,39 @@ function updateObstacles(st, dt) {
 
 // soldiers vs obstacles; returns true if the soldier is used up
 function playerObstacles(st, u, dt) {
+  const run = st.run;
   for (const o of st.obstacles) {
     if (o.dead) continue;
+    if (o.kind === 'boost') {
+      if (!u.boosted && Math.hypot(u.x - o.x, u.y - o.y) < o.r + u.r * 0.5) {
+        u.boosted = true; u.sp *= 1.5; o.flash = 1;
+        u.vx = clamp((st.fort.x - u.x) * 1.4, -u.sp * 0.7, u.sp * 0.7);   // launches the soldier at the fort
+        ev(st, { t: 'boost', x: o.x, y: o.y });
+      }
+      continue;
+    }
+    if (o.kind === 'tar' || o.kind === 'spikes') {
+      if (Math.abs(u.x - o.x) < o.w / 2 && Math.abs(u.y - o.y) < o.h / 2) {
+        if (o.kind === 'tar') { u.x -= u.vx * dt * 0.6; u.y -= u.vy * dt * 0.6; }
+        else if (!u.spiked) { u.spiked = true; o.flash = 1; hurtPlayer(st, u, 1, 'spike'); if (u.dead) return true; }
+      }
+      continue;
+    }
+    if (o.kind === 'chest') {
+      if (o.opened || !rectHit(o, u)) { if (!o.opened) continue; else continue; }
+      if (run.keys > 0) {
+        run.keys--; o.opened = true; o.flash = 1;
+        st.chests = (st.chests || 0) + 1;
+        st.coins += gainCoins(run, 5 + 2 * st.def.floor);
+        ev(st, { t: 'chestOpen', x: o.x, y: o.y });
+      } else {
+        const h = rectHit(o, u);
+        u.x += h[0] * h[2]; u.y += h[1] * h[2]; u.vx = (u.x < o.x ? -1 : 1) * u.sp * 0.7;
+        o.flash = 1;
+        if (st.t - (o.lockT || -9) > 2) { o.lockT = st.t; ev(st, { t: 'locked', x: o.x, y: o.y }); }
+      }
+      continue;
+    }
     if (o.kind === 'lava') {
       if (Math.abs(u.x - o.x) < o.w / 2 && Math.abs(u.y - o.y) < o.h / 2) {
         u.lavaT = (u.lavaT || 0) + dt;
@@ -442,7 +499,7 @@ function playerObstacles(st, u, dt) {
       continue;
     }
     u.x += h[0] * h[2]; u.y += h[1] * h[2];
-    if (h[1] > 0.5) u.vx = (u.x < o.x ? -1 : 1) * u.sp * 0.8;       // hit the underside: slide to the nearer edge
+    if (h[1] > 0.5) { u.vx = (u.x < o.x ? -1 : 1) * u.sp * 0.8; u.slide = 0.3; }  // hit the underside: slide to the nearer edge
     else if (Math.abs(h[0]) > 0.5) u.vx = h[0] * Math.max(Math.abs(u.vx), u.sp * 0.3);
   }
   return false;
@@ -450,7 +507,7 @@ function playerObstacles(st, u, dt) {
 
 function enemyObstacles(st, e) {
   for (const o of st.obstacles) {
-    if (o.dead || o.kind === 'lava' || o.kind === 'bumper') continue;
+    if (o.dead || o.kind === 'lava' || o.kind === 'bumper' || o.kind === 'boost' || o.kind === 'tar' || o.kind === 'spikes') continue;
     const h = o.kind === 'pylon' ? circleHit(o, e) : rectHit(o, e);
     if (!h) continue;
     e.x += h[0] * h[2]; e.y += h[1] * h[2];
@@ -467,11 +524,20 @@ export function gateMult(g, s) {
   return 1;
 }
 
+// The next room you will fight in (skips treasure rooms and shops), for planning your board.
+export function previewStage(run) {
+  for (let f = run.floor, r = run.room; f < run.floorsMax; r++) {
+    if (r >= ROOMS.length) { r = 0; f++; if (f >= run.floorsMax) break; }
+    if (['battle', 'elite', 'boss'].includes(ROOMS[r])) return newStage({ ...run, floor: f, room: r });
+  }
+  return null;
+}
+
 export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
   const mult = def.type === 'boss' ? (def.floor === 0 ? 1.05 : 1.6) : def.type === 'elite' ? 1.2 : 1;
-  const fortHp = Math.round(120 * Math.pow(d, 1.8) * mult);
+  const fortHp = Math.round(102 * Math.pow(d, 1.8) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -484,6 +550,20 @@ export function newStage(run) {
     bossAtk: def.boss ? BOSSES[def.boss].phases[0].attacks.map((a) => ({ ...a, t: a.every * 0.55 })) : [],
     phase: 0, shield: null, enemyHaste: 1, stunUntil: 0, stunWarn: 0, pickups: [], pickupTimes: [],
   };
+  // the fort covers only part of the top: soldiers that miss it fall into the chasm
+  // Everything about the room's layout comes from its own seed stream, independent of your board,
+  // so the preview you plan with is exactly the room you get.
+  const L = st.L = makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:layout`));
+  st.fort.w = def.type === 'boss' ? 280 : def.type === 'elite' ? 215 : 240;
+  st.fort.x = st.fort.bx = def.type === 'boss' || (def.floor === 0 && def.room <= 1) ? W / 2 : [185, 270, 355][Math.floor(L() * 3)];
+  // enemy Hex sigils: every second soldier that passes dies (a rune on that slot blocks it)
+  st.hexSlots = [];
+  if (def.type !== 'boss') {
+    let hex = def.floor >= 1 && L() < 0.3 + 0.12 * def.floor ? 1 : 0;
+    if (def.floor >= 3 && L() < 0.4) hex++;
+    const slots = [0, 1, 2, 3, 4, 5, 6, 7, 8].sort(() => L() - 0.5);
+    st.hexSlots = slots.slice(0, hex);
+  }
   st.gates = makeGates(st);
   st.obstacles = makeObstacles(st);
   // floating pickups: shoot them to collect (costs the soldiers that hit them)
@@ -507,7 +587,7 @@ function mkPlayer(st, x, y, hp, o = {}) {
   const sp = o.sp || s.speed;
   const ang = o.ang || 0;
   const u = {
-    team: 0, x, y, py: y, vx: Math.sin(ang) * sp, vy: -Math.cos(ang) * sp, sp, hp, maxHp: hp,
+    team: 0, x, y, py: y, vx: Math.sin(ang) * sp, vx0: Math.sin(ang) * sp, vy: -Math.cos(ang) * sp, sp, hp, maxHp: hp,
     r: o.mini ? 6.5 : o.champ ? 27 : radiusFor(hp), mask: o.mask || 0, depth: o.depth || 0,
     mini: !!o.mini, titan: !!o.titan, champ: !!o.champ, pod: !!o.pod, mom: !!o.mom, charged: !!o.charged, ward: !!o.ward, echo: !!o.echo,
     burn: o.burn !== undefined ? o.burn : R() < s.burnChance, frost: o.frost !== undefined ? o.frost : R() < s.frostChance,
@@ -552,6 +632,7 @@ function useActive(st) {
     const e = densest(st);
     const x = e ? e.x : W / 2, y = e ? e.y : 450;
     for (const o of st.enemies) if (!o.dead && Math.hypot(o.x - x, o.y - y) < 130 + o.r) { o.hp -= 8; o.hit = st.t; if (o.hp <= 0) { o.dead = true; st.eDeaths.push([o, 'meteor']); } }
+    hurtCrates(st, x, y, 130, 8);
     ev(st, { t: 'meteor', x, y });
   } else if (id === 'a_timestop') {
     for (const o of st.enemies) o.freezeUntil = st.t + 3.5;
@@ -580,6 +661,7 @@ function updateActives(st, dt) {
     b.t -= dt;
     if (b.t <= 0) {
       for (const e of st.enemies) if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < 70 + e.r) { e.hp -= 4; e.hit = st.t; if (e.hp <= 0) { e.dead = true; st.eDeaths.push([e, 'bomb']); } }
+      hurtCrates(st, b.x, b.y, 70, 4);
       ev(st, { t: 'boom', x: b.x, y: b.y, r: 70, cause: 'bomb' });
     }
   }
@@ -634,7 +716,7 @@ function spawnGroup(st, forced) {
     for (const [k, w] of entries) { roll -= w; if (roll <= 0) { type = k; break; } }
   }
   const n = type === 'grunt' ? 3 + Math.floor(R() * 3) : type === 'runner' ? 2 + Math.floor(R() * 2) : 1;
-  const cx = 90 + R() * (W - 180);
+  const cx = st.fort.x + (R() - 0.5) * (st.fort.w - 60);
   // deeper floors: tougher basic enemies, so a 1-HP swarm alone stops being enough
   const extra = type === 'brute' ? Math.floor(st.def.floor * 1.5 + st.def.room / 3) : (type === 'grunt' || type === 'runner') ? (st.def.floor >= 5 ? 2 : st.def.floor >= 3 ? 1 : 0) : 0;
   for (let k = 0; k < n; k++) mkEnemy(st, type, clamp(cx + (R() - 0.5) * 70, LANE_L + 12, LANE_R - 12), FORT_Y + 4 + R() * 16, extra);
@@ -651,7 +733,15 @@ function hurtEnemy(st, e, dmg, cause) {
   if (e.hp <= 0) { e.dead = true; st.eDeaths.push([e, cause]); }
 }
 
+function hurtCrates(st, x, y, r, dmg) {
+  for (const o of st.obstacles) {
+    if (o.dead || o.kind !== 'crate') continue;
+    if (Math.abs(o.x - x) < r + o.w / 2 && Math.abs(o.y - y) < r + o.h / 2) { o.hp -= dmg; o.flash = 1; if (o.hp <= 0) breakCrate(st, o); }
+  }
+}
+
 function explode(st, x, y, r, dmg, cause) {
+  hurtCrates(st, x, y, r, dmg);
   for (const e of st.enemies) {
     if (e.dead) continue;
     const dx = e.x - x, dy = e.y - y, rr = r + e.r;
@@ -839,7 +929,7 @@ function bossAttack(st, a) {
     st.waves.push({ id: st.waveId++, y: FORT_Y + 6, py: FORT_Y + 6, sp: dmg >= 3 ? 260 : 230, dmg });
     ev(st, { t: 'shock' });
   } else if (a.k === 'escort') {
-    for (let k = 0; k < (a.n || 1); k++) mkEnemy(st, 'brute', 120 + R() * 300, FORT_Y + 10, 2 + st.def.floor * 2);
+    for (let k = 0; k < (a.n || 1); k++) mkEnemy(st, 'brute', st.fort.x + (R() - 0.5) * (st.fort.w - 60), FORT_Y + 10, 2 + st.def.floor * 2);
   } else if (a.k === 'burst') {
     const n = st.def.floor === 0 ? 5 : 8;
     for (let k = 0; k < n; k++) mkEnemy(st, 'runner', 60 + k * (420 / (n - 1)) + (R() - 0.5) * 20, FORT_Y + 6 + R() * 12);
@@ -866,7 +956,7 @@ function bossAttack(st, a) {
     ev(st, { t: 'warnStun' });
   } else if (a.k === 'chainZap') {
     const pool = st.players.filter((u) => !u.dead && !u.champ);
-    const pts = [[W / 2, FORT_Y - 20]];
+    const pts = [[st.fort.x, FORT_Y - 20]];
     for (let k = 0; k < 7 && pool.length; k++) {
       const u = pool.splice(Math.floor(R() * pool.length), 1)[0];
       pts.push([u.x, u.y]);
@@ -906,6 +996,7 @@ function collectPickup(st, p) {
   const run = st.run;
   let amount = 0;
   if (p.type === 'clover') { run.luck = (run.luck || 0) + 1; amount = 1; }
+  else if (p.type === 'key') { run.keys = (run.keys || 0) + 1; amount = 1; }
   else if (p.type === 'shard') {
     run.bonus = run.bonus || { dmg: 0, rate: 0, spd: 0 };
     run.bonus[p.stat] += SHARDS[p.stat].add;
@@ -965,6 +1056,7 @@ export function step(st, dt, input) {
     if (next && st.fort.hp > 0 && st.fort.hp / st.fort.maxHp <= next.at) enterPhase(st, st.phase + 1);
   }
   st.fort.shieldT = Math.max(0, (st.fort.shieldT || 0) - dt);
+  if (st.def.boss && st.phase >= 1) st.fort.x = st.fort.bx + Math.sin(st.t * (0.35 + 0.15 * st.phase)) * 110;
   if (st.stunWarn > 0) { st.stunWarn -= dt; if (st.stunWarn <= 0) { st.stunUntil = st.t + 1.6; ev(st, { t: 'stun' }); } }
   for (const g of st.gates) {
     if (g.curseWarn) { g.curseWarn -= dt; if (g.curseWarn <= 0) { g.curseWarn = 0; g.cursed = true; g.curseT = 4.5; ev(st, { t: 'curse', x: g.x, y: g.y }); } }
@@ -972,16 +1064,16 @@ export function step(st, dt, input) {
   }
   const sh = st.shield;
   if (sh) {
-    sh.x = W / 2 + Math.sin(st.t * 0.9) * ((LANE_R - LANE_L) / 2 - sh.w / 2);
+    sh.x = st.fort.x + Math.sin(st.t * 0.9) * Math.max(20, st.fort.w / 2 - sh.w / 2 + 30);
     if (sh.down) { sh.down -= dt; if (sh.down <= 0) { sh.down = 0; sh.hp = sh.maxHp; ev(st, { t: 'shieldUp' }); } }
   }
   // pickups
   while (st.pickupTimes.length && st.t >= st.pickupTimes[0]) {
     st.pickupTimes.shift();
     const luck = run.luck || 0;
-    const wc = PICKUPS.coins.w, wl = PICKUPS.clover.w, ws = PICKUPS.shard.w + 4 * luck;   // luck favours shards
-    const roll = R() * (wc + wl + ws);
-    const type = roll < wc ? 'coins' : roll < wc + wl ? 'clover' : 'shard';
+    const wc = PICKUPS.coins.w, wl = PICKUPS.clover.w, ws = PICKUPS.shard.w + 4 * luck, wk = PICKUPS.key.w + 2 * luck;   // luck favours shards and keys
+    const roll = R() * (wc + wl + ws + wk);
+    const type = roll < wc ? 'coins' : roll < wc + wl ? 'clover' : roll < wc + wl + ws ? 'shard' : 'key';
     const hp = 10 + 5 * st.def.floor + (type === 'coins' ? 0 : 6);
     const bx = 90 + R() * (W - 180);
     st.pickups.push(makePickup(st, type, bx, R() < 0.5 ? 222 : 760, hp));
@@ -1073,6 +1165,7 @@ export function step(st, dt, input) {
         u.vx += (want - u.vx) * Math.min(1, dt * 3 * s.homing);
       }
     }
+    if (u.slide !== undefined) { u.slide -= dt; if (u.slide < 0) { u.vx += ((u.vx0 || 0) - u.vx) * Math.min(1, dt * 4); if (Math.abs(u.vx - (u.vx0 || 0)) < 2) u.slide = undefined; } }
     u.vx = clamp(u.vx, -u.sp * 0.8, u.sp * 0.8);
     u.vy = (u.rev ? 1 : -1) * Math.sqrt(u.sp * u.sp - u.vx * u.vx);
     u.py = u.y;
@@ -1116,6 +1209,10 @@ export function step(st, dt, input) {
       }
     }
     if (spent) { u.dead = true; st.pDeaths.push([u, 'silent']); continue; }
+    if (u.y <= FORT_Y + 4 && Math.abs(u.x - fort.x) > fort.w / 2 + 4) {
+      if (u.y <= FORT_Y - 26) { u.dead = true; st.pDeaths.push([u, 'silent']); st.misses = (st.misses || 0) + 1; if (st.misses % 3 === 1) ev(st, { t: 'miss', x: u.x }); }
+      continue;
+    }
     if (u.y <= FORT_Y) {
       u.dead = true;
       const dmg = fort.shieldT > 0 ? 0 : u.hp * s.siege * (u.champ ? 1.5 : 1) * (u.echo ? 2 : 1) * (s.midasTouch ? 1 + 0.08 * Math.floor(run.coins / 50) : 1);
@@ -1192,6 +1289,7 @@ export function autoAim(st) {
   for (const cx of SLOT_X) {
     let v = 1;
     for (const g of st.gates) if (Math.abs(g.x - cx) < 30) { const m = gateMult(g, s); v *= m === 0 ? 0.45 : m === 1 ? 1.15 : m; }
+    if (Math.abs(cx - st.fort.x) > st.fort.w / 2) v *= 0.35;
     if (v > bv + 0.01) { bv = v; x = cx; }
   }
   for (const c of st.columns) if (!c.done && Math.abs(x - c.x) < c.w) x = c.x + (x < c.x ? -1 : 1) * c.w * 1.2;
