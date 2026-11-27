@@ -1,0 +1,723 @@
+// Game simulation. No DOM: the browser and the Node balance bot both run it.
+import { ITEMS, ITEM_BY_ID, computeStats, tagCounts, activeSets } from './items.js';
+
+export const W = 540, H = 960;
+export const LANE_L = 26, LANE_R = 514;
+export const FORT_Y = 168;      // bottom edge of the fort: soldiers that reach it hit it
+export const CANNON_Y = 856;
+export const LEAK_Y = 902;      // enemies past this line hurt the Core
+export const ICE_Y = 700;       // Ice Wall line
+
+// ---------------- seeds ----------------
+export function makeRng(seed, state) {
+  let a = state !== undefined ? state : seed >>> 0;
+  const f = () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  f.state = () => a;
+  return f;
+}
+export function hashStr(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return h >>> 0;
+}
+const ALPH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export function seedToStr(n) {
+  let s = '';
+  n = n >>> 0;
+  for (let i = 0; i < 7; i++) { s = ALPH[n % 32] + s; n = Math.floor(n / 32); }
+  return s.slice(0, 4) + '-' + s.slice(4);
+}
+export function strToSeed(str) {
+  const clean = String(str).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (clean.length === 7 && [...clean].every((c) => ALPH.includes(c))) {
+    let n = 0;
+    for (const c of clean) n = n * 32 + ALPH.indexOf(c);
+    return n >>> 0;
+  }
+  return hashStr(clean || 'empty');
+}
+export function dailySeed(date = new Date()) {
+  const d = date.toISOString().slice(0, 10);
+  return hashStr('hordebreak-daily-' + d);
+}
+export const randomSeed = () => (Math.random() * 2 ** 32) >>> 0;
+
+// ---------------- world ----------------
+export const FLOORS = [
+  { name: 'Meadow Outpost', theme: 0, bosses: ['gatekeeper', 'broodmother'] },
+  { name: 'Ember Canyon', theme: 2, bosses: ['broodmother', 'warden'] },
+  { name: 'Frost Keep', theme: 1, bosses: ['warden', 'stormidol'] },
+  { name: 'Storm Spire', theme: 3, bosses: ['stormidol', 'colossus'] },
+  { name: 'Iron Citadel', theme: 4, bosses: ['colossus', 'warden'] },
+  { name: 'The Heart', theme: 5, bosses: ['heart'] },
+];
+export const ROOMS = ['battle', 'battle', 'treasure', 'elite', 'shop', 'boss'];
+const ROOM_D = [0, 0.3, 0, 0.55, 0, 0.65];
+
+export const BOSSES = {
+  gatekeeper:  { name: 'The Gatekeeper', tip: 'Shockwaves crush small soldiers', attacks: [{ k: 'shock', every: 7, dmg: 2 }] },
+  broodmother: { name: 'Brood Mother', tip: 'Spawns swarms of runners', attacks: [{ k: 'burst', every: 5.5 }] },
+  warden:      { name: 'The Warden', tip: 'Shockwaves and brute escorts', attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'escort', every: 6, n: 1 }] },
+  stormidol:   { name: 'Storm Idol', tip: 'Lightning columns: keep moving', attacks: [{ k: 'column', every: 3.2, dmg: 3 }] },
+  colossus:    { name: 'The Colossus', tip: 'Heavy shockwaves and twin brutes', attacks: [{ k: 'shock', every: 5, dmg: 3 }, { k: 'escort', every: 5, n: 2 }] },
+  heart:       { name: 'The Heart', tip: 'Everything at once', attacks: [{ k: 'shock', every: 5.5, dmg: 3 }, { k: 'column', every: 3.4, dmg: 3 }, { k: 'burst', every: 7.5 }] },
+};
+
+export const ENEMY = {
+  grunt:    { hp: 1, sp: 62, r: 9, cost: 1 },
+  runner:   { hp: 1, sp: 128, r: 7.5, cost: 1.3 },
+  brute:    { hp: 6, sp: 36, r: 16, cost: 6 },
+  bomber:   { hp: 2, sp: 54, r: 11, cost: 3 },
+  splitter: { hp: 3, sp: 46, r: 12.5, cost: 5.5 },
+  warded:   { hp: 3, sp: 50, r: 11.5, cost: 3.5 }, // immune to explosions, zaps and ice
+};
+
+// ---------------- run ----------------
+export function newRun(seed = randomSeed(), opts = {}) {
+  const pool = opts.pool || ITEMS.map((i) => i.id);
+  const bossR = makeRng(seed ^ 0x9e3779b9);
+  const floorsMax = Math.min(FLOORS.length, opts.floorsMax || 3);
+  return {
+    seed, rand: makeRng(seed), floor: 0, room: 0, floorsMax, pool,
+    bossOrder: FLOORS.map((f) => f.bosses[Math.floor(bossR() * f.bosses.length)]),
+    coreHp: 12, coreMax: 12, coins: 0, coinFrac: 0,
+    items: [], stats: computeStats([]), totalKills: 0, vampAcc: 0, shopRerolls: 0,
+    secondWindUsed: false, floorLeaks: 0, setsDone: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
+    custom: !!opts.custom, daily: !!opts.daily,
+  };
+}
+
+export function serializeRun(run) {
+  const o = { ...run, rngState: run.rand.state() };
+  delete o.rand; delete o.stats;
+  return o;
+}
+export function deserializeRun(o) {
+  const run = { ...o, rand: makeRng(o.seed, o.rngState) };
+  delete run.rngState;
+  run.stats = computeStats(run.items);
+  return run;
+}
+
+export function addItem(run, id) {
+  if (run.items.includes(id)) return [];
+  const before = activeSets(run.items);
+  run.items.push(id);
+  const it = ITEM_BY_ID[id];
+  if (it.pick) it.pick(run);
+  run.stats = computeStats(run.items);
+  const fresh = activeSets(run.items).filter((t) => !before.includes(t));
+  for (const t of fresh) if (!run.setsDone.includes(t)) run.setsDone.push(t);
+  return fresh;
+}
+
+export function roomDef(run) {
+  const type = ROOMS[run.room];
+  const f = FLOORS[run.floor];
+  const d = 1 + 0.75 * run.floor + 0.12 * run.floor * run.floor + ROOM_D[run.room];
+  const boss = type === 'boss' ? run.bossOrder[run.floor] : null;
+  return { type, d, floor: run.floor, room: run.room, floorName: f.name, theme: f.theme, boss, name: boss ? BOSSES[boss].name : f.name };
+}
+
+export function advanceRoom(run) {
+  run.room++;
+  if (run.room >= ROOMS.length) {
+    run.room = 0; run.floor++;
+    if (run.floorLeaks === 0) run.flawlessFloors++;
+    run.floorLeaks = 0;
+  }
+  return run.floor >= run.floorsMax; // true = run is won
+}
+
+const RARITY_WEIGHTS = {
+  treasure: { common: 50, uncommon: 38, rare: 12 },
+  boss:     { common: 0,  uncommon: 45, rare: 55 },
+  shop:     { common: 50, uncommon: 35, rare: 15 },
+};
+
+export function draftOptions(run, kind, n = 3) {
+  const R = run.rand;
+  const w = RARITY_WEIGHTS[kind] || RARITY_WEIGHTS.treasure;
+  const owned = tagCounts(run.items);
+  const picks = [];
+  for (let k = 0; k < n; k++) {
+    let cands = ITEMS.filter((i) => run.pool.includes(i.id) && !run.items.includes(i.id) && !picks.includes(i));
+    if (!cands.length) break;
+    // synergy nudge: one option usually shares a tag you already own
+    if (k === 0 && Object.keys(owned).length && R() < 0.7) {
+      const syn = cands.filter((i) => i.tags.some((t) => owned[t]));
+      if (syn.length) cands = syn;
+    }
+    const roll = R() * (w.common + w.uncommon + w.rare);
+    const rar = roll < w.common ? 'common' : roll < w.common + w.uncommon ? 'uncommon' : 'rare';
+    let byR = cands.filter((i) => i.rarity === rar);
+    if (!byR.length) byR = cands;
+    picks.push(byR[Math.floor(R() * byR.length)]);
+  }
+  for (let i = picks.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [picks[i], picks[j]] = [picks[j], picks[i]]; }
+  return picks.map((i) => i.id);
+}
+
+export function roomReward(run) {
+  const t = ROOMS[run.room];
+  return t === 'boss' ? 25 + 5 * run.floor : t === 'elite' ? 18 + 4 * run.floor : 6 + 3 * run.floor;
+}
+
+export function gainCoins(run, amount) {
+  run.coinFrac += amount;
+  const whole = Math.floor(run.coinFrac);
+  run.coins += whole;
+  run.coinFrac -= whole;
+  return whole;
+}
+
+// ---------------- stage ----------------
+function enemyMix(def) {
+  const { floor, room, type } = def;
+  const m = { grunt: 10 };
+  if (floor > 0 || room >= 1) m.runner = 3;
+  if (floor > 0 || room >= 3) m.brute = 1.1;
+  if (floor >= 1) m.bomber = 1.3;
+  if (floor >= 2) { m.splitter = 1.6; m.warded = 1.3; }
+  if (floor >= 4) { m.brute += 0.6; m.warded += 0.6; }
+  if (type === 'elite') { m.brute = (m.brute || 0) + 1.4; m.runner = (m.runner || 0) + 2.5; }
+  return m;
+}
+
+function makeGates(st) {
+  const R = st.R, s = st.run.stats, def = st.def;
+  const gates = [];
+  let id = 0;
+  const add = (x, y, w, op, v, range = 0, speed = 0) => {
+    const g = { id: id++, bx: x, x, y, w: w * s.gateWidth, op, v, range: s.anchor ? 0 : range, speed, phase: R() * 6.28, flash: 0, count: 0, pulse: 0 };
+    gates.push(g);
+    return g;
+  };
+  const rows = def.floor >= 2 || def.type === 'boss' ? [652, 470, 300] : [640, 430];
+  const trap = Math.min(0.75, 0.2 + def.floor * 0.12 + def.room * 0.03);
+  rows.forEach((y, ri) => {
+    const p = R();
+    if (p < 0.3) {
+      add(270, y, 180, 'mul', 2, 120 + R() * 40, 0.8 + R() * 0.6);
+    } else if (p < 0.6) {
+      const flip = R() < 0.5;
+      add(flip ? 160 : 380, y, 150, 'mul', 2);
+      add(flip ? 400 : 140, y, 96, 'mul', 3, 30, 1.6);
+    } else if (p < 0.85 || ri === 0) {
+      const flip = R() < 0.5;
+      add(flip ? 150 : 390, y, 120, 'mul', 3, 70, 1.3 + R() * 0.6);
+      add(flip ? 390 : 150, y, 170, R() < trap ? 'div' : 'mul', 2);
+    } else {
+      add(270, y, 110, 'mul', 3, 170, 1.1 + R() * 0.5);
+      if (R() < trap) add(R() < 0.5 ? 110 : 430, y + 70, 150, 'div', 2);
+    }
+  });
+  const extraY = [752, 548, 360];
+  for (let k = 0; k < Math.min(3, s.extraGates); k++) add(270, extraY[k], 130, 'mul', 2, 150, 1.2 + k * 0.3);
+  if (s.jackpot) {
+    const muls = gates.filter((g) => g.op === 'mul');
+    const g = muls[Math.floor(R() * muls.length)];
+    if (g) { g.v = 5; g.w *= 0.72; g.jackpot = true; }
+  }
+  return gates;
+}
+
+export function gateMult(g, s) {
+  if (g.op === 'mul') return g.v + s.mulBonus;
+  return s.divToMul ? 2 + s.mulBonus : 0; // 0 = divide
+}
+
+export function newStage(run) {
+  const def = roomDef(run);
+  const d = def.d;
+  const mult = def.type === 'boss' ? (def.floor === 0 ? 1.25 : 1.7) : def.type === 'elite' ? 1.2 : 1;
+  const fortHp = Math.round(120 * Math.pow(d, 1.6) * mult);
+  const st = {
+    run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}`)), t: 0, players: [], enemies: [], gates: null,
+    fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
+    cannon: { x: W / 2, recoil: 0 },
+    shotTimer: 0, shotIdx: 0, spawnAcc: 0, surge: 0, events: [], result: null, endT: 0,
+    blocked: 0, waves: [], columns: [], warn: 0, teslaT: 0, tempestT: 0, snapT: 6, pulseT: 3, kills: 0, coins: 0, midasAcc: 0,
+    enraged: false, rate: 1.7 * Math.pow(d, 1.15) * (def.type === 'elite' ? 1.15 : 1), mix: enemyMix(def),
+    grid: Array.from({ length: GC * GR }, () => []), dmgTaken: 0, waveId: 0,
+    bossAtk: def.boss ? BOSSES[def.boss].attacks.map((a) => ({ ...a, t: a.every * 0.55 })) : [],
+  };
+  st.gates = makeGates(st);
+  return st;
+}
+
+// ---------------- helpers ----------------
+const CELL = 36, GC = Math.ceil(W / CELL), GR = Math.ceil(H / CELL);
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+export function radiusFor(hp) { return Math.min(28, 8.5 + 3.6 * Math.log2(Math.max(1, hp))); }
+
+function mkPlayer(st, x, y, hp, o = {}) {
+  const s = st.run.stats, R = st.R;
+  if (!o.force && st.players.length >= s.cap) return null;
+  const sp = o.sp || s.speed;
+  const ang = o.ang || 0;
+  const u = {
+    team: 0, x, y, py: y, vx: Math.sin(ang) * sp, vy: -Math.cos(ang) * sp, sp, hp, maxHp: hp,
+    r: o.mini ? 6.5 : o.champ ? 27 : radiusFor(hp), mask: o.mask || 0, depth: o.depth || 0,
+    mini: !!o.mini, titan: !!o.titan, champ: !!o.champ, pod: !!o.pod, mom: !!o.mom,
+    burn: o.burn !== undefined ? o.burn : R() < s.burnChance, frost: o.frost !== undefined ? o.frost : R() < s.frostChance,
+    born: st.t, phase: R() * 6.28, dead: false, wave: -1,
+  };
+  st.players.push(u);
+  return u;
+}
+
+function mkEnemy(st, type, x, y, extraHp = 0) {
+  const e = ENEMY[type], R = st.R;
+  const hp = e.hp + extraHp;
+  const u = { team: 1, type, x, y, py: y, vx: 0, sp: e.sp * (0.92 + R() * 0.16), hp, maxHp: hp, r: e.r + (extraHp ? Math.min(8, extraHp) : 0), born: st.t, phase: R() * 6.28, dead: false, slowUntil: 0, slowF: 1 };
+  st.enemies.push(u);
+  return u;
+}
+
+function ev(st, e) { st.events.push(e); }
+
+function fireRate(st) {
+  const s = st.run.stats, run = st.run;
+  let r = s.fireRate;
+  if (s.bloodlust) r *= 1 + Math.min(0.5, 0.02 * st.kills * s.bloodlust);
+  if (s.lastStand && run.coreHp <= run.coreMax * 0.4) r *= 1.5;
+  return r;
+}
+
+function volley(st, cx, y) {
+  const s = st.run.stats, R = st.R;
+  for (let k = 0; k < s.shots; k++) {
+    const ang = (k - (s.shots - 1) / 2) * s.spread * 2 + (R() - 0.5) * 0.05;
+    const hp = s.unitHp + (s.vetChance && R() < s.vetChance ? 2 : 0);
+    mkPlayer(st, cx + (k - (s.shots - 1) / 2) * 10, y, hp, { ang, force: true });
+  }
+}
+
+function fire(st) {
+  const s = st.run.stats, R = st.R;
+  const i = ++st.shotIdx;
+  const cx = st.cannon.x, y = CANNON_Y - 40;
+  if (s.titanEvery && i % s.titanEvery === 0) {
+    mkPlayer(st, cx, y, s.titanHp + s.unitHp - 1, { titan: true, sp: s.speed * 0.62, force: true });
+  } else if (s.broodEvery && i % s.broodEvery === 0) {
+    mkPlayer(st, cx, y, 1, { pod: true, sp: s.speed * 1.05, force: true });
+  } else {
+    volley(st, cx, y);
+    if (s.echo && R() < s.echo) volley(st, cx, y + 16);
+  }
+  for (let m = 0; m < s.miniPerShot; m++) mkPlayer(st, cx, y, 1, { mini: true, sp: s.speed * s.miniSpeed, ang: (R() - 0.5) * 0.5, depth: 99 });
+  st.cannon.recoil = 1;
+  ev(st, { t: 'shot', x: cx, y });
+}
+
+function spawnGroup(st, forced) {
+  const R = st.R;
+  let type = forced;
+  if (!type) {
+    const entries = Object.entries(st.mix);
+    let tot = 0; for (const [, w] of entries) tot += w;
+    let roll = R() * tot; type = 'grunt';
+    for (const [k, w] of entries) { roll -= w; if (roll <= 0) { type = k; break; } }
+  }
+  const n = type === 'grunt' ? 3 + Math.floor(R() * 3) : type === 'runner' ? 2 + Math.floor(R() * 2) : 1;
+  const cx = 90 + R() * (W - 180);
+  const extra = type === 'brute' ? Math.floor(st.def.floor * 1.5 + st.def.room / 3) : 0;
+  for (let k = 0; k < n; k++) mkEnemy(st, type, clamp(cx + (R() - 0.5) * 70, LANE_L + 12, LANE_R - 12), FORT_Y + 4 + R() * 16, extra);
+  return ENEMY[type].cost * n;
+}
+
+// ---------------- damage ----------------
+function hurtEnemy(st, e, dmg, cause) {
+  if (e.dead) return;
+  if (e.type === 'warded' && cause !== 'fight') { e.warded = st.t; return; }
+  e.hp -= dmg;
+  e.hit = st.t;
+  if (e.hp <= 0) { e.dead = true; st.eDeaths.push([e, cause]); }
+}
+
+function explode(st, x, y, r, dmg, cause) {
+  for (const e of st.enemies) {
+    if (e.dead) continue;
+    const dx = e.x - x, dy = e.y - y, rr = r + e.r;
+    if (dx * dx + dy * dy < rr * rr) hurtEnemy(st, e, dmg, cause);
+  }
+  ev(st, { t: 'boom', x, y, r, cause });
+}
+
+function chill(st, x, y, r, dur, f) {
+  const s = st.run.stats;
+  for (const e of st.enemies) {
+    if (e.dead || e.type === 'warded') continue;
+    const dx = e.x - x, dy = e.y - y, rr = r + e.r;
+    if (dx * dx + dy * dy < rr * rr) {
+      if (f === 0) e.freezeUntil = st.t + dur;
+      else { e.slowUntil = Math.max(e.slowUntil, st.t + dur); e.slowF = s.chill; }
+    }
+  }
+  ev(st, { t: 'chill', x, y, r });
+}
+
+function nearestEnemy(st, x, y, range, skip) {
+  let best = null, bd = range * range;
+  for (const e of st.enemies) {
+    if (e.dead || (skip && skip.has(e))) continue;
+    const dx = e.x - x, dy = e.y - y, d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+
+function zap(st, x, y, dmg, jumps, range = 120) {
+  const pts = [[x, y]];
+  const hit = new Set();
+  let cx = x, cy = y;
+  for (let j = 0; j < jumps; j++) {
+    const e = nearestEnemy(st, cx, cy, j === 0 ? range : 95, hit);
+    if (!e) break;
+    hit.add(e);
+    pts.push([e.x, e.y]);
+    cx = e.x; cy = e.y;
+    hurtEnemy(st, e, dmg, 'zap');
+  }
+  if (pts.length > 1) ev(st, { t: 'zap', pts });
+}
+
+function hurtPlayer(st, u, dmg, cause) {
+  if (u.dead) return;
+  const s = st.run.stats;
+  if (s.titanHalf && (u.titan || u.champ)) dmg = Math.ceil(dmg / 2);
+  u.hp -= dmg;
+  u.hit = st.t;
+  if (u.hp <= 0) { u.dead = true; st.pDeaths.push([u, cause]); }
+  else if (!u.mini && !u.champ) u.r = radiusFor(u.hp);
+}
+
+function processDeaths(st) {
+  const s = st.run.stats, R = st.R, run = st.run;
+  let guard = 0;
+  while ((st.pDeaths.length || st.eDeaths.length) && guard++ < 50) {
+    const pd = st.pDeaths; st.pDeaths = [];
+    for (const [u, cause] of pd) {
+      ev(st, { t: 'pdie', x: u.x, y: u.y, r: u.r, burn: u.burn, frost: u.frost });
+      if (cause === 'silent') continue;
+      if (u.burn) explode(st, u.x, u.y, s.burnRadius, s.burnDmg, 'fire');
+      if (u.frost) chill(st, u.x, u.y, 55, 2.5);
+      if (s.bigBang && (u.titan || u.champ)) explode(st, u.x, u.y, 110, 4, 'fire');
+      if (s.zapOnDeath && R() < s.zapOnDeath) zap(st, u.x, u.y, s.zapDmg, 1 + s.zapChain);
+      if (s.splitChance && u.depth < s.splitDepth && !u.champ && !u.pod && R() < s.splitChance) {
+        for (let k = 0; k < 2; k++) {
+          const m = mkPlayer(st, u.x + (k ? 7 : -7), u.y + 4, 1, { mini: true, depth: u.depth + 1, mask: u.mask, sp: s.speed * s.miniSpeed, ang: (k ? 0.35 : -0.35) });
+          if (m) ev(st, { t: 'split', x: m.x, y: m.y });
+        }
+      }
+    }
+    const ed = st.eDeaths; st.eDeaths = [];
+    for (const [e, cause] of ed) {
+      st.kills++; run.totalKills++;
+      st.coins += gainCoins(run, 0.22 * s.coinMult);
+      st.surge = Math.min(1, st.surge + (1 / 48) * s.surgeRate);
+      ev(st, { t: 'edie', x: e.x, y: e.y, r: e.r, type: e.type, cause });
+      if (s.vampire) {
+        run.vampAcc += s.vampire;
+        if (run.vampAcc >= 30) { run.vampAcc -= 30; if (run.coreHp < run.coreMax) { run.coreHp++; ev(st, { t: 'heal' }); } }
+      }
+      if (e.type === 'bomber') {
+        for (const u of st.players) {
+          if (u.dead) continue;
+          const dx = u.x - e.x, dy = u.y - e.y;
+          if (dx * dx + dy * dy < 62 * 62) hurtPlayer(st, u, 3, 'bomb');
+        }
+        ev(st, { t: 'boom', x: e.x, y: e.y, r: 62, cause: 'enemy' });
+      }
+      if (e.type === 'splitter') for (let k = 0; k < 3; k++) mkEnemy(st, 'grunt', e.x + (k - 1) * 12, e.y + 6);
+      if (s.wildfire && cause === 'fire') explode(st, e.x, e.y, s.burnRadius * 0.8, s.burnDmg, 'fire2');
+      if (s.shatter && st.t < e.slowUntil) explode(st, e.x, e.y, 36, 1, 'ice');
+    }
+  }
+}
+
+function passGate(st, u, g) {
+  const s = st.run.stats, R = st.R, run = st.run;
+  g.flash = 1; g.count++; g.pulse = 1;
+  if (s.gateHp && !u.champ) { u.hp += s.gateHp; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
+  if (s.momentum && !u.mom) { u.mom = true; u.sp *= 1.35; }
+  const m = gateMult(g, s);
+  if (m === 0) {
+    if (g.count % 2 === 0 && !u.champ) { u.dead = true; st.pDeaths.push([u, 'silent']); }
+    ev(st, { t: 'gate', g: g.id, x: u.x, y: g.y, div: true });
+    return;
+  }
+  if (u.champ || u.pod) return;
+  let copies = m - 1;
+  if (s.luckyGate && R() < s.luckyGate) { copies = m * m - 1; ev(st, { t: 'lucky', x: u.x, y: g.y }); }
+  for (let k = 0; k < copies; k++) {
+    const c = mkPlayer(st, clamp(u.x + (R() - 0.5) * 26, LANE_L + 8, LANE_R - 8), g.y - 2 - R() * 10, u.hp,
+      { mask: u.mask, depth: u.depth, mini: u.mini, titan: u.titan, sp: u.sp, mom: u.mom, ang: (R() - 0.5) * 0.3 });
+    if (!c) { u.hp += s.mergeHp; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
+  }
+  if (s.midas) {
+    st.midasAcc += copies * s.midas;
+    if (st.midasAcc >= 8) { const n = Math.floor(st.midasAcc / 8); st.midasAcc -= n * 8; st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: u.x, y: g.y, n }); }
+  }
+  if (s.gateZap && R() < s.gateZap) zap(st, u.x, g.y, s.zapDmg, 1 + s.zapChain, 160);
+  ev(st, { t: 'gate', g: g.id, x: u.x, y: g.y });
+}
+
+function bossAttack(st, a) {
+  const R = st.R;
+  if (a.k === 'shock') {
+    st.waves.push({ id: st.waveId++, y: FORT_Y + 6, py: FORT_Y + 6, sp: a.dmg >= 3 ? 260 : 230, dmg: a.dmg });
+    ev(st, { t: 'shock' });
+  } else if (a.k === 'escort') {
+    for (let k = 0; k < (a.n || 1); k++) mkEnemy(st, 'brute', 120 + R() * 300, FORT_Y + 10, 2 + st.def.floor * 2);
+  } else if (a.k === 'burst') {
+    for (let k = 0; k < 8; k++) mkEnemy(st, 'runner', 60 + k * 60 + (R() - 0.5) * 20, FORT_Y + 6 + R() * 12);
+    mkEnemy(st, 'splitter', 270, FORT_Y + 10, st.def.floor);
+    ev(st, { t: 'burst' });
+  } else if (a.k === 'column') {
+    // aim at the thickest part of your army
+    let xs = 0, n = 0;
+    for (const u of st.players) if (u.y > 300) { xs += u.x; n++; }
+    const x = clamp(n ? xs / n + (R() - 0.5) * 60 : st.cannon.x, LANE_L + 48, LANE_R - 48);
+    st.columns.push({ x, w: 96, t: 1.0, dmg: a.dmg, flash: 0 });
+    ev(st, { t: 'warnCol', x });
+  }
+}
+
+// ---------------- step ----------------
+export function step(st, dt, input) {
+  st.t += dt;
+  const run = st.run, s = run.stats, R = st.R;
+  for (const g of st.gates) { g.flash = Math.max(0, g.flash - dt * 4); g.pulse = Math.max(0, g.pulse - dt * 6); }
+  st.fort.flash = Math.max(0, st.fort.flash - dt * 6);
+  st.fort.shake = Math.max(0, st.fort.shake - dt * 5);
+  st.fort.shownHp += (Math.max(0, st.fort.hp) - st.fort.shownHp) * Math.min(1, dt * 14);
+  if (st.t - (st.fort.lastHit || 0) > 0.35) st.fort.lagHp += (st.fort.shownHp - st.fort.lagHp) * Math.min(1, dt * 5);
+  st.cannon.recoil = Math.max(0, st.cannon.recoil - dt * 9);
+  for (const c of st.columns) if (c.done) c.flash -= dt * 4;
+  st.columns = st.columns.filter((c) => !c.done || c.flash > 0);
+  if (st.result) { st.endT += dt; return; }
+
+  st.pDeaths = []; st.eDeaths = [];
+
+  // cannon
+  const tx = clamp(input.aimX, LANE_L + 34, LANE_R - 34);
+  st.cannon.x += clamp(tx - st.cannon.x, -1800 * dt, 1800 * dt);
+  if (input.firing) {
+    st.shotTimer -= dt;
+    let guard = 0;
+    while (st.shotTimer <= 0 && guard++ < 4) { fire(st); st.shotTimer += 1 / fireRate(st); }
+  } else st.shotTimer = Math.max(0, st.shotTimer - dt);
+  if (input.surge && st.surge >= 1) {
+    st.surge = 0;
+    for (let k = 0; k < s.champCount; k++) {
+      const off = (k - (s.champCount - 1) / 2) * 60;
+      mkPlayer(st, clamp(st.cannon.x + off, LANE_L + 30, LANE_R - 30), CANNON_Y - 50 + k * 10, Math.round((22 + st.def.d * 6) * s.champMult), { champ: true, sp: 78, force: true });
+    }
+    ev(st, { t: 'champ', x: st.cannon.x });
+  }
+
+  // gates
+  for (const g of st.gates) if (g.range) g.x = clamp(g.bx + Math.sin(st.t * g.speed + g.phase) * g.range, LANE_L + g.w / 2, LANE_R - g.w / 2);
+
+  // enemy spawns
+  if (st.t > 1.2) {
+    let rate = st.rate;
+    if (st.t > 25) { rate *= 1 + 0.08 * (st.t - 25); if (!st.enraged) { st.enraged = true; ev(st, { t: 'enrage' }); } }
+    st.spawnAcc += rate * dt;
+    let guard = 0;
+    while (st.spawnAcc > 0 && guard++ < 6) st.spawnAcc -= spawnGroup(st);
+  }
+
+  // bosses
+  st.warn = 0;
+  for (const a of st.bossAtk) {
+    a.t -= dt;
+    if (a.k === 'shock' && a.t <= 1) { if (!a.warned) { a.warned = true; ev(st, { t: 'warn' }); } st.warn = 1; }
+    if (a.t <= 0) { a.t = a.every; a.warned = false; bossAttack(st, a); }
+  }
+  for (const w of st.waves) { w.py = w.y; w.y += w.sp * dt; }
+  for (const c of st.columns) {
+    if (c.done) continue;
+    c.t -= dt;
+    if (c.t <= 0) {
+      c.done = true; c.flash = 1;
+      for (const u of st.players) if (!u.dead && Math.abs(u.x - c.x) < c.w / 2 + u.r * 0.5) hurtPlayer(st, u, c.dmg, 'column');
+      ev(st, { t: 'column', x: c.x });
+    }
+  }
+
+  // item timers
+  if (s.teslaEvery) { st.teslaT -= dt; if (st.teslaT <= 0) { st.teslaT = s.teslaEvery; zap(st, st.cannon.x, CANNON_Y - 50, s.zapDmg, 2 + s.zapChain, 420); } }
+  if (s.tempest) {
+    st.tempestT -= dt;
+    if (st.tempestT <= 0 && st.enemies.length) {
+      st.tempestT = 1.5;
+      let best = null, bn = -1;
+      for (let k = 0; k < 12; k++) {
+        const e = st.enemies[Math.floor(R() * st.enemies.length)];
+        if (e.dead) continue;
+        let n = 0; for (const o of st.enemies) if (!o.dead && Math.abs(o.x - e.x) < 50 && Math.abs(o.y - e.y) < 50) n++;
+        if (n > bn) { bn = n; best = e; }
+      }
+      if (best) { ev(st, { t: 'strike', x: best.x, y: best.y }); zap(st, best.x, best.y - 1, s.zapDmg + 1, 5 + s.zapChain, 10); }
+    }
+  }
+  if (s.coldSnap) { st.snapT -= dt; if (st.snapT <= 0) { st.snapT = 7; chill(st, W / 2, H / 2, 2000, 1.2, 0); ev(st, { t: 'freeze' }); } }
+  if (s.frostPulse) { st.pulseT -= dt; if (st.pulseT <= 0) { st.pulseT = 3; chill(st, st.cannon.x, CANNON_Y, 230, 2); } }
+
+  // move enemies
+  const cx = st.cannon.x;
+  for (const e of st.enemies) {
+    if (e.dead) continue;
+    const slow = (st.t < (e.freezeUntil || 0) ? 0 : st.t < e.slowUntil ? e.slowF : 1) * s.enemySlow;
+    if (e.y > 500) e.vx += (Math.sign(cx - e.x) * e.sp * 0.4 - e.vx) * Math.min(1, dt * 1.5);
+    else e.vx = Math.sin(st.t * 1.7 + e.phase) * 14;
+    e.x = clamp(e.x + e.vx * dt * slow, LANE_L + e.r, LANE_R - e.r);
+    e.py = e.y;
+    e.y += e.sp * dt * slow;
+    if (s.iceLine && e.py < ICE_Y && e.y >= ICE_Y && e.type !== 'warded') { e.slowUntil = st.t + 3; e.slowF = s.chill; }
+    if (e.y >= LEAK_Y) {
+      e.dead = true;
+      if (st.blocked < s.bulwark) { st.blocked++; ev(st, { t: 'block', x: e.x }); }
+      else {
+        run.coreHp -= e.hp; st.dmgTaken += e.hp; run.floorLeaks++;
+        ev(st, { t: 'leak', x: e.x, dmg: e.hp });
+        if (run.coreHp <= 0 && s.secondWind && !run.secondWindUsed) { run.secondWindUsed = true; run.coreHp = 5; ev(st, { t: 'secondwind' }); }
+      }
+      if (s.thorns) explode(st, e.x, LEAK_Y - 10, 70, 2, 'thorn');
+    }
+  }
+
+  // grid of enemies
+  for (const c of st.grid) c.length = 0;
+  for (const e of st.enemies) {
+    if (e.dead) continue;
+    const gx = clamp((e.x / CELL) | 0, 0, GC - 1), gy = clamp((e.y / CELL) | 0, 0, GR - 1);
+    st.grid[gy * GC + gx].push(e);
+  }
+
+  // move players + fights
+  const fort = st.fort;
+  for (const u of st.players) {
+    if (u.dead) continue;
+    if (s.gatePull && !u.champ) {
+      for (const g of st.gates) {
+        if ((u.mask & (1 << g.id)) || gateMult(g, s) === 0) continue;
+        const dy = u.y - g.y;
+        if (dy > 0 && dy < 120 && Math.abs(u.x - g.x) < g.w / 2 + 70) { u.vx += (Math.sign(g.x - u.x) * u.sp * 0.6 - u.vx) * Math.min(1, dt * 4 * s.gatePull); break; }
+      }
+    }
+    if (s.homing && !u.champ && !u.titan) {
+      const t = nearestAhead(st, u, 150);
+      if (t) {
+        const want = clamp((t.x - u.x) / 60, -1, 1) * u.sp * 0.75;
+        u.vx += (want - u.vx) * Math.min(1, dt * 3 * s.homing);
+      }
+    }
+    u.vx = clamp(u.vx, -u.sp * 0.8, u.sp * 0.8);
+    u.vy = -Math.sqrt(u.sp * u.sp - u.vx * u.vx);
+    u.py = u.y;
+    u.x += u.vx * dt; u.y += u.vy * dt;
+    if (u.x < LANE_L + u.r) { u.x = LANE_L + u.r; u.vx = Math.abs(u.vx); }
+    if (u.x > LANE_R - u.r) { u.x = LANE_R - u.r; u.vx = -Math.abs(u.vx); }
+    for (const g of st.gates) {
+      const bit = 1 << g.id;
+      if (u.mask & bit) continue;
+      if (u.py > g.y && u.y <= g.y && Math.abs(u.x - g.x) < g.w / 2) { u.mask |= bit; passGate(st, u, g); if (u.dead) break; }
+    }
+    if (u.dead) continue;
+    if (u.pod && u.y < CANNON_Y - 170) {
+      u.dead = true;
+      for (let k = 0; k < 6; k++) mkPlayer(st, u.x, u.y, 1, { mini: true, depth: 0, mask: u.mask, sp: s.speed * s.miniSpeed, ang: (k - 2.5) * 0.22 });
+      ev(st, { t: 'pod', x: u.x, y: u.y });
+      continue;
+    }
+    for (const w of st.waves) {
+      if (u.wave !== w.id && u.y >= w.py - 10 && u.y <= w.y + 10) { u.wave = w.id; hurtPlayer(st, u, w.dmg, 'wave'); }
+    }
+    if (u.dead) continue;
+    if (u.y <= FORT_Y) {
+      u.dead = true;
+      const dmg = u.hp * s.siege * (u.champ ? 1.5 : 1);
+      fort.hp -= dmg; fort.flash = 1; fort.shake = Math.min(1, fort.shake + 0.15); fort.lastHit = st.t;
+      ev(st, { t: 'fortHit', x: u.x, dmg, big: u.titan || u.champ });
+      if (s.recycle && !u.champ && R() < s.recycle) mkPlayer(st, st.cannon.x, CANNON_Y - 40, s.unitHp, { ang: (R() - 0.5) * 0.3 });
+      continue;
+    }
+    // fights
+    const gx = clamp((u.x / CELL) | 0, 0, GC - 1), gy = clamp((u.y / CELL) | 0, 0, GR - 1);
+    outer: for (let oy = -1; oy <= 1; oy++) {
+      const ry = gy + oy; if (ry < 0 || ry >= GR) continue;
+      for (let ox = -1; ox <= 1; ox++) {
+        const rx = gx + ox; if (rx < 0 || rx >= GC) continue;
+        for (const e of st.grid[ry * GC + rx]) {
+          if (e.dead) continue;
+          const dx = e.x - u.x, dy = e.y - u.y, rr = e.r + u.r;
+          if (dx * dx + dy * dy < rr * rr) {
+            const d = Math.min(u.hp, e.hp);
+            hurtEnemy(st, e, d, 'fight');
+            hurtPlayer(st, u, d, 'fight');
+            ev(st, { t: 'clash', x: (u.x + e.x) / 2, y: (u.y + e.y) / 2 });
+            if (u.dead) break outer;
+          }
+        }
+      }
+    }
+  }
+  processDeaths(st);
+
+  st.waves = st.waves.filter((w) => w.y < LEAK_Y);
+  if (st.players.some((u) => u.dead)) st.players = st.players.filter((u) => !u.dead);
+  if (st.enemies.some((e) => e.dead)) st.enemies = st.enemies.filter((e) => !e.dead);
+
+  if (fort.hp <= 0) {
+    st.result = 'win';
+    for (const e of st.enemies) ev(st, { t: 'edie', x: e.x, y: e.y, r: e.r, type: e.type, cause: 'end' });
+    st.enemies = [];
+    st.waves = [];
+    st.columns = [];
+    ev(st, { t: 'fortDown' });
+  } else if (run.coreHp <= 0) {
+    run.coreHp = 0;
+    st.result = 'lose';
+    ev(st, { t: 'coreDown' });
+  }
+}
+
+function nearestAhead(st, u, range) {
+  let best = null, bd = range * range;
+  const gx = clamp((u.x / CELL) | 0, 0, GC - 1), gy = clamp((u.y / CELL) | 0, 0, GR - 1);
+  for (let oy = -4; oy <= 0; oy++) {
+    const ry = gy + oy; if (ry < 0 || ry >= GR) continue;
+    for (let ox = -4; ox <= 4; ox++) {
+      const rx = gx + ox; if (rx < 0 || rx >= GC) continue;
+      for (const e of st.grid[ry * GC + rx]) {
+        if (e.dead || e.y > u.y) continue;
+        const dx = e.x - u.x, dy = e.y - u.y, d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = e; }
+      }
+    }
+  }
+  return best;
+}
+
+// Simple auto-aim used by the title-screen demo and the balance bot.
+export function autoAim(st) {
+  let ws = 0, xs = 0;
+  for (const e of st.enemies) { if (e.y < 520) continue; const w = e.hp * (e.y - 520); ws += w; xs += w * e.x; }
+  if (ws > 900) return xs / ws;
+  const s = st.run.stats;
+  let best = null, bv = -1;
+  for (const g of st.gates) { const m = gateMult(g, s); const v = m * 1000 + g.y; if (m > 0 && v > bv) { bv = v; best = g; } }
+  let x = best ? best.x : W / 2;
+  for (const c of st.columns) if (!c.done && Math.abs(x - c.x) < c.w) x = c.x + (x < c.x ? -1 : 1) * c.w * 1.2;
+  return x;
+}

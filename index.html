@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#5B66D6">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Hordebreak</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="frame">
+  <div id="stage">
+    <canvas id="game" width="540" height="960"></canvas>
+
+    <div id="hud" class="hidden">
+      <div class="pill" id="stagePill"><span class="lbl">FLOOR</span> <b id="stageNum">1-1</b></div>
+      <div id="itemStrip"></div>
+      <div class="pill coin" id="coinPill"><i class="coin-ico"></i><b id="coinNum">0</b></div>
+      <button class="icon-btn" id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button>
+    </div>
+
+    <div id="bottomHud" class="hidden">
+      <div id="core">
+        <div class="core-ico"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.4-9.3C1.2 8.2 3.4 4.5 7 4.5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.6 0 5.8 3.7 4.4 7.2C19.5 16.4 12 21 12 21z"/></svg></div>
+        <div class="core-bar"><div class="core-lag" id="coreLag"></div><div class="core-fill" id="coreFill"></div><span id="coreTxt">12/12</span></div>
+      </div>
+      <button id="surgeBtn" aria-label="Surge">
+        <svg viewBox="0 0 100 100" class="ring"><circle cx="50" cy="50" r="44" class="bg"/><circle cx="50" cy="50" r="44" class="fg" id="surgeRing"/></svg>
+        <span class="surge-ico"><svg viewBox="0 0 48 48"><path d="M10 34l4-20 7 9 3-13 3 13 7-9 4 20z"/><rect x="10" y="36" width="28" height="5" rx="2"/></svg></span>
+        <span class="surge-lbl">SURGE</span>
+      </button>
+    </div>
+
+    <div id="hint" class="hidden">
+      <div class="hand"><svg viewBox="0 0 64 64"><path d="M26 30V12a5 5 0 0 1 10 0v14l12 3c3 1 5 4 4 7l-3 14c-1 4-4 6-8 6H30c-3 0-5-1-7-4L13 37c-2-2-1-5 1-6 2-2 5-1 7 1l5 5z"/></svg></div>
+      <div class="hint-txt">DRAG TO AIM · HOLD TO FIRE</div>
+    </div>
+
+    <div id="banner" class="hidden"><div class="banner-kicker" id="bannerKicker"></div><div class="banner-title" id="bannerTitle"></div><div class="banner-sub" id="bannerSub"></div></div>
+    <div id="toast" class="hidden"></div>
+
+    <!-- title -->
+    <section class="screen" id="titleScreen">
+      <div class="logo"><span class="l1">HORDE</span><span class="l2">BREAK</span></div>
+      <div class="tagline">Multiply. Synergize. Break the fort.</div>
+      <div class="title-stats" id="titleStats"></div>
+      <div class="menu">
+        <button class="btn btn-green" id="continueBtn">CONTINUE RUN</button>
+        <button class="btn btn-gold big" id="playBtn">PLAY</button>
+        <div class="row">
+          <button class="btn btn-blue" id="dailyBtn">DAILY</button>
+          <button class="btn btn-blue" id="seedBtn">SEED</button>
+          <button class="btn btn-blue" id="codexBtn">CODEX</button>
+        </div>
+        <button class="btn btn-ghost" id="soundBtn">SOUND: ON</button>
+      </div>
+    </section>
+
+    <!-- floor map -->
+    <section class="screen" id="mapScreen">
+      <div class="screen-kicker" id="mapKicker">FLOOR 1</div>
+      <h2 class="screen-title" id="mapTitle">MEADOW OUTPOST</h2>
+      <div class="floor-track" id="floorTrack"></div>
+      <div class="map-path" id="mapPath"></div>
+      <div class="map-next" id="mapNext"></div>
+      <div class="map-status"><span class="ms-core" id="mapCore"></span><span class="ms-coin"><i class="coin-ico"></i><b id="mapCoins">0</b></span></div>
+      <div class="owned small" id="mapItems"></div>
+      <div class="menu">
+        <button class="btn btn-gold big" id="goBtn">GO!</button>
+        <button class="btn btn-ghost" id="mapMenuBtn">SAVE &amp; QUIT</button>
+      </div>
+    </section>
+
+    <!-- seed entry -->
+    <section class="screen" id="seedScreen">
+      <h2 class="screen-title">SEEDED RUN</h2>
+      <p class="seed-note">Same seed = same rooms, gates, bosses and item offers. Seeded runs don't unlock anything.</p>
+      <input id="seedInput" maxlength="24" placeholder="ABCD-EFG" autocomplete="off" spellcheck="false">
+      <div class="row">
+        <button class="btn btn-blue" id="seedBack">BACK</button>
+        <button class="btn btn-gold" id="seedGo">START</button>
+      </div>
+    </section>
+
+    <!-- draft -->
+    <section class="screen" id="draftScreen">
+      <div class="screen-kicker" id="draftKicker">STAGE CLEARED</div>
+      <h2 class="screen-title">CHOOSE AN ITEM</h2>
+      <div class="cards" id="cards"></div>
+      <div class="sets-row" id="draftSets"></div>
+    </section>
+
+    <!-- shop -->
+    <section class="screen" id="shopScreen">
+      <div class="screen-kicker">STAGE <span id="shopStage"></span></div>
+      <h2 class="screen-title" id="shopTitle">MARKET</h2>
+      <div class="coin-big"><i class="coin-ico"></i><b id="shopCoins">0</b></div>
+      <div class="shop-list" id="shopList"></div>
+      <div class="row">
+        <button class="btn btn-blue" id="rerollBtn">REROLL</button>
+        <button class="btn btn-green" id="leaveShopBtn">CONTINUE</button>
+      </div>
+    </section>
+
+    <!-- pause -->
+    <section class="screen" id="pauseScreen">
+      <h2 class="screen-title">PAUSED</h2>
+      <div class="seed-tag" id="pauseSeed"></div>
+      <div class="owned" id="ownedList"></div>
+      <div class="menu">
+        <button class="btn btn-green big" id="resumeBtn">RESUME</button>
+        <div class="row">
+          <button class="btn btn-blue" id="soundBtn2">SOUND: ON</button>
+          <button class="btn btn-red" id="quitBtn">QUIT RUN</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- game over / victory -->
+    <section class="screen" id="overScreen">
+      <div class="over-title" id="overTitle">DEFEATED</div>
+      <div class="over-sub" id="overSub"></div>
+      <div class="over-stats" id="overStats"></div>
+      <div class="owned small" id="overItems"></div>
+      <div class="unlocks" id="overUnlocks"></div>
+      <div class="seed-tag" id="overSeed"></div>
+      <div class="menu">
+        <button class="btn btn-gold big" id="againBtn">TRY AGAIN</button>
+        <button class="btn btn-blue" id="menuBtn">MENU</button>
+      </div>
+    </section>
+
+    <!-- codex -->
+    <section class="screen" id="codexScreen">
+      <h2 class="screen-title">CODEX</h2>
+      <div class="codex-count" id="codexCount"></div>
+      <div class="codex" id="codexGrid"></div>
+      <div class="codex-detail" id="codexDetail">Tap an item</div>
+      <button class="btn btn-blue" id="codexBack">BACK</button>
+    </section>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

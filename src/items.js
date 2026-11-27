@@ -1,0 +1,221 @@
+// Item pool, tags, sets and how items change the run's stats.
+// Pure data + functions: no DOM, so the balance bot can use it in Node.
+
+export const TAGS = {
+  gate:  { name: 'Gate',  color: '#4D8BFF', set: 'Gatesmith',  bonus: 'Every x gate +1 and a bonus x2 gate in every stage' },
+  swarm: { name: 'Swarm', color: '#22C97E', set: 'Hivemind',   bonus: 'Every death +30% chance to split; minis are faster' },
+  fire:  { name: 'Fire',  color: '#FF7A2E', set: 'Inferno',    bonus: 'Death explosions are twice as big and deal 2 damage' },
+  storm: { name: 'Storm', color: '#A866FF', set: 'Tempest',    bonus: 'Lightning strikes the densest enemy group every 1.5 s' },
+  titan: { name: 'Titan', color: '#F5A400', set: 'Juggernaut', bonus: 'A Titan every 6th shot; Titans take half damage' },
+  guard: { name: 'Guard', color: '#F2557A', set: 'Fortress',   bonus: 'The first 4 leaks in every room are blocked' },
+  frost: { name: 'Frost', color: '#4CC3FF', set: 'Glacier',    bonus: 'All enemies 12% slower; chill slows by 75%' },
+};
+
+export const RARITY = {
+  common:   { name: 'Common',   color: '#9AA6C8', price: 30 },
+  uncommon: { name: 'Uncommon', color: '#3FD0FF', price: 45 },
+  rare:     { name: 'Rare',     color: '#FFC83D', price: 70 },
+};
+
+// apply(s) changes stats; pick(run) runs once when the item is taken.
+export const ITEMS = [
+  { id: 'rapid', name: 'Rapid Feeder', rarity: 'common', tags: [], desc: 'Fire rate +25%.', apply: (s) => { s.fireRate *= 1.25; } },
+  { id: 'twin', name: 'Twin Barrel', rarity: 'uncommon', tags: [], desc: '+1 soldier per shot. Fire rate -10%.', apply: (s) => { s.shots += 1; s.fireRate *= 0.9; } },
+  { id: 'boots', name: 'Sprint Boots', rarity: 'common', tags: [], desc: 'Soldiers move 30% faster.', apply: (s) => { s.speed *= 1.3; } },
+  { id: 'magnet', name: 'Scrap Magnet', rarity: 'common', tags: [], desc: '+60% coins from kills.', apply: (s) => { s.coinMult *= 1.6; } },
+  { id: 'siege', name: 'Siege Rounds', rarity: 'common', tags: [], desc: 'Soldiers deal +60% damage to the fort.', apply: (s) => { s.siege *= 1.6; } },
+  { id: 'overcharge', name: 'Overcharge', rarity: 'common', tags: [], desc: 'Surge meter fills twice as fast.', apply: (s) => { s.surgeRate *= 2; } },
+  { id: 'homing', name: 'Hunter Instinct', rarity: 'uncommon', tags: [], desc: 'Soldiers steer toward nearby enemies.', apply: (s) => { s.homing += 1; } },
+  { id: 'glass', name: 'Glass Cannon', rarity: 'rare', tags: [], desc: 'Fire rate +60%, fort damage +50%. Max Core -40%.', apply: (s) => { s.fireRate *= 1.6; s.siege *= 1.5; },
+    pick: (run) => { run.coreMax = Math.max(3, Math.ceil(run.coreMax * 0.6)); run.coreHp = Math.min(run.coreHp, run.coreMax); } },
+
+  { id: 'hotglass', name: 'Hot Glass', rarity: 'uncommon', tags: ['gate'], desc: 'Every x gate multiplies by 1 more.', apply: (s) => { s.mulBonus += 1; } },
+  { id: 'prism', name: 'Prism', rarity: 'uncommon', tags: ['gate'], desc: 'Red ÷2 gates become x2 gates.', apply: (s) => { s.divToMul = true; } },
+  { id: 'midas', name: 'Midas Gate', rarity: 'uncommon', tags: ['gate'], desc: 'Soldiers multiplied by gates drop coins.', apply: (s) => { s.midas += 1; } },
+  { id: 'anchor', name: 'Anchor Bolts', rarity: 'common', tags: ['gate'], desc: 'Moving gates stand still. Gates 25% wider.', apply: (s) => { s.anchor = true; s.gateWidth *= 1.25; } },
+  { id: 'charger', name: 'Gate Charger', rarity: 'uncommon', tags: ['gate', 'titan'], desc: 'Soldiers gain +1 HP at every gate.', apply: (s) => { s.gateHp += 1; } },
+  { id: 'conduit', name: 'Conduit', rarity: 'uncommon', tags: ['gate', 'storm'], desc: 'Gate passes may fire a lightning bolt.', apply: (s) => { s.gateZap += 0.08; } },
+
+  { id: 'mitosis', name: 'Mitosis', rarity: 'common', tags: ['swarm'], desc: 'Soldiers killed in a fight: 35% to split into 2 minis.', apply: (s) => { s.splitChance += 0.35; } },
+  { id: 'pool', name: 'Spawn Pool', rarity: 'common', tags: ['swarm'], desc: 'Every shot also releases a fast mini.', apply: (s) => { s.miniPerShot += 1; } },
+  { id: 'brood', name: 'Brood Cannon', rarity: 'uncommon', tags: ['swarm'], desc: 'Every 8th shot is a pod that bursts into 6 minis.', apply: (s) => { s.broodEvery = 8; } },
+  { id: 'queen', name: 'Hive Queen', rarity: 'rare', tags: ['swarm'], desc: 'Minis can split again. +10% split chance.', apply: (s) => { s.splitDepth += 1; s.splitChance += 0.1; } },
+
+  { id: 'ember', name: 'Ember Rounds', rarity: 'common', tags: ['fire'], desc: '25% of soldiers burn and explode when they die.', apply: (s) => { s.burnChance += 0.25; } },
+  { id: 'napalm', name: 'Napalm', rarity: 'common', tags: ['fire'], desc: 'Explosions 50% bigger. +10% burning soldiers.', apply: (s) => { s.burnRadius *= 1.5; s.burnChance += 0.1; } },
+  { id: 'wildfire', name: 'Wildfire', rarity: 'uncommon', tags: ['fire'], desc: 'Enemies killed by explosions explode too.', apply: (s) => { s.wildfire = true; } },
+  { id: 'inferno', name: 'Inferno Engine', rarity: 'rare', tags: ['fire'], desc: '+75% burning soldiers.', apply: (s) => { s.burnChance += 0.75; } },
+
+  { id: 'static', name: 'Static Coil', rarity: 'common', tags: ['storm'], desc: 'Fallen soldiers: 30% to zap the nearest enemy.', apply: (s) => { s.zapOnDeath += 0.3; } },
+  { id: 'tesla', name: 'Tesla Cannon', rarity: 'uncommon', tags: ['storm'], desc: 'The cannon zaps the nearest enemy every 2 s.', apply: (s) => { s.teslaEvery = s.teslaEvery ? s.teslaEvery * 0.7 : 2; } },
+  { id: 'chain', name: 'Chain Reactor', rarity: 'rare', tags: ['storm'], desc: 'Zaps chain to 2 more enemies. +10% zap chance.', apply: (s) => { s.zapChain += 2; s.zapOnDeath += 0.1; } },
+
+  { id: 'hide', name: 'Thick Hide', rarity: 'common', tags: ['titan'], desc: 'Soldiers +1 HP but 12% slower.', apply: (s) => { s.unitHp += 1; s.speed *= 0.88; } },
+  { id: 'oath', name: "Champion's Oath", rarity: 'uncommon', tags: ['titan'], desc: 'Champions have double HP. Surge +30%.', apply: (s) => { s.champMult *= 2; s.surgeRate *= 1.3; } },
+  { id: 'colossus', name: 'Colossus Core', rarity: 'rare', tags: ['titan'], desc: 'Every 12th shot is a Titan (8 HP).', apply: (s) => { s.titanEvery = s.titanEvery ? Math.min(s.titanEvery, 12) : 12; } },
+
+  { id: 'patch', name: 'Patch Kit', rarity: 'common', tags: ['guard'], desc: '+4 max Core and heal 4.', apply: () => {}, pick: (run) => { run.coreMax += 4; run.coreHp = Math.min(run.coreMax, run.coreHp + 4); } },
+  { id: 'bulwark', name: 'Bulwark', rarity: 'uncommon', tags: ['guard'], desc: 'The first 3 leaks each stage are blocked.', apply: (s) => { s.bulwark += 3; } },
+  { id: 'vampire', name: 'Vampire Fang', rarity: 'rare', tags: ['guard'], desc: 'Every 30 kills heal 1 Core.', apply: (s) => { s.vampire += 1; } },
+  { id: 'laststand', name: 'Last Stand', rarity: 'common', tags: ['guard'], desc: 'Fire rate +50% while the Core is at 40% or less.', apply: (s) => { s.lastStand = true; } },
+  { id: 'secondwind', name: 'Second Wind', rarity: 'rare', tags: ['guard'], desc: 'Once per run, survive a killing blow with 5 Core.', apply: (s) => { s.secondWind = true; } },
+  { id: 'thorns', name: 'Thorn Line', rarity: 'common', tags: ['guard'], desc: 'Enemies that leak explode and hurt the enemies around them.', apply: (s) => { s.thorns = true; } },
+
+  { id: 'frost', name: 'Frost Rounds', rarity: 'common', tags: ['frost'], desc: '25% of soldiers chill nearby enemies when they die.', apply: (s) => { s.frostChance += 0.25; } },
+  { id: 'permafrost', name: 'Permafrost', rarity: 'uncommon', tags: ['frost'], desc: 'Chilled enemies shatter on death and hurt their neighbours.', apply: (s) => { s.shatter = true; } },
+  { id: 'icewall', name: 'Ice Wall', rarity: 'uncommon', tags: ['frost', 'guard'], desc: 'Enemies are chilled when they cross the ice line.', apply: (s) => { s.iceLine = true; } },
+  { id: 'coldsnap', name: 'Cold Snap', rarity: 'rare', tags: ['frost'], desc: 'Every 7 s all enemies freeze for a moment.', apply: (s) => { s.coldSnap = true; } },
+  { id: 'glacial', name: 'Glacial Core', rarity: 'common', tags: ['frost'], desc: 'The cannon chills enemies near the bottom every 3 s.', apply: (s) => { s.frostPulse = true; } },
+
+  { id: 'lucky', name: 'Lucky Clover', rarity: 'common', tags: [], desc: '12% of gate passes multiply twice.', apply: (s) => { s.luckyGate += 0.12; } },
+  { id: 'jackpot', name: 'Jackpot', rarity: 'uncommon', tags: ['gate'], desc: 'One gate in every room becomes a x5 gate.', apply: (s) => { s.jackpot = true; } },
+  { id: 'fork', name: 'Fork Gate', rarity: 'uncommon', tags: ['gate'], desc: 'An extra x2 gate appears in every room.', apply: (s) => { s.extraGates += 1; } },
+  { id: 'magnetgate', name: 'Gate Magnet', rarity: 'common', tags: ['gate'], desc: 'Soldiers near a x gate are pulled into it.', apply: (s) => { s.gatePull += 1; } },
+  { id: 'momentum', name: 'Momentum', rarity: 'common', tags: [], desc: 'Soldiers move 35% faster after their first gate.', apply: (s) => { s.momentum = true; } },
+  { id: 'tri', name: 'Tri-Shot', rarity: 'rare', tags: [], desc: '+2 soldiers per shot. Fire rate -20%.', apply: (s) => { s.shots += 2; s.fireRate *= 0.8; } },
+  { id: 'echo', name: 'Echo Barrel', rarity: 'uncommon', tags: [], desc: '20% of shots fire twice.', apply: (s) => { s.echo += 0.2; } },
+  { id: 'bloodlust', name: 'Bloodlust', rarity: 'uncommon', tags: [], desc: '+2% fire rate per kill in this room (max +50%).', apply: (s) => { s.bloodlust += 1; } },
+  { id: 'coupon', name: 'Coupon', rarity: 'common', tags: [], desc: 'Shop prices -30%.', apply: (s) => { s.discount = 0.7; } },
+  { id: 'thunder', name: 'Thunderhead', rarity: 'common', tags: ['storm'], desc: 'Zaps deal +1 damage.', apply: (s) => { s.zapDmg += 1; } },
+  { id: 'recycler', name: 'Recycler', rarity: 'uncommon', tags: ['swarm'], desc: 'Soldiers that hit the fort: 15% respawn at the cannon.', apply: (s) => { s.recycle += 0.15; } },
+  { id: 'overflow', name: 'Overflow', rarity: 'uncommon', tags: ['titan', 'swarm'], desc: '+150 soldiers on the field; merges add +2 HP.', apply: (s) => { s.cap += 150; s.mergeHp = 2; } },
+  { id: 'veteran', name: 'Veterans', rarity: 'common', tags: ['titan'], desc: '20% of soldiers have +2 HP.', apply: (s) => { s.vetChance += 0.2; } },
+  { id: 'twinchamp', name: 'Twin Souls', rarity: 'uncommon', tags: ['titan'], desc: 'Surge fires 2 Champions.', apply: (s) => { s.champCount += 1; } },
+  { id: 'bigbang', name: 'Big Bang', rarity: 'uncommon', tags: ['fire', 'titan'], desc: 'Titans and Champions explode when they die.', apply: (s) => { s.bigBang = true; } },
+];
+
+// ---- unlocks (Isaac-style: content unlocks, never raw power) ----
+// Items not listed here are in the pool from the first run.
+export const UNLOCKS = [
+  { id: 'brood', hint: 'Beat the floor 1 boss' }, { id: 'queen', hint: 'Beat the floor 1 boss' },
+  { id: 'colossus', hint: 'Beat the floor 2 boss' }, { id: 'twinchamp', hint: 'Beat the floor 2 boss' },
+  { id: 'inferno', hint: 'Beat the floor 3 boss' }, { id: 'chain', hint: 'Beat the floor 3 boss' },
+  { id: 'coldsnap', hint: 'Beat the floor 4 boss' }, { id: 'tri', hint: 'Beat the floor 4 boss' },
+  { id: 'secondwind', hint: 'Beat the floor 5 boss' }, { id: 'jackpot', hint: 'Beat the floor 5 boss' },
+  { id: 'bloodlust', hint: 'Defeat 500 enemies (all runs)' }, { id: 'echo', hint: 'Defeat 3000 enemies (all runs)' },
+  { id: 'fork', hint: 'Complete the Gatesmith set' }, { id: 'bigbang', hint: 'Complete the Inferno set' },
+  { id: 'recycler', hint: 'Complete the Hivemind set' }, { id: 'overflow', hint: 'Complete the Juggernaut set' },
+  { id: 'vampire', hint: 'Complete the Fortress set' }, { id: 'magnetgate', hint: 'Complete the Tempest set' },
+  { id: 'permafrost', hint: 'Complete the Glacier set' }, { id: 'laststand', hint: 'Lose 3 runs' },
+  { id: 'coupon', hint: 'Buy 5 items in shops' }, { id: 'glass', hint: 'Clear a floor without a leak' },
+];
+export const LOCKED_AT_START = UNLOCKS.map((u) => u.id);
+export const UNLOCK_HINT = Object.fromEntries(UNLOCKS.map((u) => [u.id, u.hint]));
+
+export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((it) => [it.id, it]));
+
+export function baseStats() {
+  return {
+    fireRate: 5.2, shots: 1, spread: 0.09, unitHp: 1, speed: 215, siege: 1, coinMult: 1,
+    splitChance: 0, splitDepth: 1, miniSpeed: 1.25, miniPerShot: 0,
+    burnChance: 0, burnRadius: 34, burnDmg: 1, wildfire: false,
+    zapOnDeath: 0, zapChain: 0, gateZap: 0, teslaEvery: 0, tempest: false,
+    mulBonus: 0, divToMul: false, gateHp: 0, midas: 0, anchor: false, gateWidth: 1, bonusGate: false,
+    broodEvery: 0, titanEvery: 0, titanHp: 8, titanHalf: false, champMult: 1,
+    homing: 0, bulwark: 0, vampire: 0, surgeRate: 1,
+    frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
+    luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
+    zapDmg: 2, recycle: 0, cap: 420, mergeHp: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
+  };
+}
+
+export function tagCounts(itemIds) {
+  const c = {};
+  for (const id of itemIds) for (const t of ITEM_BY_ID[id].tags) c[t] = (c[t] || 0) + 1;
+  return c;
+}
+
+export function activeSets(itemIds) {
+  const c = tagCounts(itemIds);
+  return Object.keys(TAGS).filter((t) => (c[t] || 0) >= 3);
+}
+
+export function computeStats(itemIds) {
+  const s = baseStats();
+  for (const id of itemIds) ITEM_BY_ID[id].apply(s);
+  for (const t of activeSets(itemIds)) {
+    if (t === 'gate') { s.mulBonus += 1; s.extraGates += 1; }
+    if (t === 'frost') { s.enemySlow *= 0.88; s.chill = 0.25; }
+    if (t === 'swarm') { s.splitChance += 0.3; s.miniSpeed *= 1.25; }
+    if (t === 'fire') { s.burnRadius *= 2; s.burnDmg = 2; }
+    if (t === 'storm') { s.tempest = true; }
+    if (t === 'titan') { s.titanEvery = 6; s.titanHalf = true; }
+    if (t === 'guard') { s.bulwark += 4; }
+  }
+  s.burnChance = Math.min(1, s.burnChance);
+  s.splitChance = Math.min(0.95, s.splitChance);
+  return s;
+}
+
+// ---- icons: 48x48 SVG drawn in white on a tag-coloured tile ----
+const G = {
+  rapid: '<path d="M10 30h16l-3 8 15-16H22l3-8z" fill="#fff"/>',
+  twin: '<rect x="11" y="10" width="9" height="24" rx="4" fill="#fff"/><rect x="28" y="10" width="9" height="24" rx="4" fill="#fff"/><rect x="8" y="32" width="32" height="7" rx="3" fill="#fff"/>',
+  boots: '<path d="M14 10h10v16l12 4v8H12z" fill="#fff"/><path d="M6 18h6M4 25h8" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
+  magnet: '<path d="M12 12v12a12 12 0 0 0 24 0V12h-8v12a4 4 0 0 1-8 0V12z" fill="#fff"/><rect x="12" y="8" width="8" height="6" fill="#ffd35c"/><rect x="28" y="8" width="8" height="6" fill="#ffd35c"/>',
+  siege: '<path d="M24 6l6 10h-4v12h-4V16h-4z" fill="#fff"/><rect x="10" y="30" width="28" height="12" rx="2" fill="#fff"/><path d="M14 30v-4h4v4M22 30v-4h4v4M30 30v-4h4v4" fill="#fff"/>',
+  overcharge: '<circle cx="24" cy="24" r="15" fill="none" stroke="#fff" stroke-width="4"/><path d="M26 12l-8 14h7l-3 10 9-15h-7z" fill="#fff"/>',
+  homing: '<circle cx="24" cy="24" r="14" fill="none" stroke="#fff" stroke-width="3.5"/><circle cx="24" cy="24" r="6" fill="#fff"/><path d="M24 4v8M24 36v8M4 24h8M36 24h8" stroke="#fff" stroke-width="3.5"/>',
+  glass: '<path d="M16 8h16l-2 18a6 6 0 0 1-12 0z" fill="#fff"/><path d="M24 32v8M17 41h14" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M20 12l4 6-3 4" stroke="#8A93B8" stroke-width="2" fill="none"/>',
+  hotglass: '<rect x="9" y="10" width="30" height="28" rx="5" fill="none" stroke="#fff" stroke-width="4"/><path d="M17 18l14 12M31 18L17 30" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/><path d="M36 4c3 4-1 5 2 9" stroke="#ffd35c" stroke-width="3" fill="none"/>',
+  prism: '<path d="M24 7l15 28H9z" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M2 26h12M34 22l12-5M34 27l12 0M34 32l12 5" stroke="#fff" stroke-width="3"/>',
+  midas: '<circle cx="24" cy="24" r="15" fill="#fff"/><circle cx="24" cy="24" r="10" fill="none" stroke="#F5A400" stroke-width="3"/><path d="M20 20l8 8M28 20l-8 8" stroke="#F5A400" stroke-width="3"/>',
+  anchor: '<circle cx="24" cy="10" r="4" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M24 14v26M16 20h16M10 28a14 12 0 0 0 28 0" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>',
+  charger: '<rect x="8" y="12" width="7" height="26" rx="3" fill="#fff"/><rect x="33" y="12" width="7" height="26" rx="3" fill="#fff"/><path d="M24 15v18M15 24h18" stroke="#fff" stroke-width="5" stroke-linecap="round"/>',
+  conduit: '<rect x="8" y="10" width="7" height="28" rx="3" fill="#fff"/><rect x="33" y="10" width="7" height="28" rx="3" fill="#fff"/><path d="M26 10l-7 14h7l-4 14 9-17h-7z" fill="#fff"/>',
+  mitosis: '<circle cx="17" cy="24" r="10" fill="#fff"/><circle cx="31" cy="24" r="10" fill="#fff"/><path d="M24 15v18" stroke="#22C97E" stroke-width="3"/>',
+  pool: '<ellipse cx="24" cy="34" rx="16" ry="6" fill="#fff"/><circle cx="18" cy="20" r="5" fill="#fff"/><circle cx="30" cy="16" r="4" fill="#fff"/><circle cx="25" cy="9" r="3" fill="#fff"/>',
+  brood: '<ellipse cx="24" cy="25" rx="12" ry="15" fill="#fff"/><circle cx="20" cy="22" r="3" fill="#22C97E"/><circle cx="28" cy="27" r="3" fill="#22C97E"/><circle cx="23" cy="32" r="2.5" fill="#22C97E"/>',
+  queen: '<path d="M8 34l4-20 7 9 5-13 5 13 7-9 4 20z" fill="#fff"/><rect x="8" y="36" width="32" height="5" rx="2" fill="#fff"/>',
+  ember: '<path d="M24 6c8 9 12 14 12 21a12 12 0 0 1-24 0c0-5 3-8 5-10 0 4 2 6 4 6-1-7 1-12 3-17z" fill="#fff"/>',
+  napalm: '<path d="M24 42c-9 0-14-6-14-12 0-8 8-10 8-20 6 4 6 9 6 12 2-2 3-5 2-8 6 4 10 10 10 16 0 6-5 12-12 12z" fill="#fff"/><circle cx="24" cy="32" r="5" fill="#FF7A2E"/>',
+  wildfire: '<path d="M14 40c-5 0-8-4-8-8 0-5 5-7 5-13 4 3 4 6 4 8 3-2 3-5 2-7 4 3 6 6 6 11 0 5-4 9-9 9z" fill="#fff"/><path d="M34 40c-5 0-8-4-8-8 0-5 5-7 5-13 4 3 4 6 4 8 3-2 3-5 2-7 4 3 6 6 6 11 0 5-4 9-9 9z" fill="#fff"/><path d="M24 22c0-6 3-10 5-14" stroke="#fff" stroke-width="3" fill="none"/>',
+  inferno: '<circle cx="24" cy="26" r="15" fill="none" stroke="#fff" stroke-width="4"/><path d="M24 12c6 7 9 10 9 15a9 9 0 0 1-18 0c0-4 2-6 4-8 0 3 1 5 3 5-1-5 0-9 2-12z" fill="#fff"/>',
+  static: '<path d="M13 10h22l-4 8h-14z" fill="#fff"/><path d="M26 18l-8 13h7l-4 11 11-15h-7l4-9z" fill="#fff"/>',
+  tesla: '<rect x="18" y="26" width="12" height="16" rx="3" fill="#fff"/><circle cx="24" cy="16" r="8" fill="#fff"/><path d="M10 6l5 6M38 6l-5 6M6 18h6M42 18h-6" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
+  chain: '<circle cx="10" cy="34" r="5" fill="#fff"/><circle cx="24" cy="14" r="5" fill="#fff"/><circle cx="38" cy="32" r="5" fill="#fff"/><path d="M12 30l4-6-3-1 7-6M27 18l3 6 2-1 3 6" stroke="#fff" stroke-width="3" fill="none"/>',
+  hide: '<path d="M24 6l15 6v10c0 10-7 17-15 20-8-3-15-10-15-20V12z" fill="#fff"/><path d="M24 16v14M17 23h14" stroke="#F5A400" stroke-width="4"/>',
+  oath: '<path d="M10 40l20-20M30 20l4-12 6 6-12 4" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="#fff"/><path d="M8 32l8 8" stroke="#fff" stroke-width="5" stroke-linecap="round"/>',
+  colossus: '<circle cx="24" cy="15" r="8" fill="#fff"/><path d="M8 42c0-12 7-17 16-17s16 5 16 17z" fill="#fff"/><path d="M18 14h12" stroke="#F5A400" stroke-width="3"/>',
+  patch: '<rect x="8" y="8" width="32" height="32" rx="9" fill="#fff"/><path d="M24 15v18M15 24h18" stroke="#ff5a6a" stroke-width="6" stroke-linecap="round"/>',
+  bulwark: '<rect x="6" y="18" width="36" height="22" rx="3" fill="#fff"/><path d="M6 18v-8h7v8M17 18v-8h7v8M28 18v-8h7v8" fill="#fff"/><path d="M6 29h36M18 18v11M30 29v11" stroke="#1FB8D6" stroke-width="2.5"/>',
+  frost: '<path d="M24 5v38M7.5 14.5l33 19M7.5 33.5l33-19" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M18 8l6 5 6-5M18 40l6-5 6 5" stroke="#fff" stroke-width="3" fill="none"/>',
+  permafrost: '<path d="M24 4l16 20-16 20L8 24z" fill="#fff"/><path d="M24 4v40M8 24h32" stroke="#4CC3FF" stroke-width="2.5"/>',
+  icewall: '<rect x="6" y="22" width="36" height="18" rx="3" fill="#fff"/><path d="M10 22l4-12 4 12M22 22l3-15 3 15M33 22l4-10 3 10" fill="#fff"/>',
+  coldsnap: '<circle cx="24" cy="24" r="16" fill="none" stroke="#fff" stroke-width="4"/><path d="M24 12v12l8 6" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M40 6l-4 6M44 14l-6 2" stroke="#fff" stroke-width="3"/>',
+  glacial: '<circle cx="24" cy="30" r="12" fill="#fff"/><path d="M24 4v10M14 8l4 7M34 8l-4 7" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M18 30h12M24 24v12" stroke="#4CC3FF" stroke-width="3"/>',
+  lucky: '<circle cx="17" cy="17" r="8" fill="#fff"/><circle cx="31" cy="17" r="8" fill="#fff"/><circle cx="17" cy="31" r="8" fill="#fff"/><circle cx="31" cy="31" r="8" fill="#fff"/>',
+  jackpot: '<rect x="6" y="10" width="36" height="28" rx="6" fill="#fff"/><path d="M13 18l8 12M21 18l-8 12" stroke="#4D8BFF" stroke-width="3.5" stroke-linecap="round"/><path d="M35 17h-8l-1 6c4-2 9 0 9 4s-5 6-9 3" stroke="#4D8BFF" stroke-width="3" fill="none" stroke-linecap="round"/>',
+  fork: '<path d="M24 42V24M24 24L12 8M24 24l12-16" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/><circle cx="12" cy="8" r="4" fill="#fff"/><circle cx="36" cy="8" r="4" fill="#fff"/>',
+  magnetgate: '<rect x="8" y="8" width="6" height="32" rx="3" fill="#fff"/><rect x="34" y="8" width="6" height="32" rx="3" fill="#fff"/><path d="M18 24h12M25 19l5 5-5 5" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>',
+  momentum: '<path d="M8 34l12-10-12-10M22 34l12-10-12-10" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="40" cy="24" r="4" fill="#fff"/>',
+  tri: '<rect x="6" y="12" width="8" height="24" rx="4" fill="#fff"/><rect x="20" y="6" width="8" height="30" rx="4" fill="#fff"/><rect x="34" y="12" width="8" height="24" rx="4" fill="#fff"/><rect x="4" y="36" width="40" height="6" rx="3" fill="#fff"/>',
+  echo: '<circle cx="18" cy="24" r="8" fill="#fff"/><path d="M28 14a14 14 0 0 1 0 20M34 9a20 20 0 0 1 0 30" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>',
+  bloodlust: '<path d="M24 6c7 10 12 16 12 23a12 12 0 0 1-24 0c0-7 5-13 12-23z" fill="#fff"/><path d="M19 30a5 5 0 0 0 5 5" stroke="#ff5a6a" stroke-width="3" fill="none"/>',
+  coupon: '<path d="M6 14h36v7a4 4 0 0 0 0 8v7H6v-7a4 4 0 0 0 0-8z" fill="#fff"/><path d="M18 30l12-12" stroke="#7C86AE" stroke-width="3"/><circle cx="19" cy="19" r="2.5" fill="#7C86AE"/><circle cx="29" cy="29" r="2.5" fill="#7C86AE"/>',
+  thunder: '<path d="M14 22a10 10 0 0 1 10-12 10 10 0 0 1 10 8 7 7 0 0 1 0 14H14a6 6 0 0 1 0-10z" fill="#fff"/><path d="M26 30l-5 8h5l-3 7" stroke="#A866FF" stroke-width="3" fill="none"/>',
+  recycler: '<path d="M24 8a16 16 0 1 1-15 10" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M4 12l6 8 8-5z" fill="#fff"/>',
+  overflow: '<path d="M8 20h32v18a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4z" fill="#fff"/><circle cx="18" cy="13" r="4" fill="#fff"/><circle cx="28" cy="10" r="4" fill="#fff"/><circle cx="35" cy="15" r="3" fill="#fff"/>',
+  veteran: '<path d="M24 6l5 10 11 2-8 8 2 11-10-5-10 5 2-11-8-8 11-2z" fill="#fff"/>',
+  twinchamp: '<path d="M4 30l3-14 5 6 4-10 4 10 5-6 3 14z" fill="#fff"/><path d="M20 40l3-14 5 6 4-10 4 10 5-6 3 14z" fill="#fff" opacity=".8"/>',
+  bigbang: '<path d="M24 4l4 12 12-6-6 12 12 4-12 4 6 12-12-6-4 12-4-12-12 6 6-12-12-4 12-4-6-12 12 6z" fill="#fff"/>',
+  laststand: '<path d="M24 6l15 6v10c0 10-7 17-15 20-8-3-15-10-15-20V12z" fill="#fff"/><path d="M26 13l-7 12h6l-3 10 9-14h-6z" fill="#F2557A"/>',
+  secondwind: '<path d="M24 38s-13-8-16-16c-2-6 2-12 8-12 3 0 6 2 8 5 2-3 5-5 8-5 6 0 10 6 8 12-3 8-16 16-16 16z" fill="#fff"/><path d="M38 4v8M34 8h8" stroke="#fff" stroke-width="3"/>',
+  thorns: '<path d="M4 40h40L38 28l-4 6-4-14-4 12-4-18-4 18-4-12-4 14-4-6z" fill="#fff"/>',
+  vampire: '<path d="M8 12c6 4 26 4 32 0-2 14-8 22-16 28-8-6-14-14-16-28z" fill="#fff"/><path d="M16 18l3 9 3-9M26 18l3 9 3-9" fill="#ff5a6a"/>',
+};
+
+export function itemColor(item) {
+  return item.tags.length ? TAGS[item.tags[0]].color : '#7C86AE';
+}
+
+export function iconSvg(item, size = 48) {
+  const c1 = itemColor(item);
+  const c2 = item.tags[1] ? TAGS[item.tags[1]].color : c1;
+  const gid = 'g' + item.id;
+  return `<svg viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
+    <rect x="1" y="1" width="46" height="46" rx="12" fill="url(#${gid})"/>
+    <rect x="1" y="1" width="46" height="22" rx="12" fill="#fff" opacity=".14"/>
+    <g transform="translate(4 4) scale(.833)">${G[item.id] || ''}</g></svg>`;
+}

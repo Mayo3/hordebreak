@@ -1,0 +1,1 @@
+{"name":"hordebreak","version":"0.1.0","private":true,"type":"module","scripts":{"sim":"node tools/sim.mjs"}}

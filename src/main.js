@@ -1,0 +1,684 @@
+// Game flow, meta progression (unlocks), input, HUD and screens.
+import {
+  W, CANNON_Y, LEAK_Y, FORT_Y, FLOORS, ROOMS, BOSSES, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
+  advanceRoom, roomDef, autoAim, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
+} from './sim.js';
+import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT } from './items.js';
+import { draw, FX } from './render.js';
+import { initAudio, sfx, setMuted, isMuted } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const stageEl = $('stage'), canvas = $('game'), ctx = canvas.getContext('2d');
+
+// ---------- save / meta ----------
+const SAVE_KEY = 'hordebreak.v2';
+const DEFAULT_SAVE = { best: 0, runs: 0, wins: 0, losses: 0, kills: 0, shopBuys: 0, seen: [], unlocked: [], floorsUnlocked: 3, muted: false, current: null };
+const save = (() => {
+  try { return Object.assign({}, DEFAULT_SAVE, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); }
+  catch { return { ...DEFAULT_SAVE }; }
+})();
+const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } };
+const markSeen = (ids) => { let ch = false; for (const id of ids) if (!save.seen.includes(id)) { save.seen.push(id); ch = true; } if (ch) persist(); };
+const isUnlocked = (id) => !LOCKED_AT_START.includes(id) || save.unlocked.includes(id);
+setMuted(save.muted);
+
+// ---------- layout ----------
+let scale = 1;
+function layout() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  scale = Math.min(vw / W, vh / 960);
+  stageEl.style.transform = `translate(-50%, -50%) scale(${scale})`;
+  const k = Math.min(3, scale * (window.devicePixelRatio || 1));
+  canvas.width = Math.round(W * k); canvas.height = Math.round(960 * k);
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+}
+window.addEventListener('resize', layout);
+layout();
+
+// ---------- state ----------
+let mode = 'title';      // title | map | play | draft | shop | over | paused | codex | seed
+let run = null, st = null, fx = new FX();
+let demo = null;
+let timeScale = 1, slowT = 0, endTimer = 0, loseSlowDone = false;
+let hintShown = false;
+const input = { aimX: W / 2, firing: false, surge: false };
+
+// ---------- input ----------
+let drag = null;
+stageEl.addEventListener('pointerdown', (e) => {
+  initAudio();
+  if (mode !== 'play' || e.target.closest('button')) return;
+  const p = toLocal(e);
+  drag = { id: e.pointerId, x0: p.x, aim0: st ? st.cannon.x : W / 2 };
+  input.firing = true;
+  try { stageEl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  hideHint();
+});
+stageEl.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const p = toLocal(e);
+  input.aimX = Math.max(40, Math.min(W - 40, drag.aim0 + (p.x - drag.x0) * 1.2));
+});
+const endDrag = (e) => { if (drag && e.pointerId === drag.id) { drag = null; input.firing = false; } };
+stageEl.addEventListener('pointerup', endDrag);
+stageEl.addEventListener('pointercancel', endDrag);
+function toLocal(e) { const r = stageEl.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
+function hideHint() { if (hintShown) { $('hint').classList.add('hidden'); hintShown = false; } }
+
+const keys = new Set();
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') { if (e.code === 'Enter') $('seedGo').click(); return; }
+  initAudio();
+  keys.add(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'paused') resume(); }
+  if (e.code === 'KeyE' || e.code === 'ShiftLeft') input.surge = true;
+  if (mode === 'play' && (e.code === 'Space' || e.code.startsWith('Arrow'))) hideHint();
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('blur', () => { keys.clear(); if (mode === 'play') pause(); });
+$('surgeBtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); initAudio(); input.surge = true; });
+document.addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) sfx.click(); });
+
+// ---------- screens ----------
+function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); }
+function hud(on) { $('hud').classList.toggle('hidden', !on); $('bottomHud').classList.toggle('hidden', !on); }
+
+function titleScreen() {
+  mode = 'title';
+  hud(false);
+  const stats = [];
+  if (save.runs) stats.push(`<span>BEST FLOOR ${save.best}</span>`, `<span>WINS ${save.wins}</span>`);
+  stats.push(`<span>FLOORS ${save.floorsUnlocked}/${FLOORS.length}</span>`, `<span>ITEMS ${ITEMS.filter((i) => isUnlocked(i.id)).length}/${ITEMS.length}</span>`);
+  $('titleStats').innerHTML = stats.join('');
+  $('continueBtn').style.display = save.current ? '' : 'none';
+  show('titleScreen');
+  startDemo();
+}
+
+function startDemo() {
+  const r = newRun(randomSeed(), { floorsMax: 3 });
+  for (const id of ['twin', 'hotglass', 'ember', 'mitosis']) addItem(r, id);
+  r.coreHp = r.coreMax = 9999;
+  demo = { run: r, st: null, aim: W / 2 };
+  nextDemoRoom();
+}
+function nextDemoRoom() {
+  const r = demo.run;
+  r.floor = Math.floor(Math.random() * 3);
+  r.room = [0, 1, 3][Math.floor(Math.random() * 3)];
+  r.coreHp = 9999;
+  demo.st = newStage(r);
+  fx = new FX();
+}
+
+const syncSound = () => { for (const b of [$('soundBtn'), $('soundBtn2')]) b.textContent = 'SOUND: ' + (isMuted() ? 'OFF' : 'ON'); };
+for (const b of [$('soundBtn'), $('soundBtn2')]) b.onclick = () => { setMuted(!isMuted()); save.muted = isMuted(); persist(); syncSound(); };
+syncSound();
+
+$('playBtn').onclick = () => startRun('normal');
+$('dailyBtn').onclick = () => startRun('daily', dailySeed());
+$('seedBtn').onclick = () => { mode = 'seed'; show('seedScreen'); setTimeout(() => $('seedInput').focus(), 300); };
+$('seedBack').onclick = () => titleScreen();
+$('seedGo').onclick = () => { const v = $('seedInput').value.trim(); if (v) startRun('seeded', strToSeed(v)); };
+$('continueBtn').onclick = () => {
+  if (!save.current) return;
+  try { run = deserializeRun(save.current); } catch { save.current = null; persist(); return titleScreen(); }
+  initAudio(); demo = null; renderStrip(); openMap();
+};
+$('againBtn').onclick = () => startRun(run && run.kind !== 'normal' ? run.kind : 'normal', run && run.kind === 'seeded' ? run.seed : run && run.kind === 'daily' ? dailySeed() : undefined);
+$('menuBtn').onclick = () => titleScreen();
+$('codexBtn').onclick = () => openCodex();
+$('codexBack').onclick = () => titleScreen();
+$('pauseBtn').onclick = () => pause();
+$('resumeBtn').onclick = () => resume();
+$('quitBtn').onclick = () => endRun(false, true);
+$('goBtn').onclick = () => enterRoom();
+$('mapMenuBtn').onclick = () => { saveCurrent(); titleScreen(); };
+
+function startRun(kind, seed) {
+  initAudio();
+  const fixed = kind !== 'normal';
+  // Seeded and daily runs use every item and floor so a seed means the same thing for everyone.
+  run = newRun(seed !== undefined ? seed : randomSeed(), {
+    floorsMax: fixed ? FLOORS.length : save.floorsUnlocked,
+    pool: fixed ? ITEMS.map((i) => i.id) : ITEMS.filter((i) => isUnlocked(i.id)).map((i) => i.id),
+    custom: kind === 'seeded', daily: kind === 'daily',
+  });
+  run.kind = kind;
+  run.newUnlocks = [];
+  demo = null;
+  save.runs++; persist();
+  renderStrip();
+  openMap();
+}
+
+function saveCurrent() { if (run && mode !== 'over') { save.current = serializeRun(run); persist(); } }
+
+// ---------- floor map ----------
+const NODE_ICON = {
+  battle: '<svg viewBox="0 0 24 24"><path d="M4 20l6-6M14 4h6v6L9 21l-6-6z"/></svg>',
+  treasure: '<svg viewBox="0 0 24 24"><path d="M3 10a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v1H3zM3 12h18v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><rect x="10" y="10" width="4" height="5" rx="1" fill="#1D2147"/></svg>',
+  elite: '<svg viewBox="0 0 24 24"><path d="M12 2C7 2 4 5.5 4 10c0 3 1.5 5 3 6v3a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3c1.5-1 3-3 3-6 0-4.5-3-8-8-8z"/><circle cx="9" cy="11" r="2" fill="#1D2147"/><circle cx="15" cy="11" r="2" fill="#1D2147"/></svg>',
+  shop: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2" stroke="#fff" stroke-width="2" fill="#fff"/></svg>',
+  boss: '<svg viewBox="0 0 24 24"><path d="M3 18l2-11 4 4 3-7 3 7 4-4 2 11z"/><rect x="3" y="19" width="18" height="3" rx="1"/></svg>',
+};
+const ROOM_LABEL = { battle: 'Battle', treasure: 'Treasure', elite: 'Elite', shop: 'Shop', boss: 'Boss' };
+
+function openMap() {
+  mode = 'map';
+  hud(false);
+  saveCurrent();
+  const f = FLOORS[run.floor];
+  $('mapKicker').textContent = `FLOOR ${run.floor + 1} / ${run.floorsMax}` + (run.daily ? ' · DAILY' : run.custom ? ' · SEEDED' : '');
+  $('mapTitle').textContent = f.name.toUpperCase();
+  $('floorTrack').innerHTML = FLOORS.map((_, i) => `<span class="${i < run.floor ? 'done' : i === run.floor ? 'cur' : i >= run.floorsMax ? 'locked' : ''}"></span>`).join('');
+  const path = $('mapPath');
+  path.innerHTML = `<div class="fill" style="width:0"></div>` + ROOMS.map((t, i) => {
+    const cls = i < run.room ? 'done' : i === run.room ? 'next' : '';
+    const label = i === run.room ? ROOM_LABEL[t] : '';
+    return `<div class="node ${t} ${cls}">${NODE_ICON[t]}<span class="nl">${label}</span></div>`;
+  }).join('');
+  requestAnimationFrame(() => { const fill = path.querySelector('.fill'); fill.style.width = `calc(${(run.room / (ROOMS.length - 1)) * 100}% - ${run.room ? 60 * run.room / (ROOMS.length - 1) : 0}px)`; });
+  const def = roomDef(run);
+  const nextTxt = {
+    battle: ['Battle', 'Break the fort. Coins for the shop.'],
+    treasure: ['Treasure Room', 'Pick 1 of 3 items. Free!'],
+    elite: ['Elite Fort', 'Tougher enemies. Big coin reward.'],
+    shop: ['Shop', 'Spend coins on items and repairs.'],
+    boss: [`Boss: ${def.boss ? BOSSES[def.boss].name : ''}`, def.boss ? BOSSES[def.boss].tip + ' · Rare item reward' : ''],
+  }[def.type];
+  $('mapNext').innerHTML = `${nextTxt[0]}<small>${nextTxt[1]}</small>`;
+  $('mapCore').textContent = `${run.coreHp}/${run.coreMax}`;
+  $('mapCoins').textContent = run.coins;
+  renderOwned($('mapItems'), false);
+  $('goBtn').textContent = def.type === 'boss' ? 'FIGHT!' : def.type === 'treasure' ? 'OPEN' : def.type === 'shop' ? 'ENTER' : 'GO!';
+  show('mapScreen');
+}
+
+function enterRoom() {
+  const type = ROOMS[run.room];
+  if (type === 'treasure') openDraft('treasure');
+  else if (type === 'shop') openShop();
+  else startStage();
+}
+
+function finishRoom() {
+  const won = advanceRoom(run);
+  if (won) return endRun(true);
+  openMap();
+}
+
+// ---------- combat ----------
+function startStage() {
+  st = newStage(run);
+  fx = new FX();
+  input.aimX = W / 2; input.firing = false; input.surge = false; drag = null;
+  timeScale = 1; slowT = 0; endTimer = 0; loseSlowDone = false;
+  mode = 'play';
+  show(null);
+  hud(true);
+  $('stageNum').textContent = `${run.floor + 1}-${run.room + 1}`;
+  updateHud(true);
+  const def = st.def;
+  const kick = def.type === 'boss' ? 'BOSS' : def.type === 'elite' ? 'ELITE' : `FLOOR ${def.floor + 1} · ROOM ${def.room + 1}`;
+  banner(kick, def.name.toUpperCase(), def.boss ? BOSSES[def.boss].tip : def.type === 'elite' ? 'Tougher enemies, bigger reward' : '', def.type);
+  hintShown = true; hideHint();
+  if (run.floor === 0 && run.room === 0 && save.runs <= 3) { $('hint').classList.remove('hidden'); hintShown = true; }
+}
+
+function roomWon() {
+  const def = st.def;
+  const reward = roomReward(run);
+  gainCoins(run, reward);
+  if (def.type === 'boss') {
+    run.coreHp = Math.min(run.coreMax, run.coreHp + 3);
+    run.bossesBeaten.push(def.floor);
+  }
+  updateHud();
+  checkUnlocks();
+  saveKillsLive();
+  if (def.type === 'boss') {
+    const last = run.floor + 1 >= run.floorsMax;
+    if (last) { advanceRoom(run); return endRun(true); }
+    openDraft('boss');
+    banner('+' + reward + ' COINS', 'BOSS DOWN!', '+3 Core', '', 1300, true);
+  } else {
+    banner('+' + reward + ' COINS', 'FORT DOWN!', '', '', 1100, true);
+    mode = 'cleared';
+    setTimeout(() => { if (mode === 'cleared') finishRoom(); }, 900);
+  }
+}
+
+let bannerTimer = 0;
+function banner(kicker, title, sub = '', type = '', ms = 1500, win = false) {
+  const b = $('banner');
+  $('bannerKicker').textContent = kicker;
+  $('bannerKicker').className = 'banner-kicker ' + (type || '');
+  $('bannerTitle').textContent = title;
+  $('bannerTitle').className = 'banner-title' + (win ? ' win' : '');
+  $('bannerSub').textContent = sub;
+  b.classList.add('hidden'); void b.offsetWidth; b.classList.remove('hidden');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.add('hidden'), ms);
+}
+
+let toastTimer = 0;
+const toastQueue = [];
+function toast(html, ms = 2600) {
+  toastQueue.push([html, ms]);
+  if (toastQueue.length === 1) nextToast();
+}
+function nextToast() {
+  const t = $('toast');
+  if (!toastQueue.length) return;
+  const [html, ms] = toastQueue[0];
+  t.innerHTML = html;
+  t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.classList.add('hidden'); toastQueue.shift(); setTimeout(nextToast, 350); }, ms);
+}
+
+function pause() {
+  if (mode !== 'play') return;
+  mode = 'paused'; input.firing = false; drag = null;
+  $('pauseSeed').textContent = 'SEED ' + seedToStr(run.seed);
+  renderOwned($('ownedList'), true);
+  show('pauseScreen');
+}
+function resume() { mode = 'play'; show(null); }
+
+// ---------- unlocks ----------
+const SET_UNLOCK = { gate: 'fork', fire: 'bigbang', swarm: 'recycler', titan: 'overflow', guard: 'vampire', storm: 'magnetgate', frost: 'permafrost' };
+const BOSS_UNLOCK = [['brood', 'queen'], ['colossus', 'twinchamp'], ['inferno', 'chain'], ['coldsnap', 'tri'], ['secondwind', 'jackpot']];
+
+function unlockItem(id) {
+  if (save.unlocked.includes(id) || !LOCKED_AT_START.includes(id)) return;
+  save.unlocked.push(id);
+  run.newUnlocks.push({ kind: 'item', id });
+  const it = ITEM_BY_ID[id];
+  toast(`<div class="t-k">NEW ITEM UNLOCKED</div><div class="t-t">${it.name.toUpperCase()}</div><div class="t-d">${UNLOCK_HINT[id]}</div>`, 2400);
+  sfx.set();
+}
+
+function checkUnlocks(atEnd = false) {
+  if (!run || run.kind !== 'normal') return;
+  for (const f of run.bossesBeaten) {
+    for (const id of BOSS_UNLOCK[f] || []) unlockItem(id);
+    if (f + 1 >= save.floorsUnlocked && save.floorsUnlocked < FLOORS.length) {
+      save.floorsUnlocked = f + 2;
+      run.newUnlocks.push({ kind: 'floor', floor: f + 1 });
+      toast(`<div class="t-k">NEW FLOOR UNLOCKED</div><div class="t-t">${FLOORS[f + 1].name.toUpperCase()}</div><div class="t-d">Your next runs go one floor deeper.</div>`, 2800);
+    }
+  }
+  for (const t of run.setsDone) if (SET_UNLOCK[t]) unlockItem(SET_UNLOCK[t]);
+  const kills = save.kills + run.totalKills - (run.killsSaved || 0);
+  if (kills >= 500) unlockItem('bloodlust');
+  if (kills >= 3000) unlockItem('echo');
+  if (save.shopBuys + run.shopBuys - (run.buysSaved || 0) >= 5) unlockItem('coupon');
+  if (run.flawlessFloors > 0) unlockItem('glass');
+  if (atEnd && save.losses >= 3) unlockItem('laststand');
+  persist();
+}
+// keep lifetime counters in the save as the run goes, so quitting doesn't lose them
+function saveKillsLive() {
+  if (!run || run.kind !== 'normal') return;
+  save.kills += run.totalKills - (run.killsSaved || 0); run.killsSaved = run.totalKills;
+  save.shopBuys += run.shopBuys - (run.buysSaved || 0); run.buysSaved = run.shopBuys;
+  persist();
+}
+
+// ---------- HUD ----------
+let lastCore = -1, lastCoins = -1, lastSurgeReady = false;
+function updateHud(force) {
+  if (!run) return;
+  if (force || run.coreHp !== lastCore) {
+    const pct = Math.max(0, run.coreHp / run.coreMax) * 100;
+    $('coreFill').style.width = pct + '%';
+    $('coreLag').style.width = pct + '%';
+    $('coreTxt').textContent = `${Math.max(0, run.coreHp)}/${run.coreMax}`;
+    if (!force && run.coreHp < lastCore) restartAnim($('core'), 'hit');
+    if (!force && run.coreHp > lastCore) restartAnim($('core'), 'heal');
+    lastCore = run.coreHp;
+  }
+  if (force || run.coins !== lastCoins) {
+    $('coinNum').textContent = run.coins;
+    if (!force) restartAnim($('coinPill'), 'bump');
+    lastCoins = run.coins;
+  }
+  if (st) {
+    $('surgeRing').style.strokeDashoffset = 276.5 * (1 - st.surge);
+    const ready = st.surge >= 1;
+    if (ready !== lastSurgeReady) { $('surgeBtn').classList.toggle('ready', ready); lastSurgeReady = ready; }
+  }
+}
+function restartAnim(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+
+function renderStrip() { $('itemStrip').innerHTML = run.items.slice(-9).map((id) => iconSvg(ITEM_BY_ID[id], 26)).join(''); }
+
+function renderOwned(el, withDesc) {
+  if (!run || !run.items.length) { el.innerHTML = '<div class="empty">No items yet</div>'; return; }
+  el.innerHTML = run.items.map((id) => {
+    const it = ITEM_BY_ID[id];
+    return withDesc ? `<div class="o">${iconSvg(it, 38)}<div><div class="t">${it.name}</div><div class="d">${it.desc}</div></div></div>` : `<div class="o">${iconSvg(it, 34)}</div>`;
+  }).join('') + (withDesc ? setsHtml() : '');
+}
+
+function setsHtml(inner = false) {
+  const c = tagCounts(run.items);
+  const chips = Object.entries(TAGS).map(([k, t]) => {
+    const n = Math.min(3, c[k] || 0);
+    return `<span class="set-chip ${n >= 3 ? 'on' : ''}" style="${n >= 3 ? `background:${t.color}` : n ? `box-shadow: inset 0 0 0 2px ${t.color}` : ''}">${t.set} ${n}/3</span>`;
+  }).join('');
+  return inner ? chips : `<div class="sets-row">${chips}</div>`;
+}
+
+// ---------- draft ----------
+const price = (it) => Math.round(RARITY[it.rarity].price * run.stats.discount);
+
+function cardHtml(it, extra = '') {
+  const c = tagCounts(run.items);
+  const rar = RARITY[it.rarity];
+  const chips = it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name} ${Math.min(3, (c[t] || 0) + 1)}/3</span>`).join('');
+  const completes = it.tags.filter((t) => (c[t] || 0) === 2).map((t) => TAGS[t].set);
+  return `<span class="rar" style="background:${rar.color}">${rar.name.toUpperCase()}</span>
+    <span class="ic">${iconSvg(it, 64)}</span>
+    <span class="body"><div class="nm">${it.name}</div><div class="ds">${it.desc}</div>
+    ${chips ? `<div class="chips">${chips}</div>` : ''}
+    ${completes.length ? `<div class="setnote">★ Completes ${completes.join(' & ')}!</div>` : ''}</span>${extra}`;
+}
+
+function openDraft(kind) {
+  mode = 'draft';
+  hud(false);
+  const opts = draftOptions(run, kind);
+  markSeen(opts);
+  $('draftKicker').textContent = kind === 'boss' ? 'BOSS REWARD' : 'TREASURE ROOM';
+  $('draftKicker').className = 'screen-kicker ' + (kind === 'boss' ? 'boss' : '');
+  const box = $('cards');
+  box.innerHTML = '';
+  opts.forEach((id, i) => {
+    const it = ITEM_BY_ID[id];
+    const b = document.createElement('button');
+    b.className = 'card ' + it.rarity;
+    b.innerHTML = cardHtml(it);
+    b.style.animationDelay = (0.12 + i * 0.12) + 's';
+    b.onclick = () => pickItem(id, b);
+    box.appendChild(b);
+    requestAnimationFrame(() => b.classList.add('in'));
+    sfx.card(i);
+  });
+  if (!opts.length) setTimeout(finishRoom, 600);
+  $('draftSets').innerHTML = setsHtml(true);
+  show('draftScreen');
+}
+
+let picking = false;
+function pickItem(id, el) {
+  if (picking) return;
+  picking = true;
+  for (const c of $('cards').children) {
+    c.style.animationDelay = '0s';
+    c.classList.remove('in');
+    c.style.opacity = 1;
+    c.classList.add(c === el ? 'chosen' : 'gone');
+  }
+  const fresh = addItem(run, id);
+  sfx.pick();
+  renderStrip();
+  setTimeout(() => {
+    picking = false;
+    if (fresh.length) announceSets(fresh);
+    checkUnlocks();
+    finishRoom();
+  }, 620);
+}
+
+function announceSets(tags) {
+  sfx.set();
+  for (const k of tags) {
+    const t = TAGS[k];
+    toast(`<div class="t-k">SET COMPLETE</div><div class="t-t" style="color:${t.color}">${t.set.toUpperCase()}</div><div class="t-d">${t.bonus}</div>`, 3000);
+  }
+}
+
+// ---------- shop ----------
+let shopOffers = [];
+function openShop() {
+  mode = 'shop';
+  hud(false);
+  $('shopStage').textContent = `${run.floor + 1}-${run.room + 1}`;
+  $('shopTitle').textContent = 'SHOP';
+  shopOffers = draftOptions(run, 'shop', 3).map((id) => ({ id, sold: false }));
+  markSeen(shopOffers.map((o) => o.id));
+  run.healBought = 0;
+  renderShop(true);
+  show('shopScreen');
+}
+
+function renderShop(animate) {
+  $('shopCoins').textContent = run.coins;
+  const list = $('shopList');
+  list.innerHTML = '';
+  const healPrice = Math.round((20 + run.healBought * 10) * run.stats.discount);
+  const heal = document.createElement('button');
+  heal.className = 'card' + (run.coreHp >= run.coreMax ? ' sold' : '') + (run.coins < healPrice ? ' cant' : '');
+  heal.innerHTML = `<span class="ic"><svg viewBox="0 0 48 48" width="56" height="56"><rect x="1" y="1" width="46" height="46" rx="12" fill="#FF5A6A"/><path d="M24 36s-11-6.8-13.7-13.6C8.2 17.3 11.5 12 16.6 12c2.9 0 5.2 1.6 7.4 4.4 2.1-2.8 4.4-4.4 7.4-4.4 5.1 0 8.4 5.3 6.3 10.4C35 29.2 24 36 24 36z" fill="#fff"/></svg></span>
+    <span class="body"><div class="nm">Repair Core</div><div class="ds">Heal 5 Core HP (${run.coreHp}/${run.coreMax}).</div></span>
+    <span class="price"><i class="coin-ico"></i>${healPrice}</span>`;
+  heal.onclick = () => {
+    if (run.coins < healPrice || run.coreHp >= run.coreMax) return nope(heal);
+    run.coins -= healPrice; run.healBought++;
+    run.coreHp = Math.min(run.coreMax, run.coreHp + 5);
+    sfx.heal(); renderShop();
+  };
+  list.appendChild(heal);
+  shopOffers.forEach((o) => {
+    const it = ITEM_BY_ID[o.id];
+    const p = price(it);
+    const b = document.createElement('button');
+    b.className = `card ${it.rarity}` + (o.sold ? ' sold' : '') + (run.coins < p ? ' cant' : '');
+    b.innerHTML = cardHtml(it, `<span class="price"><i class="coin-ico"></i>${p}</span>`);
+    b.onclick = () => {
+      if (o.sold || run.coins < p) return nope(b);
+      run.coins -= p; o.sold = true; run.shopBuys++;
+      const fresh = addItem(run, o.id);
+      sfx.pick(); renderStrip();
+      if (fresh.length) announceSets(fresh);
+      checkUnlocks();
+      renderShop();
+    };
+    list.appendChild(b);
+  });
+  for (const [i, c] of [...list.children].entries()) {
+    if (animate) { c.style.animationDelay = (0.1 + i * 0.08) + 's'; c.classList.add('in'); } else c.style.opacity = 1;
+  }
+  const rp = Math.round((10 + run.shopRerolls * 5) * run.stats.discount);
+  $('rerollBtn').textContent = `REROLL ${rp}`;
+  $('rerollBtn').disabled = run.coins < rp;
+}
+function nope(el) { el.animate([{ transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(-4px)' }, { transform: 'none' }], { duration: 300 }); }
+$('rerollBtn').onclick = () => {
+  const rp = Math.round((10 + run.shopRerolls * 5) * run.stats.discount);
+  if (run.coins < rp) return;
+  run.coins -= rp; run.shopRerolls++;
+  shopOffers = draftOptions(run, 'shop', 3).map((id) => ({ id, sold: false }));
+  markSeen(shopOffers.map((o) => o.id));
+  renderShop(true);
+};
+$('leaveShopBtn').onclick = () => { renderStrip(); finishRoom(); };
+
+// ---------- end ----------
+function endRun(won, quit = false) {
+  const normal = run.kind === 'normal';
+  const reachedFloor = Math.min(run.floorsMax, run.floor + (won ? 0 : 1));
+  if (normal) {
+    if (!won && !quit) save.losses++;
+    if (won) save.wins++;
+    save.best = Math.max(save.best, won ? run.floorsMax : run.floor + 1);
+    saveKillsLive();
+    checkUnlocks(true);
+  }
+  mode = 'over';
+  hud(false);
+  save.current = null;
+  markSeen(run.items);
+  persist();
+  $('overTitle').textContent = won ? 'VICTORY!' : quit ? 'RUN ENDED' : 'DEFEATED';
+  $('overTitle').className = 'over-title' + (won ? ' win' : '');
+  const sets = activeSets(run.items).map((t) => TAGS[t].set);
+  const def = run.floor < FLOORS.length ? roomDef(run) : null;
+  $('overSub').textContent = won ? (run.floorsMax < FLOORS.length ? `You cleared all ${run.floorsMax} floors!` : 'The Heart has fallen!')
+    : def ? `Fell on floor ${run.floor + 1}, room ${run.room + 1}: ${def.name}` : '';
+  $('overStats').innerHTML = `<div><b>${won ? run.floorsMax : run.floor + 1}</b><span>FLOOR</span></div><div><b>${run.totalKills}</b><span>KILLS</span></div><div><b>${sets.length}</b><span>${sets.length ? sets.join(', ').toUpperCase() : 'SETS'}</span></div>`;
+  renderOwned($('overItems'), false);
+  $('overUnlocks').innerHTML = (run.newUnlocks || []).map((u) => u.kind === 'floor'
+    ? `<div class="u"><div><div class="k">NEW FLOOR</div><div class="n">${FLOORS[u.floor].name}</div></div></div>`
+    : `<div class="u">${iconSvg(ITEM_BY_ID[u.id], 34)}<div><div class="k">NEW ITEM</div><div class="n">${ITEM_BY_ID[u.id].name}</div></div></div>`).join('');
+  $('overSeed').textContent = (run.daily ? 'DAILY · ' : run.custom ? 'SEEDED · ' : '') + 'SEED ' + seedToStr(run.seed) + (normal ? '' : ' · no unlocks');
+  $('againBtn').textContent = won ? 'PLAY AGAIN' : 'TRY AGAIN';
+  show('overScreen');
+  if (won) { fx.confettiBurst(); sfx.set(); }
+  void reachedFloor;
+}
+
+// ---------- codex ----------
+function openCodex() {
+  mode = 'codex';
+  show('codexScreen');
+  $('codexCount').textContent = `${save.seen.length} discovered · ${ITEMS.filter((i) => isUnlocked(i.id)).length}/${ITEMS.length} unlocked`;
+  const grid = $('codexGrid');
+  grid.innerHTML = '';
+  for (const it of ITEMS) {
+    const b = document.createElement('button');
+    const unlocked = isUnlocked(it.id), seen = unlocked && save.seen.includes(it.id);
+    b.className = seen ? '' : unlocked ? 'unk' : 'lock';
+    b.innerHTML = seen ? iconSvg(it, 56) : unlocked ? '?' : '🔒';
+    b.onclick = () => {
+      $('codexDetail').innerHTML = seen
+        ? `${it.name} <span class="chip" style="background:${RARITY[it.rarity].color}">${RARITY[it.rarity].name}</span> ${it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name}</span>`).join(' ')}<small>${it.desc}</small>`
+        : unlocked ? 'Undiscovered<small>Find this item in a run to learn what it does.</small>'
+          : `Locked<small>${UNLOCK_HINT[it.id]}</small>`;
+    };
+    grid.appendChild(b);
+  }
+  $('codexDetail').textContent = 'Tap an item';
+}
+
+// ---------- events → juice ----------
+const C = { mint: '#35E0B8', coral: '#FF6A4D', gold: '#FFC83D', fire: '#FF8A2E', white: '#FFFFFF', storm: '#B57CFF', blue: '#8FB4FF', green: '#22C97E', ice: '#9BE3FF' };
+function handleEvents(s, live) {
+  for (const e of s.events) {
+    switch (e.t) {
+      case 'shot': if (live) sfx.shot(); fx.burst(e.x, e.y - 10, C.mint, 2, 80, 3, 0.25); break;
+      case 'gate': if (live) sfx.gate(); if (Math.random() < 0.35) fx.burst(e.x, e.y, e.div ? C.coral : C.blue, 2, 90, 3, 0.3); break;
+      case 'pdie': fx.burst(e.x, e.y, e.burn ? C.fire : e.frost ? C.ice : C.mint, 4, 110, 3.5, 0.4); if (live) sfx.pop(); break;
+      case 'edie': fx.burst(e.x, e.y, e.type === 'warded' ? C.storm : C.coral, e.cause === 'end' ? 8 : 5, e.cause === 'end' ? 240 : 120, 4, 0.45); if (live) sfx.pop(); break;
+      case 'clash': if (live) sfx.clash(); break;
+      case 'boom': {
+        const col = e.cause === 'enemy' ? C.storm : e.cause === 'ice' ? C.ice : e.cause === 'thorn' ? '#F2557A' : C.fire;
+        fx.ring(e.x, e.y, e.r, col, 0.35, 6); fx.burst(e.x, e.y, col, 6, 160, 4, 0.4); if (live) sfx.boom();
+        break;
+      }
+      case 'chill': if (e.r > 100 || Math.random() < 0.4) fx.ring(e.x, e.y, Math.min(e.r, 260), C.ice, 0.4, 4); break;
+      case 'freeze': fx.flash = 0.35; fx.text(W / 2, 520, 'FREEZE!', C.ice, 34); if (live) sfx.zap(); break;
+      case 'zap': fx.zap(e.pts); if (live) sfx.zap(); break;
+      case 'strike': fx.zap([[e.x + 20, 0], [e.x, e.y]]); fx.ring(e.x, e.y, 50, C.storm, 0.3, 6); fx.addShake(3); break;
+      case 'warnCol': if (live) sfx.warn(); break;
+      case 'column': fx.addShake(7); fx.burst(e.x, 600, C.storm, 14, 260, 5, 0.5); if (live) { sfx.zap(); sfx.boom(); vibrate(30); } break;
+      case 'burst': fx.addShake(4); break;
+      case 'lucky': fx.text(e.x, e.y - 24, 'LUCKY!', '#5CFF9D', 22); break;
+      case 'secondwind': if (live) { toast('<div class="t-k">SECOND WIND</div><div class="t-t" style="color:#5CFF9D">STILL STANDING!</div>', 2000); sfx.heal(); fx.flash = 0.6; } break;
+      case 'fortHit':
+        fx.burst(e.x, FORT_Y, C.white, e.big ? 12 : 2, e.big ? 220 : 120, 4, 0.35);
+        if (e.big) { fx.text(e.x, FORT_Y + 10, '-' + Math.round(e.dmg), C.gold, 30); fx.addShake(6); }
+        if (live) sfx.fortHit(e.big);
+        break;
+      case 'fortDown':
+        fx.flash = 1; fx.addShake(18);
+        for (let i = 0; i < 10; i++) fx.burst(40 + i * 50, 60 + Math.random() * 100, i % 2 ? C.coral : C.gold, 14, 320, 6, 0.9, 400);
+        fx.confettiBurst();
+        if (live) { sfx.fortDown(); vibrate([40, 40, 80]); timeScale = 0.25; slowT = 0.9; }
+        break;
+      case 'leak':
+        fx.addShake(10); fx.vignette = 1; fx.text(e.x, LEAK_Y - 14, '-' + e.dmg, '#FF5A6A', 30);
+        fx.burst(e.x, LEAK_Y, '#FF5A6A', 10, 200, 5, 0.5);
+        if (live) { sfx.leak(); vibrate(60); }
+        break;
+      case 'block': fx.ring(e.x, LEAK_Y, 40, '#1FB8D6', 0.4, 6); fx.text(e.x, LEAK_Y - 14, 'BLOCKED', '#7FF0FF', 20); if (live) sfx.block(); break;
+      case 'coin': fx.text(e.x, e.y - 20, '+' + e.n, C.gold, 22); if (live) sfx.coin(); break;
+      case 'champ': fx.ring(e.x, CANNON_Y - 40, 90, C.gold, 0.5, 8); fx.text(e.x, CANNON_Y - 100, 'CHAMPION!', C.gold, 32, 1.1); fx.addShake(5); if (live) sfx.champ(); break;
+      case 'warn': if (live) sfx.warn(); break;
+      case 'shock': fx.addShake(8); if (live) { sfx.shock(); vibrate(30); } break;
+      case 'split': if (Math.random() < 0.5) fx.burst(e.x, e.y, C.green, 2, 70, 3, 0.3); break;
+      case 'pod': fx.ring(e.x, e.y, 46, C.green, 0.35, 5); fx.burst(e.x, e.y, C.green, 8, 160, 4, 0.4); break;
+      case 'heal': fx.text(70, LEAK_Y + 6, '+1', '#5CFF9D', 24); if (live) sfx.heal(); break;
+      case 'enrage': if (live) toast('<div class="t-k">THE FORT IS</div><div class="t-t" style="color:#FF6A4D">ENRAGED</div><div class="t-d">More enemies every second. Break it fast!</div>', 2200); break;
+    }
+  }
+  s.events.length = 0;
+}
+function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch { /* ignore */ } }
+
+// ---------- loop ----------
+const DT = 1 / 60;
+let acc = 0, lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const real = Math.min(0.1, (now - lastT) / 1000);
+  lastT = now;
+  const tsec = now / 1000;
+  if (slowT > 0) { slowT -= real; if (slowT <= 0) timeScale = 1; }
+
+  if (mode === 'title' && demo) {
+    const d = demo;
+    d.aim += (autoAim(d.st) - d.aim) * 0.08;
+    acc += real;
+    let n = 0;
+    while (acc >= DT && n++ < 4) { acc -= DT; step(d.st, DT, { aimX: d.aim, firing: true, surge: d.st.surge >= 1 }); handleEvents(d.st, false); }
+    if (n >= 4) acc = 0;
+    if (d.st.result && d.st.endT > 1.5) nextDemoRoom();
+    fx.update(real);
+    draw(ctx, d.st, fx, tsec);
+    return;
+  }
+
+  if (st && (mode === 'play' || mode === 'cleared')) {
+    if (keys.has('ArrowLeft') || keys.has('KeyA')) input.aimX = Math.max(40, input.aimX - 520 * real);
+    if (keys.has('ArrowRight') || keys.has('KeyD')) input.aimX = Math.min(W - 40, input.aimX + 520 * real);
+    const kbFire = keys.has('Space') || keys.has('ArrowUp') || keys.has('KeyW');
+    const inp = { aimX: input.aimX, firing: input.firing || kbFire, surge: input.surge };
+    acc += real * timeScale;
+    let n = 0;
+    while (acc >= DT && n++ < 5) {
+      acc -= DT;
+      step(st, DT, inp);
+      inp.surge = false; input.surge = false;
+      handleEvents(st, true);
+    }
+    if (n >= 5) acc = 0;
+    if (st.result && !endTimer) endTimer = 0.0001;
+    if (endTimer && mode === 'play') {
+      endTimer += real;
+      if (st.result === 'win' && endTimer > 1.6) roomWon();
+      else if (st.result === 'lose') {
+        if (!loseSlowDone) { loseSlowDone = true; timeScale = 0.3; slowT = 1.2; sfx.lose(); }
+        if (endTimer > 1.8) endRun(false);
+      }
+    }
+    updateHud();
+  }
+  fx.update(real * (mode === 'play' ? timeScale : 1));
+  if (st && mode !== 'title') draw(ctx, st, fx, tsec);
+}
+
+titleScreen();
+requestAnimationFrame(frame);
+
+// hooks for automated tests and screenshots
+window.__hb = {
+  get st() { return st; }, get run() { return run; }, get mode() { return mode; }, save,
+  startRun, enterRoom, input,
+  win() { if (st && !st.result) st.fort.hp = 0; },
+  lose() { if (run) run.coreHp = 0; },
+  give(id) { addItem(run, id); renderStrip(); },
+};
