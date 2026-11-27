@@ -30,6 +30,7 @@ async function play(ms) {
 }
 let boardShot = false;
 async function pickCard() {
+  if (!boardShot) await page.evaluate(() => { window.__hb.give('mitosis'); });
   await click('#cards .card'); await wait(900);
   if ((await mode()) === 'board') { if (!boardShot) { boardShot = true; await wait(500); await shot('06b-board'); } await click('#boardDone'); }
   await waitMode('map');
@@ -91,6 +92,8 @@ try {
   console.log('seed offers:', offers[0], '|', offers[1], '| same:', offers[0] === offers[1]);
   await click('#codexBtn'); await wait(700); await shot('14-codex');
   await click('#tabSets'); await wait(300); await shot('15-codex-sets');
+  await page.evaluate(() => { window.__hb.save.synergies.push('phoenix', 'thundergod'); });
+  await click('#tabSyn'); await wait(300); await shot('16-codex-syn');
 } catch (e) {
   errors.push('script: ' + e.message);
   await shot('zz-failure').catch(() => {});

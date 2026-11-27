@@ -3,7 +3,7 @@ import {
   W, CANNON_Y, LEAK_Y, FORT_Y, FLOORS, ROOMS, BOSSES, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
   advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
 } from './sim.js';
-import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT } from './items.js';
+import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies } from './items.js';
 import { draw, FX, THEMES } from './render.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 
@@ -12,7 +12,7 @@ const stageEl = $('stage'), canvas = $('game'), ctx = canvas.getContext('2d');
 
 // ---------- save / meta ----------
 const SAVE_KEY = 'hordebreak.v2';
-const DEFAULT_SAVE = { best: 0, runs: 0, wins: 0, losses: 0, kills: 0, shopBuys: 0, seen: [], unlocked: [], floorsUnlocked: 3, muted: false, current: null };
+const DEFAULT_SAVE = { synergies: [], best: 0, runs: 0, wins: 0, losses: 0, kills: 0, shopBuys: 0, seen: [], unlocked: [], floorsUnlocked: 3, muted: false, current: null };
 const save = (() => {
   try { return Object.assign({}, DEFAULT_SAVE, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); }
   catch { return { ...DEFAULT_SAVE }; }
@@ -347,6 +347,8 @@ function pause() {
   mode = 'paused'; input.firing = false; drag = null;
   $('pauseSeed').textContent = 'SEED ' + seedToStr(run.seed);
   renderOwned($('ownedList'), true);
+  const syns = activeSynergies(run.items, run.active);
+  if (syns.length) $('ownedList').insertAdjacentHTML('afterbegin', `<div id="pauseSyn" class="syn-list">${syns.map((x) => synHtml(SYN_BY_ID[x], true)).join('')}</div>`);
   const act = ITEM_BY_ID[run.active];
   if (act) $('ownedList').insertAdjacentHTML('afterbegin', `<div class="active-row">${iconSvg(act, 40)}<div><div class="t">ACTIVE: ${act.name}</div><div class="d">${act.desc}</div></div></div>`);
   const ownedTags = Object.keys(tagCounts(run.items));
@@ -471,13 +473,17 @@ function cardHtml(it, extra = '') {
   const c = tagCounts(run.items);
   const rar = RARITY[it.rarity];
   const owned = run.items.filter((x) => x === it.id).length;
+  const nowSyn = activeSynergies(run.items, run.active);
+  const withIt = it.active ? activeSynergies(run.items, it.id) : activeSynergies([...run.items, it.id], run.active);
+  const newSyn = withIt.filter((x) => !nowSyn.includes(x)).map((x) => SYN_BY_ID[x]);
+  const synNote = newSyn.length ? `<div class="synnote">✦ Synergy: ${newSyn.map((x) => x.name).join(' & ')}!${newSyn.map((x) => `<small>${x.desc}</small>`).join('')}</div>` : '';
   const repl = it.active && run.active && ITEM_BY_ID[run.active] ? `<div class="replaces">Replaces your ${ITEM_BY_ID[run.active].name}</div>` : '';
   const chips = (it.rune ? `<span class="chip rune">RUNE${owned ? ' · own ' + owned : ''}</span>` : '') + it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name} ${Math.min(3, (c[t] || 0) + (c[t] && owned ? 0 : 1))}/3</span>`).join('');
   const completes = it.tags.filter((t) => (c[t] || 0) === 2).map((t) => TAGS[t].set);
   return `<span class="rar" style="background:${rar.color}">${rar.name.toUpperCase()}</span>
     <span class="ic">${iconSvg(it, 64)}</span>
     <span class="body"><div class="nm">${it.name}</div><div class="ds">${it.desc}</div>
-    ${chips || it.active ? `<div class="chips">${it.active ? '<span class="chip active">ACTIVE · ' + it.charge + ' kills</span>' : ''}${chips}</div>` : ''}${repl}
+    ${chips || it.active ? `<div class="chips">${it.active ? '<span class="chip active">ACTIVE · ' + it.charge + ' kills</span>' : ''}${chips}</div>` : ''}${repl}${synNote}
     ${completes.length ? `<div class="setnote">★ Completes ${completes.join(' & ')}!${it.tags.filter((t) => (c[t] || 0) === 2).map((t) => `<small>${TAGS[t].bonus}</small>`).join('')}</div>` : ''}</span>${extra}`;
 }
 
@@ -526,10 +532,21 @@ function pickItem(id, el) {
   setTimeout(() => {
     picking = false;
     if (fresh.length) announceSets(fresh);
+    announceSyns();
     checkUnlocks();
     if (ITEM_BY_ID[id].rune) openBoard(finishRoom, id);
     else finishRoom();
   }, 620);
+}
+
+function announceSyns() {
+  for (const id of run.lastSyns || []) {
+    const sy = SYN_BY_ID[id];
+    if (!save.synergies.includes(id)) { save.synergies.push(id); persist(); }
+    sfx.set();
+    toast(`<div class="t-k">${sy.god ? 'GOD SYNERGY' : 'SYNERGY'}</div><div class="t-t" style="color:${sy.god ? '#FF7AA8' : '#FFC83D'}">${sy.name.toUpperCase()}</div><div class="t-d">${sy.desc}</div>`, 3400);
+  }
+  run.lastSyns = [];
 }
 
 function announceSets(tags) {
@@ -599,6 +616,7 @@ function renderShop(animate) {
       const fresh = addItem(run, o.id);
       sfx.pick(); renderStrip();
       if (fresh.length) announceSets(fresh);
+      announceSyns();
       checkUnlocks();
       renderShop();
     };
@@ -687,9 +705,21 @@ function codexTab(which) {
   $('codexDetail').style.display = sets ? 'none' : '';
   $('codexCount').style.display = sets ? 'none' : '';
   $('codexSets').style.display = sets ? '' : 'none';
+  const syn = which === 'syn';
+  $('tabSyn').classList.toggle('on', syn);
+  if (syn) { $('tabItems').classList.remove('on'); $('codexGrid').style.display = 'none'; $('codexDetail').style.display = 'none'; $('codexCount').style.display = 'none'; }
+  $('codexSyn').style.display = syn ? '' : 'none';
+  if (syn) $('codexSyn').innerHTML = `<div class="codex-count">${save.synergies.length} / ${SYNERGIES.length} discovered</div>` + SYNERGIES.map((sy) => synHtml(sy, false, save.synergies.includes(sy.id))).join('');
 }
 $('tabItems').onclick = () => codexTab('items');
 $('tabSets').onclick = () => codexTab('sets');
+$('tabSyn').onclick = () => codexTab('syn');
+
+function synHtml(sy, on, known = true) {
+  const recipe = sy.needs.map((g) => g.any.map((id) => (known ? iconSvg(ITEM_BY_ID[id], 24) : '')).join('<span class="or">or</span>') + (g.n > 1 ? ` ×${g.n}` : '')).join('<span class="plus">+</span>');
+  return `<div class="syn ${on ? 'on' : ''} ${sy.god ? 'god' : ''} ${known ? '' : 'unk'}"><div class="sn">${known ? sy.name : '???'}</div>
+    <div class="sd">${known ? sy.desc : 'Undiscovered. Hint: needs ' + ITEM_BY_ID[sy.needs[0].any[0]].name + '…'}</div>${known ? `<div class="rec">${recipe}</div>` : ''}</div>`;
+}
 
 // ---------- events → juice ----------
 const C = { mint: '#35E0B8', coral: '#FF6A4D', gold: '#FFC83D', fire: '#FF8A2E', white: '#FFFFFF', storm: '#B57CFF', blue: '#8FB4FF', green: '#22C97E', ice: '#9BE3FF' };

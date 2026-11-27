@@ -151,7 +151,7 @@ export function baseStats() {
     homing: 0, bulwark: 0, vampire: 0, surgeRate: 1,
     frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
     luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
-    zapDmg: 2, recycle: 0, cap: 420, mergeHp: 0, maxMul: 2, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
+    zapDmg: 2, recycle: 0, cap: 420, mergeHp: 0, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
   };
 }
 
@@ -166,7 +166,47 @@ export function activeSets(itemIds) {
   return Object.keys(TAGS).filter((t) => (c[t] || 0) >= 3);
 }
 
-export function computeStats(itemIds) {
+// ---- named synergies: specific combos that unlock a new effect (some break the game on purpose) ----
+// needs: every group must be satisfied; a group is a list of ids (any one) and an optional copy count n.
+export const SYNERGIES = [
+  { id: 'phoenix', name: 'Phoenix', needs: [{ any: ['mitosis', 'queen', 'r_brood'] }, { any: ['ember', 'inferno', 'r_fire', 'napalm'] }],
+    desc: 'Minis are born burning, and burning soldiers split more often.', apply: (s) => { s.phoenix = true; s.splitChance += 0.15; } },
+  { id: 'thundergod', name: 'Thunder God', god: true, needs: [{ any: ['chain'] }, { any: ['static', 'r_storm'] }, { any: ['tesla', 'thunder', 'conduit'] }],
+    desc: 'Lightning jumps up to 20 times and hits harder. GOD SYNERGY', apply: (s) => { s.zapChain += 18; s.zapDmg += 1; s.zapOnDeath = Math.max(s.zapOnDeath, 0.5); } },
+  { id: 'zero', name: 'Absolute Zero', needs: [{ any: ['permafrost'] }, { any: ['coldsnap', 'r_frost', 'frost', 'glacial'] }],
+    desc: 'Shatters are twice as big, deal 2 damage and chill everything they touch.', apply: (s) => { s.zero = true; } },
+  { id: 'hydra', name: 'Hydra', god: true, needs: [{ any: ['r_split'], n: 5 }],
+    desc: 'With 5 Splitters, every multiplying rune makes 2 more copies. GOD SYNERGY', apply: (s) => { s.mulBonus += 2; s.cap += 200; } },
+  { id: 'midas', name: 'Midas Touch', needs: [{ any: ['midas', 'r_gold'] }, { any: ['magnet', 'a_goldrush'] }],
+    desc: 'Double coins from kills, and +8% fort damage for every 50 coins you hold.', apply: (s) => { s.coinMult *= 2; s.midasTouch = true; } },
+  { id: 'bloodengine', name: 'Blood Engine', god: true, needs: [{ any: ['vampire'] }, { any: ['bloodlust'] }],
+    desc: 'Bloodlust has no limit and Vampire Fang heals twice as often. GOD SYNERGY', apply: (s) => { s.bloodCap = 99; s.vampire *= 2; } },
+  { id: 'juggernaut', name: 'Juggernaut Prime', needs: [{ any: ['colossus'] }, { any: ['oath', 'twinchamp'] }, { any: ['r_forge', 'r_growth', 'hide'] }],
+    desc: 'A Titan every 3rd shot. Titans are copied by runes like normal soldiers.', apply: (s) => { s.titanEvery = 3; } },
+  { id: 'echostorm', name: 'Echo Storm', needs: [{ any: ['echo', 'r_echo'] }, { any: ['tri', 'twin'] }],
+    desc: 'Every shot fires twice.', apply: (s) => { s.echo = 1; } },
+  { id: 'glassgod', name: 'Glass God', god: true, needs: [{ any: ['glass'] }, { any: ['secondwind', 'laststand'] }],
+    desc: 'At 3 Core or less: fire rate x3 and soldiers +2 HP. GOD SYNERGY', apply: (s) => { s.glassGod = true; } },
+  { id: 'swarm', name: 'Infinite Swarm', god: true, needs: [{ any: ['overflow'] }, { any: ['r_split'], n: 3 }, { any: ['pool', 'brood', 'r_brood'] }],
+    desc: 'Field cap 900 and every merge adds +3 HP. GOD SYNERGY', apply: (s) => { s.cap = Math.max(s.cap, 900); s.mergeHp = 3; } },
+  { id: 'wildstorm', name: 'Firestorm', needs: [{ any: ['wildfire'] }, { any: ['r_fire', 'inferno'] }, { any: ['napalm', 'ember'] }],
+    desc: 'Every burning death explodes, explosions are 30% bigger and deal +1 damage.', apply: (s) => { s.burnChance = 1; s.burnRadius *= 1.3; s.burnDmg += 1; } },
+  { id: 'ironwall', name: 'Iron Wall', needs: [{ any: ['bulwark'] }, { any: ['thorns', 'icewall'] }],
+    desc: 'The first 10 leaks each room are blocked and Thorn Line hits 3x harder.', apply: (s) => { s.bulwark += 6; s.thornDmg = 6; } },
+  { id: 'runelord', name: 'Rune Lord', needs: [{ any: ['jackpot'] }, { any: ['a_runesurge', 'lucky'] }],
+    desc: 'Three random runes are supercharged every room.', apply: (s) => { s.superCount = 3; } },
+  { id: 'timelord', name: 'Time Lord', needs: [{ any: ['a_timestop'] }, { any: ['coldsnap', 'permafrost'] }],
+    desc: 'Frozen enemies take double damage.', apply: (s) => { s.frozenDouble = true; } },
+];
+export const SYN_BY_ID = Object.fromEntries(SYNERGIES.map((x) => [x.id, x]));
+
+export function activeSynergies(itemIds, active) {
+  const owned = [...itemIds, ...(active ? [active] : [])];
+  const count = (id) => owned.filter((x) => x === id).length;
+  return SYNERGIES.filter((sy) => sy.needs.every((g) => g.any.reduce((n, id) => n + count(id), 0) >= (g.n || 1))).map((sy) => sy.id);
+}
+
+export function computeStats(itemIds, active) {
   const s = baseStats();
   for (const id of itemIds) ITEM_BY_ID[id].apply(s);
   for (const t of activeSets(itemIds)) {
@@ -178,6 +218,7 @@ export function computeStats(itemIds) {
     if (t === 'titan') { s.titanEvery = 6; s.titanHalf = true; }
     if (t === 'guard') { s.bulwark += 4; }
   }
+  for (const id of activeSynergies(itemIds, active)) SYN_BY_ID[id].apply(s);
   s.burnChance = Math.min(1, s.burnChance);
   s.splitChance = Math.min(0.95, s.splitChance);
   return s;
