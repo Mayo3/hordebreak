@@ -14,25 +14,24 @@ Platforms: mobile (portrait, touch) and web (mouse). Plain HTML5 canvas + JS. It
 - **Surge**: kills fill a meter. Tap it to fire a Champion (a big unit that plows through crowds).
 - **Overflow**: above 450 soldiers on the field, new copies merge into existing soldiers and make them bigger, so the screen never chokes.
 
-## 2. Our twist: the run is a roguelike
+## 2. Our twist: the run is a roguelike (floors like Isaac)
 
-A run is 10 stages:
+A run is a set of **floors**. Each floor has 6 rooms:
 
-| # | Stage | Reward |
-|---|---|---|
-| 1, 2 | Battle | choose 1 of 3 items |
-| 3 | **Elite** (tougher enemy mix) | choice with better rarity + coins |
-| 4 | **Shop** | buy items, heal, reroll |
-| 5 | Battle | item |
-| 6 | **Boss: The Warden** | rare item |
-| 7 | Battle | item |
-| 8 | Elite | item |
-| 9 | Shop | |
-| 10 | **Final boss: The Colossus** | win |
+| Room | What happens |
+|---|---|
+| 1, 2 Battle | break the fort; coins |
+| 3 **Treasure** | pick 1 of 3 items, free (the mid-floor reward) |
+| 4 **Elite** | tougher enemy mix; big coin reward |
+| 5 **Shop** | buy items, repair the Core, reroll |
+| 6 **Boss** | random boss from the floor's pool; +3 Core and pick 1 of 3 rare items (the end-of-floor reward) |
 
-- **Pressure**: after 25 s in a stage the fort *enrages* and sends more enemies over time, so you can't stall.
-- **Bosses** fire shockwaves down the lane that wipe out small soldiers. You have to time your bursts, or have big units.
-- **Death is final.** You start over with nothing except unlocks (meta, see §5).
+- **Floors** (each harder): Meadow Outpost, Ember Canyon, Frost Keep, Storm Spire, Iron Citadel, The Heart.
+- **Bosses**: Gatekeeper (shockwaves), Brood Mother (runner swarms), Warden (shockwaves + brutes), Storm Idol (lightning columns aimed at your army), Colossus (heavy shockwaves + twin brutes), The Heart (all of it).
+- **Unlocks (Isaac-style)**: new players get 3 floors. Beating the last boss you have unlocked opens the next floor, up to 6. 22 of the 54 items start locked and unlock through bosses, sets, kill milestones, shop purchases, flawless floors and losses. Unlocks add content, never raw power.
+- **Seeds**: every run has a seed (`ABCD-EFG`). The same seed gives the same rooms, gates, bosses and item offers. Seeded and daily runs use all floors and items and don't unlock anything.
+- **Continue**: the run is saved between rooms.
+- **Rules that keep it hard**: Core HP carries through the run, healing is scarce, the fort enrages after 25 s, each soldier can be multiplied by at most 2 gates (3 with Gatesmith), and copies past the field cap are lost.
 
 ## 3. Items (Isaac-style: they change rules, not only numbers)
 

@@ -1,7 +1,7 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
   W, CANNON_Y, LEAK_Y, FORT_Y, FLOORS, ROOMS, BOSSES, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
-  advanceRoom, roomDef, autoAim, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
+  advanceRoom, roomDef, autoAim, shopPrice, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
 } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT } from './items.js';
 import { draw, FX } from './render.js';
@@ -373,7 +373,7 @@ function setsHtml(inner = false) {
 }
 
 // ---------- draft ----------
-const price = (it) => Math.round(RARITY[it.rarity].price * run.stats.discount);
+const price = (it) => shopPrice(run, it.id);
 
 function cardHtml(it, extra = '') {
   const c = tagCounts(run.items);
@@ -459,7 +459,7 @@ function renderShop(animate) {
   $('shopCoins').textContent = run.coins;
   const list = $('shopList');
   list.innerHTML = '';
-  const healPrice = Math.round((20 + run.healBought * 10) * run.stats.discount);
+  const healPrice = shopPrice(run, 'heal');
   const heal = document.createElement('button');
   heal.className = 'card' + (run.coreHp >= run.coreMax ? ' sold' : '') + (run.coins < healPrice ? ' cant' : '');
   heal.innerHTML = `<span class="ic"><svg viewBox="0 0 48 48" width="56" height="56"><rect x="1" y="1" width="46" height="46" rx="12" fill="#FF5A6A"/><path d="M24 36s-11-6.8-13.7-13.6C8.2 17.3 11.5 12 16.6 12c2.9 0 5.2 1.6 7.4 4.4 2.1-2.8 4.4-4.4 7.4-4.4 5.1 0 8.4 5.3 6.3 10.4C35 29.2 24 36 24 36z" fill="#fff"/></svg></span>
@@ -492,13 +492,13 @@ function renderShop(animate) {
   for (const [i, c] of [...list.children].entries()) {
     if (animate) { c.style.animationDelay = (0.1 + i * 0.08) + 's'; c.classList.add('in'); } else c.style.opacity = 1;
   }
-  const rp = Math.round((10 + run.shopRerolls * 5) * run.stats.discount);
+  const rp = shopPrice(run, 'reroll');
   $('rerollBtn').textContent = `REROLL ${rp}`;
   $('rerollBtn').disabled = run.coins < rp;
 }
 function nope(el) { el.animate([{ transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(-4px)' }, { transform: 'none' }], { duration: 300 }); }
 $('rerollBtn').onclick = () => {
-  const rp = Math.round((10 + run.shopRerolls * 5) * run.stats.discount);
+  const rp = shopPrice(run, 'reroll');
   if (run.coins < rp) return;
   run.coins -= rp; run.shopRerolls++;
   shopOffers = draftOptions(run, 'shop', 3).map((id) => ({ id, sold: false }));

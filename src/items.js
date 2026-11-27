@@ -2,7 +2,7 @@
 // Pure data + functions: no DOM, so the balance bot can use it in Node.
 
 export const TAGS = {
-  gate:  { name: 'Gate',  color: '#4D8BFF', set: 'Gatesmith',  bonus: 'Every x gate +1 and a bonus x2 gate in every stage' },
+  gate:  { name: 'Gate',  color: '#4D8BFF', set: 'Gatesmith',  bonus: 'Every x gate +1, a bonus x2 gate, and soldiers can multiply 3 times' },
   swarm: { name: 'Swarm', color: '#22C97E', set: 'Hivemind',   bonus: 'Every death +30% chance to split; minis are faster' },
   fire:  { name: 'Fire',  color: '#FF7A2E', set: 'Inferno',    bonus: 'Death explosions are twice as big and deal 2 damage' },
   storm: { name: 'Storm', color: '#A866FF', set: 'Tempest',    bonus: 'Lightning strikes the densest enemy group every 1.5 s' },
@@ -12,9 +12,9 @@ export const TAGS = {
 };
 
 export const RARITY = {
-  common:   { name: 'Common',   color: '#9AA6C8', price: 30 },
-  uncommon: { name: 'Uncommon', color: '#3FD0FF', price: 45 },
-  rare:     { name: 'Rare',     color: '#FFC83D', price: 70 },
+  common:   { name: 'Common',   color: '#9AA6C8', price: 35 },
+  uncommon: { name: 'Uncommon', color: '#3FD0FF', price: 55 },
+  rare:     { name: 'Rare',     color: '#FFC83D', price: 80 },
 };
 
 // apply(s) changes stats; pick(run) runs once when the item is taken.
@@ -115,7 +115,7 @@ export function baseStats() {
     homing: 0, bulwark: 0, vampire: 0, surgeRate: 1,
     frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
     luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
-    zapDmg: 2, recycle: 0, cap: 420, mergeHp: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
+    zapDmg: 2, recycle: 0, cap: 420, mergeHp: 0, maxMul: 2, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
   };
 }
 
@@ -134,7 +134,7 @@ export function computeStats(itemIds) {
   const s = baseStats();
   for (const id of itemIds) ITEM_BY_ID[id].apply(s);
   for (const t of activeSets(itemIds)) {
-    if (t === 'gate') { s.mulBonus += 1; s.extraGates += 1; }
+    if (t === 'gate') { s.mulBonus += 1; s.extraGates += 1; s.maxMul += 1; }
     if (t === 'frost') { s.enemySlow *= 0.88; s.chill = 0.25; }
     if (t === 'swarm') { s.splitChance += 0.3; s.miniSpeed *= 1.25; }
     if (t === 'fire') { s.burnRadius *= 2; s.burnDmg = 2; }

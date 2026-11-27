@@ -1,5 +1,5 @@
 // Game simulation. No DOM: the browser and the Node balance bot both run it.
-import { ITEMS, ITEM_BY_ID, computeStats, tagCounts, activeSets } from './items.js';
+import { ITEMS, ITEM_BY_ID, RARITY, computeStats, tagCounts, activeSets } from './items.js';
 
 export const W = 540, H = 960;
 export const LANE_L = 26, LANE_R = 514;
@@ -60,7 +60,7 @@ export const ROOMS = ['battle', 'battle', 'treasure', 'elite', 'shop', 'boss'];
 const ROOM_D = [0, 0.3, 0, 0.55, 0, 0.65];
 
 export const BOSSES = {
-  gatekeeper:  { name: 'The Gatekeeper', tip: 'Shockwaves crush small soldiers', attacks: [{ k: 'shock', every: 7, dmg: 2 }] },
+  gatekeeper:  { name: 'The Gatekeeper', tip: 'Shockwaves crush small soldiers', attacks: [{ k: 'shock', every: 8, dmg: 2 }] },
   broodmother: { name: 'Brood Mother', tip: 'Spawns swarms of runners', attacks: [{ k: 'burst', every: 5.5 }] },
   warden:      { name: 'The Warden', tip: 'Shockwaves and brute escorts', attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'escort', every: 6, n: 1 }] },
   stormidol:   { name: 'Storm Idol', tip: 'Lightning columns: keep moving', attacks: [{ k: 'column', every: 3.2, dmg: 3 }] },
@@ -119,7 +119,7 @@ export function addItem(run, id) {
 export function roomDef(run) {
   const type = ROOMS[run.room];
   const f = FLOORS[run.floor];
-  const d = 1 + 0.75 * run.floor + 0.12 * run.floor * run.floor + ROOM_D[run.room];
+  const d = 1 + 0.6 * run.floor + 0.24 * run.floor * run.floor + ROOM_D[run.room];
   const boss = type === 'boss' ? run.bossOrder[run.floor] : null;
   return { type, d, floor: run.floor, room: run.room, floorName: f.name, theme: f.theme, boss, name: boss ? BOSSES[boss].name : f.name };
 }
@@ -165,7 +165,13 @@ export function draftOptions(run, kind, n = 3) {
 
 export function roomReward(run) {
   const t = ROOMS[run.room];
-  return t === 'boss' ? 25 + 5 * run.floor : t === 'elite' ? 18 + 4 * run.floor : 6 + 3 * run.floor;
+  return t === 'boss' ? 22 + 3 * run.floor : t === 'elite' ? 15 + 2 * run.floor : 5 + run.floor;
+}
+
+// Shop prices rise with each floor; Coupon discounts everything.
+export function shopPrice(run, what) {
+  const base = what === 'heal' ? 25 + 10 * (run.healBought || 0) : what === 'reroll' ? 10 + 5 * run.shopRerolls : RARITY[ITEM_BY_ID[what].rarity].price;
+  return Math.round(base * (1 + 0.22 * run.floor) * run.stats.discount);
 }
 
 export function gainCoins(run, amount) {
@@ -198,7 +204,7 @@ function makeGates(st) {
     gates.push(g);
     return g;
   };
-  const rows = def.floor >= 2 || def.type === 'boss' ? [652, 470, 300] : [640, 430];
+  const rows = [640, 430];
   const trap = Math.min(0.75, 0.2 + def.floor * 0.12 + def.room * 0.03);
   rows.forEach((y, ri) => {
     const p = R();
@@ -217,6 +223,12 @@ function makeGates(st) {
       if (R() < trap) add(R() < 0.5 ? 110 : 430, y + 70, 150, 'div', 2);
     }
   });
+  // from floor 3: a risk row near the fort, a narrow moving x2 next to a wide ÷2
+  if (def.floor >= 2) {
+    const flip = R() < 0.5;
+    add(flip ? 150 : 390, 285, 90, 'mul', 2, 60, 1.6 + R() * 0.6);
+    add(flip ? 380 : 160, 285, 210, 'div', 2);
+  }
   const extraY = [752, 548, 360];
   for (let k = 0; k < Math.min(3, s.extraGates); k++) add(270, extraY[k], 130, 'mul', 2, 150, 1.2 + k * 0.3);
   if (s.jackpot) {
@@ -235,8 +247,8 @@ export function gateMult(g, s) {
 export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
-  const mult = def.type === 'boss' ? (def.floor === 0 ? 1.25 : 1.7) : def.type === 'elite' ? 1.2 : 1;
-  const fortHp = Math.round(120 * Math.pow(d, 1.6) * mult);
+  const mult = def.type === 'boss' ? (def.floor === 0 ? 1.05 : 1.6) : def.type === 'elite' ? 1.2 : 1;
+  const fortHp = Math.round(120 * Math.pow(d, 1.8) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -265,7 +277,7 @@ function mkPlayer(st, x, y, hp, o = {}) {
   const u = {
     team: 0, x, y, py: y, vx: Math.sin(ang) * sp, vy: -Math.cos(ang) * sp, sp, hp, maxHp: hp,
     r: o.mini ? 6.5 : o.champ ? 27 : radiusFor(hp), mask: o.mask || 0, depth: o.depth || 0,
-    mini: !!o.mini, titan: !!o.titan, champ: !!o.champ, pod: !!o.pod, mom: !!o.mom,
+    mini: !!o.mini, titan: !!o.titan, champ: !!o.champ, pod: !!o.pod, mom: !!o.mom, muls: o.muls || 0,
     burn: o.burn !== undefined ? o.burn : R() < s.burnChance, frost: o.frost !== undefined ? o.frost : R() < s.frostChance,
     born: st.t, phase: R() * 6.28, dead: false, wave: -1,
   };
@@ -328,7 +340,8 @@ function spawnGroup(st, forced) {
   }
   const n = type === 'grunt' ? 3 + Math.floor(R() * 3) : type === 'runner' ? 2 + Math.floor(R() * 2) : 1;
   const cx = 90 + R() * (W - 180);
-  const extra = type === 'brute' ? Math.floor(st.def.floor * 1.5 + st.def.room / 3) : 0;
+  // deeper floors: tougher basic enemies, so a 1-HP swarm alone stops being enough
+  const extra = type === 'brute' ? Math.floor(st.def.floor * 1.5 + st.def.room / 3) : (type === 'grunt' || type === 'runner') ? (st.def.floor >= 5 ? 2 : st.def.floor >= 3 ? 1 : 0) : 0;
   for (let k = 0; k < n; k++) mkEnemy(st, type, clamp(cx + (R() - 0.5) * 70, LANE_L + 12, LANE_R - 12), FORT_Y + 4 + R() * 16, extra);
   return ENEMY[type].cost * n;
 }
@@ -421,7 +434,7 @@ function processDeaths(st) {
     const ed = st.eDeaths; st.eDeaths = [];
     for (const [e, cause] of ed) {
       st.kills++; run.totalKills++;
-      st.coins += gainCoins(run, 0.22 * s.coinMult);
+      st.coins += gainCoins(run, 0.07 * s.coinMult);
       st.surge = Math.min(1, st.surge + (1 / 48) * s.surgeRate);
       ev(st, { t: 'edie', x: e.x, y: e.y, r: e.r, type: e.type, cause });
       if (s.vampire) {
@@ -455,12 +468,14 @@ function passGate(st, u, g) {
     return;
   }
   if (u.champ || u.pod) return;
+  if (u.muls >= s.maxMul) { ev(st, { t: 'gate', g: g.id, x: u.x, y: g.y, spent: true }); return; }
+  u.muls++;
   let copies = m - 1;
   if (s.luckyGate && R() < s.luckyGate) { copies = m * m - 1; ev(st, { t: 'lucky', x: u.x, y: g.y }); }
   for (let k = 0; k < copies; k++) {
     const c = mkPlayer(st, clamp(u.x + (R() - 0.5) * 26, LANE_L + 8, LANE_R - 8), g.y - 2 - R() * 10, u.hp,
-      { mask: u.mask, depth: u.depth, mini: u.mini, titan: u.titan, sp: u.sp, mom: u.mom, ang: (R() - 0.5) * 0.3 });
-    if (!c) { u.hp += s.mergeHp; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
+      { mask: u.mask, depth: u.depth, mini: u.mini, titan: u.titan, sp: u.sp, mom: u.mom, muls: u.muls, ang: (R() - 0.5) * 0.3 });
+    if (!c && s.mergeHp) { u.hp += s.mergeHp; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
   }
   if (s.midas) {
     st.midasAcc += copies * s.midas;
@@ -473,13 +488,15 @@ function passGate(st, u, g) {
 function bossAttack(st, a) {
   const R = st.R;
   if (a.k === 'shock') {
-    st.waves.push({ id: st.waveId++, y: FORT_Y + 6, py: FORT_Y + 6, sp: a.dmg >= 3 ? 260 : 230, dmg: a.dmg });
+    const dmg = st.def.floor === 0 ? 1 : a.dmg;
+    st.waves.push({ id: st.waveId++, y: FORT_Y + 6, py: FORT_Y + 6, sp: dmg >= 3 ? 260 : 230, dmg });
     ev(st, { t: 'shock' });
   } else if (a.k === 'escort') {
     for (let k = 0; k < (a.n || 1); k++) mkEnemy(st, 'brute', 120 + R() * 300, FORT_Y + 10, 2 + st.def.floor * 2);
   } else if (a.k === 'burst') {
-    for (let k = 0; k < 8; k++) mkEnemy(st, 'runner', 60 + k * 60 + (R() - 0.5) * 20, FORT_Y + 6 + R() * 12);
-    mkEnemy(st, 'splitter', 270, FORT_Y + 10, st.def.floor);
+    const n = st.def.floor === 0 ? 5 : 8;
+    for (let k = 0; k < n; k++) mkEnemy(st, 'runner', 60 + k * (420 / (n - 1)) + (R() - 0.5) * 20, FORT_Y + 6 + R() * 12);
+    if (st.def.floor > 0) mkEnemy(st, 'splitter', 270, FORT_Y + 10, st.def.floor);
     ev(st, { t: 'burst' });
   } else if (a.k === 'column') {
     // aim at the thickest part of your army
