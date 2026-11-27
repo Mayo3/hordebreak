@@ -50,7 +50,7 @@ stageEl.addEventListener('pointerdown', (e) => {
   if (mode !== 'play' || e.target.closest('button')) return;
   const p = toLocal(e);
   // the cannon stays in the middle: hold anywhere to aim at your finger and fire
-  drag = { id: e.pointerId };
+  drag = { id: e.pointerId, t0: performance.now(), x0: p.x, y0: p.y, moved: 0 };
   aimAt(p);
   input.firing = true;
   if (st) st.aiming = true;
@@ -60,6 +60,7 @@ stageEl.addEventListener('pointerdown', (e) => {
 stageEl.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   const p = toLocal(e);
+  drag.moved = Math.max(drag.moved, Math.hypot(p.x - drag.x0, p.y - drag.y0));
   aimAt(p);
 });
 function aimAt(p) {
@@ -68,8 +69,10 @@ function aimAt(p) {
 }
 const endDrag = (e) => {
   if (!drag || e.pointerId !== drag.id) return;
+  // puzzles: release to fire one aimed shot, but not during the intro and not on a quick accidental tap
+  const held = performance.now() - drag.t0;
+  if (st && st.puzzle && mode === 'play' && st.t > 1.6 && (held > 180 || drag.moved > 14)) input.shoot = true;
   drag = null; input.firing = false;
-  if (st && st.puzzle && mode === 'play') input.shoot = true;   // puzzles: release to fire one aimed shot
   if (st) st.aiming = false;
 };
 stageEl.addEventListener('pointerup', endDrag);

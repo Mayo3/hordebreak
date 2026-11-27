@@ -74,7 +74,7 @@ export function makeDoors(run) {
   const used = run.floorUsed || {};
   const w = {
     battle: 40, elite: run.room >= 2 ? 20 : 0, treasure: used.treasure ? 0 : 7, locked: used.locked ? 0 : 9,
-    shop: run.room >= 2 && !used.shop && !used.shopSeen ? 16 : 0, puzzle: (used.puzzle || 0) < 2 ? 16 : 0,
+    shop: run.room >= 2 && !used.shop && !used.shopSeen ? 16 : 0, puzzle: used.puzzle || used.puzzleSeen ? 0 : 16,
   };
   const n = 2 + (R() < 0.45 ? 1 : 0);
   const doors = [];
@@ -91,7 +91,9 @@ export function makeDoors(run) {
     doors.push({ type, reward });
   }
   // a shop shows up once per floor: taken or skipped, it won't be offered again
-  if (doors.some((d) => d.type === 'shop')) { run.floorUsed = run.floorUsed || {}; run.floorUsed.shopSeen = true; }
+  run.floorUsed = run.floorUsed || {};
+  if (doors.some((d) => d.type === 'shop')) run.floorUsed.shopSeen = true;
+  if (doors.some((d) => d.type === 'puzzle')) run.floorUsed.puzzleSeen = true;
   return doors;
 }
 
@@ -717,9 +719,10 @@ function makePuzzleStage(st) {
     if (q < 0.3) out.push({ kind: 'wall', x, y, w: 30 + L() * 40, h: 30 + L() * 40 });                 // pillar
     else if (q < 0.55 && kind !== 'perfect') out.push({ kind: 'crate', x, y, w: 60, h: 30, hp: 2 + f });   // breakable (not in Perfect Shot)
     else if (q < 0.55) out.push({ kind: 'wall', x, y, w: 36, h: 36 });
-    else if (q < 0.75) out.push({ kind: 'boost', x, y, r: 24 });                                      // launches shots
+    else if (q < 0.75 && kind !== 'perfect') out.push({ kind: 'boost', x, y, r: 24 });                // launches shots
     else if (q < 0.9 || f < 1) out.push({ kind: 'bumper', x, y, r: 18 });
-    else out.push({ kind: 'wall', x: W / 2, y, w: 110, h: 18, bx: W / 2, range: 150, speed: 0.7 + L() * 0.5, phase: L() * 6.28 });   // sliding wall
+    else if (kind !== 'perfect') out.push({ kind: 'wall', x: W / 2, y, w: 110, h: 18, bx: W / 2, range: 150, speed: 0.7 + L() * 0.5, phase: L() * 6.28 });   // sliding wall
+    else out.push({ kind: 'bumper', x, y, r: 18 });
     k++;
   }
   // sometimes a crystal sits in a closed box: hit the switch to open its door
@@ -746,42 +749,92 @@ function makePuzzleStage(st) {
   for (const o of out) { o.maxHp = o.hp; o.flash = 0; o.hit = -1; }
   st.obstacles = out;
   // every crystal (and switch) must be reachable: remove the obstacle that blocks a crystal until all can be hit
-  if (kind !== 'gallery') for (let guard = 0; guard < 6; guard++) {
-    const stuck = [...targets, ...st.obstacles.filter((o) => o.kind === 'switch')].find((t) => !canReach(st, t));
+  if (kind !== 'gallery') for (let guard = 0; guard < 10; guard++) {
+    const doors = st.obstacles.filter((o) => o.kind === 'door');
+    const sw = st.obstacles.filter((o) => o.kind === 'switch');
+    doors.forEach((d) => { d.open = true; });
+    let stuck = targets.find((t) => !canReach(st, t));
+    doors.forEach((d) => { d.open = false; });
+    if (!stuck) stuck = sw.find((t) => !canReach(st, t));
     if (!stuck) break;
     let near = null, bd = Infinity;
     for (const o of st.obstacles) { if (o.range || o.kind === 'portal' || o.kind === 'switch' || o.kind === 'door' || o.style === 'vault') continue; const d = Math.hypot(o.x - stuck.x, o.y - stuck.y); if (d < bd) { bd = d; near = o; } }
     if (!near) break;
     st.obstacles = st.obstacles.filter((o) => o !== near);
   }
+  if (kind !== 'gallery') {
+    const allReachable = () => {
+      const doors = st.obstacles.filter((o) => o.kind === 'door');
+      doors.forEach((d) => { d.open = true; });
+      const ok = targets.every((t) => canReach(st, t));
+      doors.forEach((d) => { d.open = false; });
+      return ok && st.obstacles.filter((o) => o.kind === 'switch').every((t) => canReach(st, t));
+    };
+    if (!allReachable()) {
+      const hadSwitch = st.obstacles.some((o) => o.kind === 'switch');
+      st.obstacles = st.obstacles.filter((o) => !(o.kind === 'switch' || o.kind === 'door' || o.style === 'vault'));
+      if (hadSwitch) { st.puzzle.ammo--; st.puzzle.maxAmmo--; }
+    }
+    if (!allReachable()) st.obstacles = st.obstacles.filter((o) => o.kind !== 'portal');
+    if (!allReachable()) st.obstacles = [];
+  }
   return st;
 }
 
-// Best angle for one shot (straight, banked or through portals) to reach a target without touching cover,
-// or null if there is none. Doors count as open (their switch can be hit first).
-export function findShot(st, t) {
-  let best = null, run = [];
-  const flush = () => { if (run.length && (!best || run.length > best.length)) best = run; run = []; };
-  for (let a = -1.48; a <= 1.48; a += 0.006) {
-    let x = W / 2 + Math.sin(a) * 40, y = CANNON_Y - 6 - Math.cos(a) * 40, vx = Math.sin(a), vy = -Math.cos(a);
-    let ok = null, tp = 0;
-    for (let k = 0; k < 900 && y > FORT_Y - 40 && ok === null; k++) {
-      x += vx * 4; y += vy * 4; tp--;
-      if (x < LANE_L + 9) { x = LANE_L + 9; vx = Math.abs(vx); }
-      if (x > LANE_R - 9) { x = LANE_R - 9; vx = -Math.abs(vx); }
-      if (Math.hypot(x - t.x, y - t.y) < t.r + 8) { ok = true; break; }
-      for (const o of st.obstacles) {
-        if (o === t) continue;
-        if (o.kind === 'portal' && Math.hypot(o.x - x, o.y - y) < o.r && !(tp > 0)) { x = o.to.x + vx * (o.to.r + 12); y = o.to.y + vy * (o.to.r + 12); tp = 8; break; }
-        if (o.range || o.kind === 'boost' || o.kind === 'crate' || o.kind === 'door' || o.kind === 'switch' || o.kind === 'portal') continue;
-        if (o.kind === 'bumper' && Math.hypot(o.x - x, o.y - y) < o.r + 9) ok = false;
-        if (o.kind === 'wall' && Math.abs(o.x - x) < o.w / 2 + 9 && Math.abs(o.y - y) < o.h / 2 + 9) ok = false;
-      }
+// Follow one soldier's path for a given angle, with the same rules the game uses: side walls bounce,
+// portals teleport, boost pads redirect toward the fort, bumpers turn it back, walls/crates/closed doors stop it,
+// and the first crystal or switch it touches is hit. Used by the aim guide and the puzzle solvability check.
+export function traceRay(st, angle, sp) {
+  const s = st.run.stats;
+  const speed = sp || s.speed * (st.puzzle ? 2 : 1);
+  let x = CANNON_X + Math.sin(angle) * 40, y = CANNON_Y - 6 - Math.cos(angle) * 40, vx = Math.sin(angle), vy = -Math.cos(angle);
+  const pts = [[x, y]];
+  const targets = [...(st.puzzle ? st.puzzle.targets.filter((t) => !t.dead && !t.range) : []), ...st.obstacles.filter((o) => o.kind === 'switch' && !o.on)];
+  let tp = 0, boosted = false, firstBounce = null, spd = speed;
+  for (let f = 0; f < 600; f++) {
+    const stepLen = spd / 60;
+    x += vx * stepLen; y += vy * stepLen; tp--;
+    if (x < LANE_L + 9 || x > LANE_R - 9) {
+      const left = x < LANE_L + 9; x = left ? LANE_L + 9 : LANE_R - 9; vx = (left ? 1 : -1) * Math.abs(vx);
+      pts.push([x, y]); if (!firstBounce) firstBounce = [x, y];
     }
-    if (ok) run.push(a); else flush();
+    if (y < FORT_Y - 30) { pts.push([x, y]); return { pts, end: 'top', x, y, firstBounce }; }
+    for (const o of st.obstacles) {
+      if (o.dead) continue;
+      if (o.kind === 'portal') {
+        if (tp <= 0 && Math.hypot(o.x - x, o.y - y) < o.r) { pts.push([x, y], null); x = o.to.x + vx * (o.to.r + 12); y = o.to.y + vy * (o.to.r + 12); pts.push([x, y]); tp = 21; break; }
+        continue;
+      }
+      if (o.kind === 'boost') {
+        if (!boosted && Math.hypot(o.x - x, o.y - y) < o.r + 4) {
+          boosted = true;
+          spd *= 1.5; const spA = spd;
+          vx = clamp((st.fort.x - x) * 1.4, -spA * 0.7, spA * 0.7) / spA; vy = -Math.sqrt(1 - vx * vx);
+          pts.push([x, y]);
+        }
+        continue;
+      }
+      if (o.range) continue;                                   // sliding walls: depends on timing
+      if (o.kind === 'bumper' && Math.hypot(o.x - x, o.y - y) < o.r + 9) { pts.push([x, y]); return { pts, end: 'bumper', x, y, firstBounce }; }
+      const solid = o.kind === 'wall' || o.kind === 'crate' || o.kind === 'chest' || (o.kind === 'door' && !o.open) || o.kind === 'spikes' || o.kind === 'lava';
+      if (solid && Math.abs(o.x - x) < o.w / 2 + 9 && Math.abs(o.y - y) < o.h / 2 + 9) { pts.push([x, y]); return { pts, end: 'blocked', x, y, firstBounce }; }
+    }
+    for (const t of targets) if (Math.hypot(x - t.x, y - t.y) < t.r + 8.5) { pts.push([x, y]); return { pts, end: 'hit', target: t, x, y, firstBounce }; }
+  }
+  return { pts, end: 'top', x, y, firstBounce };
+}
+
+// Best angle to hit a target in a puzzle (centre of the widest window of angles that work),
+// or null if no window is at least ~2 degrees wide: a solution must be comfortable, not pixel-perfect.
+export function findShot(st, t) {
+  let best = null, cur = [];
+  const flush = () => { if (cur.length && (!best || cur.length > best.length)) best = cur; cur = []; };
+  for (let a = -1.48; a <= 1.48; a += 0.004) {
+    const r = traceRay(st, a);
+    if (r.end === 'hit' && r.target === t) cur.push(a); else flush();
   }
   flush();
-  return best ? best[Math.floor(best.length / 2)] : null;
+  return best && best.length * 0.004 >= 0.035 ? best[Math.floor(best.length / 2)] : null;
 }
 function canReach(st, t) { return findShot(st, t) !== null; }
 
@@ -876,7 +929,7 @@ function mkPlayer(st, x, y, hp, o = {}) {
     mini: !!o.mini, titan: !!o.titan, champ: !!o.champ, pod: !!o.pod, mom: !!o.mom, charged: o.charged !== undefined ? !!o.charged : R() < s.chargedChance,
     ward: o.ward !== undefined ? !!o.ward : R() < s.wardChance, echo: o.echo !== undefined ? !!o.echo : s.echoAll, bounces: o.bounces || 0,
     burn: o.burn !== undefined ? o.burn : R() < s.burnChance, frost: o.frost !== undefined ? o.frost : R() < s.frostChance,
-    golden: !!o.golden,
+    golden: !!o.golden, pure: !!o.pure,
     born: st.t, phase: R() * 6.28, dead: false, wave: -1,
   };
   st.players.push(u);
@@ -976,10 +1029,17 @@ function volley(st, cx, y, golden = false) {
 
 function fire(st) {
   const s = st.run.stats, R = st.R;
-  if (st.puzzle) { if (st.puzzle.ammo <= 0) return; st.puzzle.ammo--; }
-  const i = ++st.shotIdx;
   const a = st.cannon.ang;
   const cx = st.cannon.x + Math.sin(a) * 40, y = CANNON_Y - 6 - Math.cos(a) * 40;   // muzzle tip
+  if (st.puzzle) {
+    if (st.puzzle.ammo <= 0) return;
+    st.puzzle.ammo--;
+    // one shot = one soldier on an exact path
+    mkPlayer(st, cx, y, Math.max(1, s.unitHp), { ang: a, force: true, sp: s.speed * 2, pure: true, burn: false, frost: false, charged: false, ward: false });
+    st.cannon.recoil = 1; ev(st, { t: 'shot', x: cx, y });
+    return;
+  }
+  const i = ++st.shotIdx;
   if (s.titanEvery && i % s.titanEvery === 0) {
     mkPlayer(st, cx, y, s.titanHp + s.unitHp - 1, { titan: true, sp: s.speed * 0.62, force: true, ang: a });
   } else if (s.broodEvery && i % s.broodEvery === 0) {
@@ -1227,7 +1287,7 @@ function wallBounce(st, u, left) {
   if (s.wallFire) u.burn = true;
   if (s.wallHp && u.bounces <= 3 && !u.champ) { u.hp += 1; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
   if (s.wallZap && st.R() < 0.5) zap(st, u.x, u.y, s.zapDmg, 1 + s.zapChain, 260);
-  const limit = u.golden || st.t < st.superUntil ? 99 : s.wallSplits;
+  const limit = u.pure ? 0 : u.golden || st.t < st.superUntil ? 99 : s.wallSplits;
   if ((u.splits || 0) < limit && !u.champ && !u.pod) splitSoldier(st, u, left);
 }
 
@@ -1586,15 +1646,15 @@ export function step(st, dt, input) {
   const fort = st.fort;
   for (const u of st.players) {
     if (u.dead) continue;
-    if (s.gatePull && !u.champ && !u.bounces) {
+    if (s.gatePull && !u.champ && !u.bounces && !u.pure) {
       const dir = u.vx === 0 ? (u.x < W / 2 ? -1 : 1) : Math.sign(u.vx);
       u.vx += (dir * u.sp * 0.75 - u.vx) * Math.min(1, dt * 1.2 * s.gatePull);
     }
-    if (s.forkDist && !u.forked && !u.champ && !u.pod) {
+    if (s.forkDist && !u.forked && !u.champ && !u.pod && !u.pure) {
       u.flown = (u.flown || 0) + u.sp * dt;
       if (u.flown > s.forkDist) { u.forked = true; splitSoldier(st, u, null); }
     }
-    if (s.homing && !u.champ && !u.titan) {
+    if (s.homing && !u.champ && !u.titan && !u.pure) {
       const t = nearestAhead(st, u, 150);
       if (t) {
         const want = clamp((t.x - u.x) / 60, -1, 1) * u.sp * 0.75;

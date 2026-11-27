@@ -1,5 +1,5 @@
 // Canvas renderer: arena, units, runes, fort, cannon and all the effects.
-import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, gateMult } from './sim.js';
+import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, gateMult, traceRay } from './sim.js';
 import { ITEM_BY_ID, glyphSvg, itemColor } from './items.js';
 
 export const PAL = {
@@ -973,18 +973,36 @@ function drawCannon(ctx, st, now) {
     ctx.fillStyle = `rgba(53,224,184,${a * 0.6})`;
     ctx.beginPath(); ctx.arc(mx, my, 18 + a * 10, 0, Math.PI * 2); ctx.fill();
   }
-  // aiming guide with wall bounces
+  // aiming guide: follows the real rules (bounces, portals, boost pads) and stops where the shot is stopped
   if (st.aiming) {
-    let px = mx, py = my, vx = Math.sin(c.ang || 0), vy = -Math.cos(c.ang || 0);
-    ctx.fillStyle = 'rgba(255,255,255,.75)';
-    for (let k = 0, d = 0; k < 60 && py > FORT_Y; k++) {
-      px += vx * 12; py += vy * 12; d += 12;
-      if (px < LANE_L + 8 || px > LANE_R - 8) { vx = -vx; px = Math.max(LANE_L + 8, Math.min(LANE_R - 8, px)); }
-      const pt = (st.obstacles || []).find((o) => o.kind === 'portal' && Math.hypot(o.x - px, o.y - py) < o.r);
-      if (pt) { px = pt.to.x + vx * (pt.to.r + 12); py = pt.to.y + vy * (pt.to.r + 12); k += 1; }
-      if (k % 2 === 0) { ctx.globalAlpha = Math.max(0.15, 1 - d / 900); ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fill(); }
+    const tr = traceRay(st, c.ang || 0);
+    ctx.fillStyle = 'rgba(255,255,255,.8)';
+    let d = 0;
+    for (let i = 1; i < tr.pts.length; i++) {
+      const p0 = tr.pts[i - 1], p1 = tr.pts[i];
+      if (!p0 || !p1) continue;
+      const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      for (let k = 0; k < len; k += 14) {
+        const f = k / len, px = p0[0] + (p1[0] - p0[0]) * f, py = p0[1] + (p1[1] - p0[1]) * f;
+        ctx.globalAlpha = Math.max(0.2, 1 - (d + k) / 1100);
+        ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fill();
+      }
+      d += len;
     }
     ctx.globalAlpha = 1;
+    if (tr.end === 'hit') {
+      ctx.strokeStyle = '#5CFF9D'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(tr.target.x, tr.target.y, tr.target.r + 8, 0, Math.PI * 2); ctx.stroke();
+    } else if (tr.end === 'bumper' || tr.end === 'blocked') {
+      ctx.strokeStyle = '#FF5A6A'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(tr.x - 7, tr.y - 7); ctx.lineTo(tr.x + 7, tr.y + 7); ctx.moveTo(tr.x + 7, tr.y - 7); ctx.lineTo(tr.x - 7, tr.y + 7); ctx.stroke();
+    }
+    // in fights, show where the soldiers split
+    if (!st.puzzle && tr.firstBounce) {
+      ctx.font = '16px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = PAL.navy;
+      const [bx, by] = tr.firstBounce, tx = bx < W / 2 ? bx + 22 : bx - 22;
+      ctx.strokeText('×2', tx, by + 5); ctx.fillStyle = '#FFE16B'; ctx.fillText('×2', tx, by + 5);
+    }
   }
 }
 
