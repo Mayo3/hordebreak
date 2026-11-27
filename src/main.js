@@ -1,6 +1,6 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
-  W, CANNON_Y, LEAK_Y, FORT_Y, FLOORS, STEPS, BOSSES, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
+  W, CANNON_Y, LEAK_Y, FORT_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
   advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
 } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies } from './items.js';
@@ -250,7 +250,25 @@ const NODE_ICON = {
 };
 const ROOM_LABEL = { battle: 'Battle', treasure: 'Treasure', elite: 'Elite', shop: 'Shop', boss: 'Boss' };
 
-function openMap() {
+const CURSE_ICON = { darkness: '🌑', maze: '🧱', haste: '💨', blind: '🙈' };
+function openFloorIntro() {
+  mode = 'floor';
+  hud(false);
+  run.introFloor = run.floor;
+  const f = FLOORS[run.floor], T = THEMES[f.theme];
+  $('floorScreen').style.background = `radial-gradient(circle at 50% 35%, ${T.outA}ee, ${T.tint}f2 55%, #0B0C26f5)`;
+  $('flKicker').textContent = `FLOOR ${run.floor + 1} OF ${run.floorsMax}`;
+  $('flTitle').textContent = f.name.toUpperCase();
+  $('flSub').textContent = `Boss: ${BOSSES[run.bossOrder[run.floor]].name}`;
+  const cs = floorCurses(run);
+  $('flCurses').innerHTML = cs.length ? cs.map((c) => `<div class="curse"><i>${CURSE_ICON[c]}</i><div><b>${CURSES[c].name}</b><br><span>${CURSES[c].desc}</span></div></div>`).join('') : '<div class="fl-sub">No curses on this floor.</div>';
+  show('floorScreen');
+  sfx.set();
+}
+$('flGo').onclick = () => openMap(true);
+
+function openMap(skipIntro) {
+  if (!skipIntro && run.room === 0 && !run.side && run.introFloor !== run.floor) return openFloorIntro();
   mode = 'map';
   hud(false);
   saveCurrent();
@@ -261,6 +279,8 @@ function openMap() {
   $('mapScreen').style.background = `radial-gradient(circle at 50% 30%, ${T.outA}cc, ${T.tint}ee 55%, #0E1030f2)`;
   $('frame').style.background = `radial-gradient(circle at 50% 30%, ${T.outA}, ${T.tint} 60%, #0E1030)`;
   $('floorTrack').innerHTML = FLOORS.map((_, i) => `<span class="${i < run.floor ? 'done' : i === run.floor ? 'cur' : i >= run.floorsMax ? 'locked' : ''}"></span>`).join('');
+  $('mapStepLabel').textContent = run.room >= STEPS - 1 ? 'BOSS FIGHT' : `STEP ${run.room + 1} OF ${STEPS}` + (run.side ? ' · SIDE ROOM DONE' : '');
+  $('mapCurses').innerHTML = floorCurses(run).map((c) => `<span class="curse-chip">${CURSE_ICON[c]} ${CURSES[c].name}</span>`).join('');
   $('mapSteps').innerHTML = Array.from({ length: STEPS }, (_, i) => `<i class="${i === STEPS - 1 ? 'boss ' : ''}${i < run.room ? 'done' : i === run.room ? 'cur' : ''}"></i>`).join('');
   if (selDoor >= (run.doors || []).length) selDoor = 0;
   renderDoors();
@@ -288,10 +308,12 @@ function renderDoors() {
     const b = document.createElement('button');
     const noKey = d.type === 'locked' && !(run.keys > 0);
     b.className = 'door' + (noKey ? ' nokey' : '');
-    const name = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : DOOR_INFO[d.type][0];
+    const blind = floorCurses(run).includes('blind') && d.type !== 'boss';
+    const name = blind ? '???' : d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : DOOR_INFO[d.type][0];
     const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.type === 'puzzle' ? (d.reward === 'item' ? 'Every shot must count' : 'Aim carefully, few shots') : DOOR_INFO[d.type][1];
-    b.innerHTML = `<div class="dbig">${NODE_ICON[d.type] || ''}</div>`
-      + `<div class="dt ${d.type}">${name}</div>` + (d.reward ? `<div class="dr">Reward: ${REWARDS[d.reward]}</div>` : '') + (sub ? `<div class="dr" style="background:rgba(255,255,255,.08);color:#fff">${sub}</div>` : '');
+    if (blind) b.classList.add('blind');
+    b.innerHTML = `<div class="dbig">${blind ? '<svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18" fill="#fff">?</text></svg>' : NODE_ICON[d.type] || ''}</div>`
+      + `<div class="dt ${d.type}">${name}</div>` + (d.reward && !blind ? `<div class="dr">Reward: ${REWARDS[d.reward]}</div>` : '') + (sub && !blind ? `<div class="dr" style="background:rgba(255,255,255,.08);color:#fff">${sub}</div>` : '');
     b.onclick = () => {
       if (noKey) { toast('<div class="t-k">LOCKED VAULT</div><div class="t-t">YOU NEED A KEY</div><div class="t-d">Keys come from battle rewards, crates, pickups and the shop.</div>', 1800); nope(b); return; }
       selDoor = i; enterRoom();

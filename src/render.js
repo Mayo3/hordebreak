@@ -492,6 +492,7 @@ export function draw(ctx, st, fx, now) {
   if (st.t < st.twinUntil) { ctx.save(); ctx.globalAlpha = 0.6; const cx = st.cannon.x; st.cannon.x = W - cx; drawCannon(ctx, st, now); st.cannon.x = cx; ctx.restore(); }
   drawFx(ctx, fx);
   if (now) ambient(ctx, T, now);
+  if (st.def.curses && st.def.curses.includes('darkness') && !st.puzzle) drawDarkness(ctx, st);
   ctx.restore();
 
   // full-screen overlays
@@ -863,6 +864,23 @@ function drawShells(ctx, st, now) {
     const px = sh.from[0] + (sh.x - sh.from[0]) * (1 - k), py = sh.from[1] + (sh.y - sh.from[1]) * (1 - k) - Math.sin((1 - k) * Math.PI) * 120;
     ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
   }
+}
+
+// Curse of Darkness: black everywhere except light around soldiers, the cannon and a glimmer of the fort
+let darkCanvas = null;
+function drawDarkness(ctx, st) {
+  if (!darkCanvas) { darkCanvas = document.createElement('canvas'); darkCanvas.width = W; darkCanvas.height = H; }
+  const g = darkCanvas.getContext('2d');
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = 'rgba(8,6,24,.93)'; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'destination-out';
+  const hole = (x, y, r) => { const rg = g.createRadialGradient(x, y, r * 0.35, x, y, r); rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+  hole(st.cannon.x, CANNON_Y - 20, 190);
+  hole(st.fort.x, FORT_Y - 50, 110);
+  const step = Math.max(1, Math.floor(st.players.length / 120));
+  for (let i = 0; i < st.players.length; i += step) { const u = st.players[i]; hole(u.x, u.y, u.champ ? 130 : 75); }
+  ctx.drawImage(darkCanvas, 0, 0);
 }
 
 function drawActives(ctx, st, now) {

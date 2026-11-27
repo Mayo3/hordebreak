@@ -367,3 +367,18 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .door { cursor: pointer; }
 .door:active { transform: translateY(3px) scale(.98); }
 .doors-h::after { content: ' · TAP A DOOR'; opacity: .6; }
+
+/* ---------- new floor card, steps, curses ---------- */
+#floorScreen { backdrop-filter: blur(8px); }
+.fl-kicker { font-size: 26px; letter-spacing: .3em; opacity: .85; }
+.fl-title { font-size: 64px; line-height: 1; text-align: center; margin: 6px 0 10px; -webkit-text-stroke: 3px var(--navy); paint-order: stroke fill; text-shadow: 0 6px 0 var(--navy), 0 14px 30px rgba(0,0,0,.4); }
+.screen.show .fl-title { animation: logoIn .9s var(--ease-back) both; }
+.fl-sub { font: 700 15px system-ui, sans-serif; opacity: .85; margin-bottom: 18px; }
+.fl-curses { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-bottom: 26px; }
+.curse { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 16px; background: linear-gradient(90deg, rgba(120,20,80,.75), rgba(40,10,40,.6)); box-shadow: inset 0 0 0 2px rgba(255,90,150,.5); }
+.curse b { font-size: 18px; color: #FF9ACB; } .curse span { font: 700 13px system-ui, sans-serif; opacity: .9; }
+.curse i { font-style: normal; font-size: 24px; }
+.step-label { font-size: 15px; opacity: .85; margin: -6px 0 8px; letter-spacing: .1em; }
+.curse-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-bottom: 8px; }
+.curse-chip { font-size: 12px; padding: 4px 10px; border-radius: 10px; background: rgba(160,30,100,.7); box-shadow: inset 0 0 0 1px rgba(255,140,200,.6); }
+.door.blind .dt { color: #C9A8FF; }

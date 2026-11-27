@@ -66,8 +66,28 @@ export const REWARDS = {
 };
 
 // The doors on offer for the current step (seeded, so a seed always shows the same doors).
+// Shops, treasure rooms, puzzles and locked vaults are side rooms: visiting one doesn't use up a step.
+export const SIDE_ROOMS = ['shop', 'treasure', 'puzzle', 'locked'];
+
+// Curses make later floors harder (seeded per run).
+export const CURSES = {
+  darkness: { name: 'Curse of Darkness', desc: 'You only see near your soldiers and the cannon.' },
+  maze: { name: 'Curse of the Maze', desc: 'Every room has extra obstacles.' },
+  haste: { name: 'Curse of Haste', desc: 'Enemies move 20% faster.' },
+  blind: { name: 'Curse of the Blind', desc: "You can't see what is behind the doors." },
+};
+function rollCurses(seed) {
+  const R = makeRng(seed ^ 0x5bd1e995), keys = Object.keys(CURSES);
+  return FLOORS.map((_, f) => {
+    const n = f === 0 ? 0 : f === 1 ? (R() < 0.4 ? 1 : 0) : f === 2 ? (R() < 0.7 ? 1 : 0) : f === 3 ? 1 : (R() < 0.5 ? 2 : 1);
+    const pool = keys.slice().sort(() => R() - 0.5);
+    return pool.slice(0, n);
+  });
+}
+export const floorCurses = (run) => (run.curses ? run.curses[run.floor] || [] : []);
+
 export function makeDoors(run) {
-  const R = makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:doors`));
+  const R = makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${run.side || 0}:doors`));
   const battleReward = () => { const q = R(); return q < 0.35 ? 'coins' : q < 0.6 ? 'shard' : q < 0.82 ? 'key' : 'clover'; };
   if (run.room >= STEPS - 1) return [{ type: 'boss', reward: 'item' }];
   if (run.room === 0) return [{ type: 'battle', reward: battleReward() }];
@@ -90,6 +110,8 @@ export function makeDoors(run) {
     if (doors.some((d) => d.type === type && (type !== 'battle' || d.reward === reward))) continue;
     doors.push({ type, reward });
   }
+  // there is always at least one fight to move on with
+  if (!doors.some((d) => d.type === 'battle' || d.type === 'elite')) doors[doors.length - 1] = { type: 'battle', reward: battleReward() };
   // a shop shows up once per floor: taken or skipped, it won't be offered again
   run.floorUsed = run.floorUsed || {};
   if (doors.some((d) => d.type === 'shop')) run.floorUsed.shopSeen = true;
@@ -191,6 +213,7 @@ function createRun(seed, opts) {
   return {
     seed, rand: makeRng(seed), floor: 0, room: 0, floorsMax, pool,
     bossOrder: FLOORS.map((f) => f.bosses[Math.floor(bossR() * f.bosses.length)]),
+    curses: rollCurses(seed), side: 0,
     coreHp: 12, coreMax: 12, coins: 0, coinFrac: 0,
     items: [], board: [null, null, null, null, null, null, null, null, null],
     stats: computeStats([]), totalKills: 0, vampAcc: 0, shopRerolls: 0,
@@ -253,11 +276,19 @@ export function roomDef(run) {
   const f = FLOORS[run.floor];
   const d = 1 + 0.6 * run.floor + 0.24 * run.floor * run.floor + 0.13 * run.room + (type === 'elite' ? 0.4 : 0);
   const boss = type === 'boss' ? run.bossOrder[run.floor] : null;
-  return { type, d, floor: run.floor, room: run.room, floorName: f.name, theme: f.theme, boss, name: boss ? BOSSES[boss].name : f.name };
+  return { type, d, floor: run.floor, room: run.room, floorName: f.name, theme: f.theme, boss, name: boss ? BOSSES[boss].name : f.name, curses: floorCurses(run) };
 }
 
 export function advanceRoom(run) {
+  if (run.cur && SIDE_ROOMS.includes(run.cur.type)) {
+    // side room done: same step, fresh doors
+    run.side = (run.side || 0) + 1;
+    run.cur = null;
+    run.doors = makeDoors(run);
+    return false;
+  }
   run.room++;
+  run.side = 0;
   run.cur = null;
   if (run.room >= STEPS) {
     run.room = 0; run.floor++;
@@ -440,6 +471,8 @@ function makeObstacles(st) {
   if (!tutorial && def.type !== 'boss') {
     const pick = LAYOUTS[1 + Math.floor(R() * (LAYOUTS.length - 1))];
     out.push(...layoutObstacles(st, R() < 0.15 ? 'open' : pick, ROW_A));
+    // Curse of the Maze: a second row of obstacles
+    if (def.curses.includes('maze')) out.push(...layoutObstacles(st, ['pillars', 'crates', 'bumpers', 'funnel'][Math.floor(R() * 4)], ROW_B));
     // a locked chest in a small vault: break the crate door, then bring a key
     if (R() < (def.type === 'elite' ? 0.35 : 0.18)) {
       // never in the fort's own column: the chest is a side trip, not a wall between you and the fort
@@ -901,6 +934,7 @@ export function newStage(run) {
     const slots = [0, 1, 2, 3, 4, 5, 6, 7, 8].sort(() => L() - 0.5);
     st.hexSlots = slots.slice(0, hex);
   }
+  if (def.curses.includes('haste')) st.enemyHaste = 1.2;
   st.gates = makeGates(st);
   st.obstacles = makeObstacles(st);
   // floating pickups: shoot them to collect (costs the soldiers that hit them)
