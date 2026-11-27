@@ -286,7 +286,9 @@ export function draftOptions(run, kind, n = 3) {
   const owned = tagCounts(run.items);
   const picks = [];
   for (let k = 0; k < n; k++) {
-    let cands = ITEMS.filter((i) => run.pool.includes(i.id) && (i.rune || !run.items.includes(i.id)) && i.id !== run.active && !picks.includes(i) && (kind !== 'rune' || i.rune) && (kind !== 'ability' || i.active));
+    let cands = ITEMS.filter((i) => run.pool.includes(i.id) && (i.rune || !run.items.includes(i.id)) && i.id !== run.active && !picks.includes(i) && (kind !== 'rune' || i.rune)
+      // at most one ability per choice; the start choice is 1 ability + 2 items
+      && (kind === 'ability' && k === 0 ? i.active : !i.active || !picks.some((p) => p.active)) && !(kind === 'ability' && k > 0 && i.active));
     if (!cands.length) break;
     // synergy nudge: one option usually shares a tag you already own
     if (k === 0 && Object.keys(owned).length && R() < 0.7) {

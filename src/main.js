@@ -227,7 +227,6 @@ function startRun(kind, seed) {
   });
   run.kind = kind;
   run.newUnlocks = [];
-  run.active = null;
   demo = null;
   save.runs++; persist();
   renderStrip();
@@ -602,7 +601,7 @@ function openDraft(kind) {
   hud(false);
   const opts = draftOptions(run, kind);
   markSeen(opts);
-  $('draftTitle').textContent = kind === 'ability' ? 'CHOOSE YOUR ABILITY' : 'CHOOSE AN ITEM';
+  $('draftTitle').textContent = kind === 'ability' ? 'CHOOSE YOUR START' : 'CHOOSE AN ITEM';
   $('draftKicker').textContent = kind === 'ability' ? 'START OF THE RUN' : kind === 'locked' ? 'LOCKED VAULT' : kind === 'boss' ? 'BOSS REWARD' : kind === 'rune' ? 'RUNE REWARD' : kind === 'chest' ? (run.cur && run.cur.reward === 'item' && !pendingChests ? 'ROOM REWARD' : 'CHEST OPENED') : 'TREASURE ROOM';
   $('draftKicker').className = 'screen-kicker ' + (kind === 'boss' ? 'boss' : '');
   const box = $('cards');
