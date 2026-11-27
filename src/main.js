@@ -347,6 +347,8 @@ function pause() {
   mode = 'paused'; input.firing = false; drag = null;
   $('pauseSeed').textContent = 'SEED ' + seedToStr(run.seed);
   renderOwned($('ownedList'), true);
+  const act = ITEM_BY_ID[run.active];
+  if (act) $('ownedList').insertAdjacentHTML('afterbegin', `<div class="active-row">${iconSvg(act, 40)}<div><div class="t">ACTIVE: ${act.name}</div><div class="d">${act.desc}</div></div></div>`);
   const ownedTags = Object.keys(tagCounts(run.items));
   $('pauseSets').innerHTML = ownedTags.length ? setsPanel({ only: ownedTags }) + '<div class="sets-more">All sets: Codex → Sets</div>' : '<div class="sets-more">Collect 3 items with the same tag to complete a set. All sets: Codex → Sets</div>';
   show('pauseScreen');
@@ -394,7 +396,7 @@ function saveKillsLive() {
 }
 
 // ---------- HUD ----------
-let lastCore = -1, lastCoins = -1, lastSurgeReady = false;
+let lastCore = -1, lastCoins = -1, lastSurgeReady = false, lastActive = null;
 function updateHud(force) {
   if (!run) return;
   if (force || run.coreHp !== lastCore) {
@@ -410,6 +412,12 @@ function updateHud(force) {
     $('coinNum').textContent = run.coins;
     if (!force) restartAnim($('coinPill'), 'bump');
     lastCoins = run.coins;
+  }
+  if (force || run.active !== lastActive) {
+    lastActive = run.active;
+    const a = ITEM_BY_ID[run.active];
+    $('activeIco').innerHTML = a ? iconSvg(a, 46) : '';
+    $('activeLbl').textContent = a ? a.name.toUpperCase() : '';
   }
   if (st) {
     $('surgeRing').style.strokeDashoffset = 276.5 * (1 - st.surge);
@@ -463,12 +471,13 @@ function cardHtml(it, extra = '') {
   const c = tagCounts(run.items);
   const rar = RARITY[it.rarity];
   const owned = run.items.filter((x) => x === it.id).length;
+  const repl = it.active && run.active && ITEM_BY_ID[run.active] ? `<div class="replaces">Replaces your ${ITEM_BY_ID[run.active].name}</div>` : '';
   const chips = (it.rune ? `<span class="chip rune">RUNE${owned ? ' · own ' + owned : ''}</span>` : '') + it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name} ${Math.min(3, (c[t] || 0) + (c[t] && owned ? 0 : 1))}/3</span>`).join('');
   const completes = it.tags.filter((t) => (c[t] || 0) === 2).map((t) => TAGS[t].set);
   return `<span class="rar" style="background:${rar.color}">${rar.name.toUpperCase()}</span>
     <span class="ic">${iconSvg(it, 64)}</span>
     <span class="body"><div class="nm">${it.name}</div><div class="ds">${it.desc}</div>
-    ${chips ? `<div class="chips">${chips}</div>` : ''}
+    ${chips || it.active ? `<div class="chips">${it.active ? '<span class="chip active">ACTIVE · ' + it.charge + ' kills</span>' : ''}${chips}</div>` : ''}${repl}
     ${completes.length ? `<div class="setnote">★ Completes ${completes.join(' & ')}!${it.tags.filter((t) => (c[t] || 0) === 2).map((t) => `<small>${TAGS[t].bonus}</small>`).join('')}</div>` : ''}</span>${extra}`;
 }
 
@@ -747,6 +756,12 @@ function handleEvents(s, live) {
       case 'shieldBreak': fx.burst(e.x, FORT_Y + 40, '#C9A8FF', 24, 260, 5, 0.6); fx.text(e.x, FORT_Y + 80, 'SHIELD BROKEN!', '#C9A8FF', 24); fx.addShake(6); if (live) sfx.boom(); break;
       case 'shieldUp': if (live) sfx.block(); break;
       case 'forge': fx.ring(e.x, e.y, 70, C.gold, 0.4, 7); fx.burst(e.x, e.y, '#FFB347', 14, 200, 5, 0.5); fx.text(e.x, e.y - 50, 'TITAN!', C.gold, 24); if (live) sfx.champ(); break;
+      case 'active': {
+        const a = ITEM_BY_ID[e.id];
+        if (live && a) { fx.text(W / 2, CANNON_Y - 130, a.name.toUpperCase() + '!', C.gold, 30, 1.1); sfx.champ(); vibrate(40); }
+        break;
+      }
+      case 'meteor': fx.flash = 0.5; fx.addShake(16); fx.ring(e.x, e.y, 150, '#FF8A2E', 0.55, 12); fx.burst(e.x, e.y, '#FF8A2E', 40, 380, 7, 0.8, 200); if (live) { sfx.boom(); sfx.shock(); } break;
       case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
       case 'crate': {
         const col = e.style === 'hedge' ? '#7CD86A' : e.style === 'ice' ? '#CFEFFF' : e.style === 'flesh' ? '#FF7FA8' : '#E0A35A';

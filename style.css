@@ -277,3 +277,12 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .tray .none { font: 700 13px system-ui, sans-serif; opacity: .6; align-self: center; }
 #mapScreen .row .btn { min-width: 0; padding: 0 18px; height: 48px; font-size: 18px; }
 .chip.rune { background: #2B3FA6; }
+
+#surgeBtn .surge-ico svg { fill: none; }
+#surgeBtn .surge-ico { width: 46px; height: 46px; opacity: .55; filter: grayscale(.6); transition: opacity .2s, filter .2s; }
+#surgeBtn.ready .surge-ico { opacity: 1; filter: none; }
+#surgeBtn .surge-lbl { font-size: 11px; bottom: 9px; }
+.card .replaces { margin-top: 6px; font: 700 12px system-ui, sans-serif; color: #8A3040; }
+.chip.active { background: #C2305A; }
+.active-row { display: flex; gap: 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 14px; background: rgba(255,200,61,.14); margin-bottom: 10px; }
+.active-row .t { font-size: 16px; } .active-row .d { font: 700 13px system-ui, sans-serif; opacity: .85; }

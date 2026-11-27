@@ -1,6 +1,8 @@
 // Game simulation. No DOM: the browser and the Node balance bot both run it.
 import { ITEMS, ITEM_BY_ID, RARITY, computeStats, tagCounts, activeSets } from './items.js';
 
+const activeCharge = (run) => (ITEM_BY_ID[run.active] ? ITEM_BY_ID[run.active].charge : 48);
+
 export const W = 540, H = 960;
 export const LANE_L = 26, LANE_R = 514;
 export const FORT_Y = 168;      // bottom edge of the fort: soldiers that reach it hit it
@@ -120,7 +122,7 @@ export function newRun(seed = randomSeed(), opts = {}) {
     coreHp: 12, coreMax: 12, coins: 0, coinFrac: 0,
     items: ['r_split', 'r_split', 'r_split'], board: [null, 'r_split', null, null, 'r_split', null, null, 'r_split', null],
     stats: computeStats([]), totalKills: 0, vampAcc: 0, shopRerolls: 0,
-    luck: 0, secondWindUsed: false, floorLeaks: 0, setsDone: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
+    luck: 0, active: 'a_banner', activeCharge: 0.5, secondWindUsed: false, floorLeaks: 0, setsDone: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
     custom: !!opts.custom, daily: !!opts.daily,
   };
 }
@@ -151,6 +153,7 @@ export function unplacedRunes(run) {
 }
 
 export function addItem(run, id) {
+  if (ITEM_BY_ID[id].active) { run.active = id; run.activeCharge = Math.max(run.activeCharge || 0, 0.5); return []; }
   if (run.items.includes(id) && !ITEM_BY_ID[id].rune) return [];
   if (ITEM_BY_ID[id].rune) placeRune(run, id);
   const before = activeSets(run.items);
@@ -195,7 +198,7 @@ export function draftOptions(run, kind, n = 3) {
   const owned = tagCounts(run.items);
   const picks = [];
   for (let k = 0; k < n; k++) {
-    let cands = ITEMS.filter((i) => run.pool.includes(i.id) && (i.rune || !run.items.includes(i.id)) && !picks.includes(i));
+    let cands = ITEMS.filter((i) => run.pool.includes(i.id) && (i.rune || !run.items.includes(i.id)) && i.id !== run.active && !picks.includes(i));
     if (!cands.length) break;
     // synergy nudge: one option usually shares a tag you already own
     if (k === 0 && Object.keys(owned).length && R() < 0.7) {
@@ -449,7 +452,8 @@ export function newStage(run) {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
     cannon: { x: W / 2, recoil: 0 },
-    shotTimer: 0, shotIdx: 0, spawnAcc: 0, surge: 0, events: [], result: null, endT: 0,
+    shotTimer: 0, shotIdx: 0, spawnAcc: 0, surge: run.activeCharge || 0, events: [], result: null, endT: 0,
+    overdriveUntil: 0, twinUntil: 0, goldUntil: 0, superUntil: 0, holes: [], bombs: [],
     blocked: 0, waves: [], columns: [], warn: 0, teslaT: 0, tempestT: 0, snapT: 6, pulseT: 3, kills: 0, coins: 0, midasAcc: 0,
     enraged: false, rate: 1.7 * Math.pow(d, 1.15) * (def.type === 'elite' ? 1.15 : 1), mix: enemyMix(def),
     grid: Array.from({ length: GC * GR }, () => []), dmgTaken: 0, waveId: 0,
@@ -498,11 +502,72 @@ function mkEnemy(st, type, x, y, extraHp = 0) {
 
 function ev(st, e) { st.events.push(e); }
 
+// ---------------- active items ----------------
+function densest(st) {
+  let best = null, bn = -1;
+  for (let k = 0; k < 16 && st.enemies.length; k++) {
+    const e = st.enemies[Math.floor(st.R() * st.enemies.length)];
+    if (e.dead) continue;
+    let n = 0; for (const o of st.enemies) if (!o.dead && Math.abs(o.x - e.x) < 70 && Math.abs(o.y - e.y) < 70) n += o.hp;
+    if (n > bn) { bn = n; best = e; }
+  }
+  return best;
+}
+
+function useActive(st) {
+  const s = st.run.stats, run = st.run, id = run.active;
+  ev(st, { t: 'active', id });
+  if (id === 'a_banner') {
+    for (let k = 0; k < s.champCount; k++) {
+      const off = (k - (s.champCount - 1) / 2) * 60;
+      mkPlayer(st, clamp(st.cannon.x + off, LANE_L + 30, LANE_R - 30), CANNON_Y - 50 + k * 10, Math.round((22 + st.def.d * 6) * s.champMult), { champ: true, sp: 78, force: true });
+    }
+    ev(st, { t: 'champ', x: st.cannon.x });
+  } else if (id === 'a_meteor') {
+    const e = densest(st);
+    const x = e ? e.x : W / 2, y = e ? e.y : 450;
+    for (const o of st.enemies) if (!o.dead && Math.hypot(o.x - x, o.y - y) < 130 + o.r) { o.hp -= 8; o.hit = st.t; if (o.hp <= 0) { o.dead = true; st.eDeaths.push([o, 'meteor']); } }
+    ev(st, { t: 'meteor', x, y });
+  } else if (id === 'a_timestop') {
+    for (const o of st.enemies) o.freezeUntil = st.t + 3.5;
+    ev(st, { t: 'freeze' });
+  } else if (id === 'a_overdrive') st.overdriveUntil = st.t + 4;
+  else if (id === 'a_blackhole') { const e = densest(st); st.holes.push({ x: e ? e.x : W / 2, y: e ? Math.min(e.y, 650) : 450, t: 3, tick: 0 }); }
+  else if (id === 'a_runesurge') st.superUntil = st.t + 5;
+  else if (id === 'a_barrage') for (let k = 0; k < 7; k++) st.bombs.push({ x: LANE_L + 40 + k * 68, y: 600 + (k % 2) * 140, t: 0.5 + k * 0.08 });
+  else if (id === 'a_twin') st.twinUntil = st.t + 6;
+  else if (id === 'a_repair') { run.coreHp = Math.min(run.coreMax, run.coreHp + 3); ev(st, { t: 'heal' }); }
+  else if (id === 'a_goldrush') st.goldUntil = st.t + 6;
+}
+
+function updateActives(st, dt) {
+  for (const h of st.holes) {
+    h.t -= dt; h.tick -= dt;
+    for (const e of st.enemies) {
+      if (e.dead) continue;
+      const dx = h.x - e.x, dy = h.y - e.y, d = Math.hypot(dx, dy);
+      if (d < 220) { e.x += (dx / (d || 1)) * 160 * dt; e.y += (dy / (d || 1)) * 160 * dt; }
+    }
+    if (h.tick <= 0) { h.tick = 0.4; for (const e of st.enemies) if (!e.dead && Math.hypot(h.x - e.x, h.y - e.y) < 60) { e.hp -= 1; e.hit = st.t; if (e.hp <= 0) { e.dead = true; st.eDeaths.push([e, 'hole']); } } }
+  }
+  st.holes = st.holes.filter((h) => h.t > 0);
+  for (const b of st.bombs) {
+    b.t -= dt;
+    if (b.t <= 0) {
+      for (const e of st.enemies) if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < 70 + e.r) { e.hp -= 4; e.hit = st.t; if (e.hp <= 0) { e.dead = true; st.eDeaths.push([e, 'bomb']); } }
+      ev(st, { t: 'boom', x: b.x, y: b.y, r: 70, cause: 'bomb' });
+    }
+  }
+  st.bombs = st.bombs.filter((b) => b.t > 0);
+  st.run.activeCharge = st.surge;
+}
+
 function fireRate(st) {
   const s = st.run.stats, run = st.run;
   let r = s.fireRate;
   if (s.bloodlust) r *= 1 + Math.min(0.5, 0.02 * st.kills * s.bloodlust);
   if (s.lastStand && run.coreHp <= run.coreMax * 0.4) r *= 1.5;
+  if (st.t < st.overdriveUntil) r *= 3;
   return r;
 }
 
@@ -526,6 +591,7 @@ function fire(st) {
   } else {
     volley(st, cx, y);
     if (s.echo && R() < s.echo) volley(st, cx, y + 16);
+    if (st.t < st.twinUntil) volley(st, W - cx, y);
   }
   for (let m = 0; m < s.miniPerShot; m++) mkPlayer(st, cx, y, 1, { mini: true, sp: s.speed * s.miniSpeed, ang: (R() - 0.5) * 0.5, depth: 99 });
   st.cannon.recoil = 1;
@@ -639,7 +705,8 @@ function processDeaths(st) {
     for (const [e, cause] of ed) {
       st.kills++; run.totalKills++;
       st.coins += gainCoins(run, 0.07 * s.coinMult);
-      st.surge = Math.min(1, st.surge + (1 / 48) * s.surgeRate);
+      st.surge = Math.min(1, st.surge + (1 / activeCharge(run)) * s.surgeRate);
+      if (st.t < st.goldUntil) { st.coins += gainCoins(run, 1); ev(st, { t: 'coin', x: e.x, y: e.y, n: 1 }); }
       ev(st, { t: 'edie', x: e.x, y: e.y, r: e.r, type: e.type, cause });
       if (s.vampire) {
         run.vampAcc += s.vampire;
@@ -721,7 +788,7 @@ function passGate(st, u, g) {
   let made = runeEffect(st, u, g);
   if (u.dead) return;
   const lucky = s.luckyGate + 0.03 * (run.luck || 0);
-  if (g.super || (lucky && R() < lucky)) {
+  if (g.super || st.t < st.superUntil || (lucky && R() < lucky)) {
     if (!g.super) ev(st, { t: 'lucky', x: u.x, y: g.y });
     const before = st.players.length - made;
     const kids = st.players.slice(before);
@@ -833,14 +900,8 @@ export function step(st, dt, input) {
     let guard = 0;
     while (st.shotTimer <= 0 && guard++ < 4) { fire(st); st.shotTimer += 1 / fireRate(st); }
   } else st.shotTimer = Math.max(0, st.shotTimer - dt);
-  if (input.surge && st.surge >= 1) {
-    st.surge = 0;
-    for (let k = 0; k < s.champCount; k++) {
-      const off = (k - (s.champCount - 1) / 2) * 60;
-      mkPlayer(st, clamp(st.cannon.x + off, LANE_L + 30, LANE_R - 30), CANNON_Y - 50 + k * 10, Math.round((22 + st.def.d * 6) * s.champMult), { champ: true, sp: 78, force: true });
-    }
-    ev(st, { t: 'champ', x: st.cannon.x });
-  }
+  if (input.surge && st.surge >= 1) { st.surge = 0; useActive(st); }
+  updateActives(st, dt);
 
   // gates
   for (const g of st.gates) { g.x += (g.bx - g.x) * Math.min(1, dt * 3); if (g.ty) g.y += (g.ty - g.y) * Math.min(1, dt * 3); }

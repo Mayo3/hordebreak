@@ -24,7 +24,7 @@ export const ITEMS = [
   { id: 'boots', name: 'Sprint Boots', rarity: 'common', tags: [], desc: 'Soldiers move 30% faster.', apply: (s) => { s.speed *= 1.3; } },
   { id: 'magnet', name: 'Scrap Magnet', rarity: 'common', tags: [], desc: '+60% coins from kills.', apply: (s) => { s.coinMult *= 1.6; } },
   { id: 'siege', name: 'Siege Rounds', rarity: 'common', tags: [], desc: 'Soldiers deal +60% damage to the fort.', apply: (s) => { s.siege *= 1.6; } },
-  { id: 'overcharge', name: 'Overcharge', rarity: 'common', tags: [], desc: 'Surge meter fills twice as fast.', apply: (s) => { s.surgeRate *= 2; } },
+  { id: 'overcharge', name: 'Overcharge', rarity: 'common', tags: [], desc: 'Your active item charges twice as fast.', apply: (s) => { s.surgeRate *= 2; } },
   { id: 'homing', name: 'Hunter Instinct', rarity: 'uncommon', tags: [], desc: 'Soldiers steer toward nearby enemies.', apply: (s) => { s.homing += 1; } },
   { id: 'glass', name: 'Glass Cannon', rarity: 'rare', tags: [], desc: 'Fire rate +60%, fort damage +50%. Max Core -40%.', apply: (s) => { s.fireRate *= 1.6; s.siege *= 1.5; },
     pick: (run) => { run.coreMax = Math.max(3, Math.ceil(run.coreMax * 0.6)); run.coreHp = Math.min(run.coreHp, run.coreMax); } },
@@ -51,7 +51,7 @@ export const ITEMS = [
   { id: 'chain', name: 'Chain Reactor', rarity: 'rare', tags: ['storm'], desc: 'Zaps chain to 2 more enemies. +10% zap chance.', apply: (s) => { s.zapChain += 2; s.zapOnDeath += 0.1; } },
 
   { id: 'hide', name: 'Thick Hide', rarity: 'common', tags: ['titan'], desc: 'Soldiers +1 HP but 12% slower.', apply: (s) => { s.unitHp += 1; s.speed *= 0.88; } },
-  { id: 'oath', name: "Champion's Oath", rarity: 'uncommon', tags: ['titan'], desc: 'Champions have double HP. Surge +30%.', apply: (s) => { s.champMult *= 2; s.surgeRate *= 1.3; } },
+  { id: 'oath', name: "Champion's Oath", rarity: 'uncommon', tags: ['titan'], desc: 'Champions have double HP. Active items charge 30% faster.', apply: (s) => { s.champMult *= 2; s.surgeRate *= 1.3; } },
   { id: 'colossus', name: 'Colossus Core', rarity: 'rare', tags: ['titan'], desc: 'Every 12th shot is a Titan (8 HP).', apply: (s) => { s.titanEvery = s.titanEvery ? Math.min(s.titanEvery, 12) : 12; } },
 
   { id: 'patch', name: 'Patch Kit', rarity: 'common', tags: ['guard'], desc: '+4 max Core and heal 4.', apply: () => {}, pick: (run) => { run.coreMax += 4; run.coreHp = Math.min(run.coreMax, run.coreHp + 4); } },
@@ -80,7 +80,7 @@ export const ITEMS = [
   { id: 'recycler', name: 'Recycler', rarity: 'uncommon', tags: ['swarm'], desc: 'Soldiers that hit the fort: 15% respawn at the cannon.', apply: (s) => { s.recycle += 0.15; } },
   { id: 'overflow', name: 'Overflow', rarity: 'uncommon', tags: ['titan', 'swarm'], desc: '+150 soldiers on the field; merges add +2 HP.', apply: (s) => { s.cap += 150; s.mergeHp = 2; } },
   { id: 'veteran', name: 'Veterans', rarity: 'common', tags: ['titan'], desc: '20% of soldiers have +2 HP.', apply: (s) => { s.vetChance += 0.2; } },
-  { id: 'twinchamp', name: 'Twin Souls', rarity: 'uncommon', tags: ['titan'], desc: 'Surge fires 2 Champions.', apply: (s) => { s.champCount += 1; } },
+  { id: 'twinchamp', name: 'Twin Souls', rarity: 'uncommon', tags: ['titan'], desc: 'War Banner summons 2 Champions.', apply: (s) => { s.champCount += 1; } },
   { id: 'bigbang', name: 'Big Bang', rarity: 'uncommon', tags: ['fire', 'titan'], desc: 'Titans and Champions explode when they die.', apply: (s) => { s.bigBang = true; } },
 ];
 
@@ -121,6 +121,22 @@ export const RUNES = [
   R_('r_echo', 'Echo Sigil', 'uncommon', [], 'Soldiers strike the fort twice.'),
 ];
 ITEMS.push(...RUNES);
+
+// ---- active items: one slot, charged by kills, swapped when you take a new one ----
+const A_ = (id, name, rarity, charge, desc) => ({ id, name, rarity, tags: [], desc, active: true, charge, apply: () => {} });
+export const ACTIVES = [
+  A_('a_banner', 'War Banner', 'common', 48, 'Summon a Champion that plows through crowds.'),
+  A_('a_meteor', 'Meteor', 'uncommon', 40, 'A meteor hits the biggest enemy group: 8 damage in a wide blast.'),
+  A_('a_timestop', 'Time Stop', 'rare', 60, 'Freeze every enemy for 3.5 s.'),
+  A_('a_overdrive', 'Overdrive', 'uncommon', 45, 'Fire rate x3 for 4 s.'),
+  A_('a_blackhole', 'Black Hole', 'rare', 60, 'A vortex pulls enemies in and grinds them for 3 s.'),
+  A_('a_runesurge', 'Rune Surge', 'rare', 55, 'Every rune is supercharged for 5 s.'),
+  A_('a_barrage', 'Bomb Barrage', 'uncommon', 45, '7 bombs carpet the lower lane.'),
+  A_('a_twin', 'Twin Cannon', 'uncommon', 50, 'A mirrored cannon fires with you for 6 s.'),
+  A_('a_repair', 'Repair Drone', 'uncommon', 110, 'Repair 3 Core.'),
+  A_('a_goldrush', 'Gold Rush', 'common', 50, 'Kills in the next 6 s drop a coin each.'),
+];
+ITEMS.push(...ACTIVES);
 
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((it) => [it.id, it]));
 
@@ -236,6 +252,16 @@ const G = {
   r_haste: '<path d="M6 34l14-10L6 14M22 34l14-10-14-10" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   r_gold: '<circle cx="24" cy="24" r="15" fill="#fff"/><text x="24" y="31" font-size="20" text-anchor="middle" fill="#7C86AE" font-family="Lilita,sans-serif">$</text>',
   r_echo: '<path d="M10 24h10M24 10v28" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M30 14a12 12 0 0 1 0 20M36 9a19 19 0 0 1 0 30" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>',
+  a_banner: '<path d="M14 42V6" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M16 8h22l-6 8 6 8H16z" fill="#fff"/>',
+  a_meteor: '<circle cx="30" cy="30" r="11" fill="#fff"/><path d="M6 6l16 16M12 4l14 14M4 12l14 14" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
+  a_timestop: '<circle cx="24" cy="26" r="16" fill="none" stroke="#fff" stroke-width="4"/><path d="M24 16v10" stroke="#fff" stroke-width="4" stroke-linecap="round"/><rect x="19" y="3" width="10" height="5" rx="2" fill="#fff"/><path d="M18 34h4v-6M26 34h4v-6" stroke="#fff" stroke-width="3"/>',
+  a_overdrive: '<path d="M8 36a18 18 0 1 1 32 0" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M24 30l10-12" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="30" r="4" fill="#fff"/>',
+  a_blackhole: '<circle cx="24" cy="24" r="8" fill="#fff"/><path d="M24 6a18 18 0 0 1 18 18M42 24a18 18 0 0 1-18 18M24 42A18 18 0 0 1 6 24M6 24A18 18 0 0 1 24 6" stroke="#fff" stroke-width="3" fill="none" stroke-dasharray="10 8"/>',
+  a_runesurge: '<circle cx="24" cy="24" r="16" fill="none" stroke="#fff" stroke-width="3.5" stroke-dasharray="6 5"/><path d="M27 8l-10 18h8l-4 14 12-20h-8l4-12z" fill="#fff"/>',
+  a_barrage: '<circle cx="14" cy="30" r="8" fill="#fff"/><circle cx="34" cy="30" r="8" fill="#fff"/><path d="M14 22l4-10M34 22l-4-10" stroke="#fff" stroke-width="3"/><circle cx="24" cy="12" r="4" fill="#fff"/>',
+  a_twin: '<rect x="8" y="14" width="10" height="22" rx="4" fill="#fff"/><rect x="30" y="14" width="10" height="22" rx="4" fill="#fff" opacity=".7"/><path d="M24 8v34" stroke="#fff" stroke-width="2" stroke-dasharray="3 4"/>',
+  a_repair: '<rect x="10" y="18" width="28" height="16" rx="6" fill="#fff"/><path d="M6 14h12M30 14h12" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M24 22v8M20 26h8" stroke="#2EC9E6" stroke-width="3"/>',
+  a_goldrush: '<circle cx="18" cy="28" r="10" fill="#fff"/><circle cx="30" cy="20" r="10" fill="#fff" opacity=".8"/><path d="M38 6v8M34 10h8" stroke="#fff" stroke-width="3"/>',
   hex: '<circle cx="24" cy="22" r="13" fill="#fff"/><circle cx="19" cy="21" r="3" fill="#2E0A5C"/><circle cx="29" cy="21" r="3" fill="#2E0A5C"/><path d="M17 36h14v6H17z" fill="#fff"/>',
   vampire: '<path d="M8 12c6 4 26 4 32 0-2 14-8 22-16 28-8-6-14-14-16-28z" fill="#fff"/><path d="M16 18l3 9 3-9M26 18l3 9 3-9" fill="#ff5a6a"/>',
 };

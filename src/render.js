@@ -387,7 +387,9 @@ export function draw(ctx, st, fx, now) {
   for (const u of st.enemies) drawUnit(ctx, u, st.t);
   for (const u of st.players) drawUnit(ctx, u, st.t);
 
+  drawActives(ctx, st, now);
   drawCannon(ctx, st, now);
+  if (st.t < st.twinUntil) { ctx.save(); ctx.globalAlpha = 0.6; const cx = st.cannon.x; st.cannon.x = W - cx; drawCannon(ctx, st, now); st.cannon.x = cx; ctx.restore(); }
   drawFx(ctx, fx);
   ambient(ctx, T, now);
   ctx.restore();
@@ -662,6 +664,29 @@ function drawShield(ctx, st, now) {
   ctx.fillStyle = '#FFE16B'; roundRect(ctx, x + 6, y + 16, (sh.w - 12) * Math.max(0, sh.hp / sh.maxHp), 3, 2); ctx.fill();
   const sweep = (now * 1.2) % 1;
   ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(x + sweep * (sh.w - 16), y + 2, 16, 18);
+}
+
+function drawActives(ctx, st, now) {
+  for (const h of st.holes || []) {
+    const a = Math.min(1, h.t);
+    for (let k = 0; k < 4; k++) {
+      ctx.strokeStyle = `rgba(150,90,255,${0.5 * a})`; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(h.x, h.y, 30 + k * 26 + ((now * 60) % 26), now * 3 + k, now * 3 + k + 4); ctx.stroke();
+    }
+    const g = ctx.createRadialGradient(h.x, h.y, 4, h.x, h.y, 46);
+    g.addColorStop(0, `rgba(10,0,30,${a})`); g.addColorStop(1, 'rgba(60,20,140,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(h.x, h.y, 46, 0, Math.PI * 2); ctx.fill();
+  }
+  for (const b of st.bombs || []) {
+    const k = Math.max(0, b.t);
+    ctx.strokeStyle = 'rgba(255,80,60,.8)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(b.x, b.y, 70 * (0.3 + k), 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(b.x, b.y - k * 300, 9, 0, Math.PI * 2); ctx.fill();
+  }
+  if (st.t < st.overdriveUntil) {
+    ctx.fillStyle = `rgba(255,200,60,${0.25 + 0.15 * Math.sin(now * 30)})`;
+    ctx.beginPath(); ctx.arc(st.cannon.x, CANNON_Y - 10, 60, 0, Math.PI * 2); ctx.fill();
+  }
 }
 
 function drawIceLine(ctx, now) {
