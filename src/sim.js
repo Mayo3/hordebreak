@@ -166,7 +166,7 @@ export const ENEMY = {
   bomber:   { hp: 2, sp: 54, r: 11, cost: 3 },
   splitter: { hp: 3, sp: 46, r: 12.5, cost: 5.5 },
   warded:   { hp: 3, sp: 50, r: 11.5, cost: 3.5 }, // immune to explosions, zaps and ice
-  shield:   { hp: 6, sp: 40, r: 14, cost: 5 },     // takes only 1 damage per hit from the front
+  shield:   { hp: 5, sp: 40, r: 14, cost: 5 },     // takes only 1 damage per hit from the front
   shaman:   { hp: 3, sp: 44, r: 11, cost: 4 },     // heals nearby enemies
   charger:  { hp: 4, sp: 50, r: 13, cost: 4.5 },   // stops, then dashes at the cannon
   summoner: { hp: 5, sp: 38, r: 13, cost: 7 },     // hovers and spawns grunts
@@ -387,7 +387,8 @@ function layoutObstacles(st, name, y) {
     const n = 7, w = 62, gap = 1 + Math.floor(R() * (n - 2));
     for (let k = 0; k < n; k++) if (k !== gap && k !== gap + 1) out.push({ kind: 'crate', x: LANE_L + 36 + k * 69, y, w, h: 36, hp: 6 + 3 * f });
   } else if (name === 'bumpers') {
-    for (let k = 0; k < 3; k++) out.push({ kind: 'bumper', x: 100 + k * 170 + (R() - 0.5) * 60, y: y + (R() - 0.5) * 30, r: 20 });
+    const gapLeft = R() < 0.5;   // two bumpers, always leaving a clear lane on one side
+    for (const x of gapLeft ? [270, 430] : [110, 270]) out.push({ kind: 'bumper', x: x + (R() - 0.5) * 30, y: y + (R() - 0.5) * 24, r: 20 });
   } else if (name === 'mover') {
     wall(W / 2, 150, 26, { bx: W / 2, range: 160, speed: 0.8 + R() * 0.4, phase: R() * 6.28 });
   } else if (name === 'funnel') {
@@ -672,8 +673,8 @@ function puzzleHit(st, u) {
 export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
-  const mult = def.type === 'boss' ? (def.floor === 0 ? 1.05 : 1.6) : def.type === 'elite' ? 1.2 : 1;
-  const fortHp = Math.round(128 * Math.pow(d, 1.8) * mult);
+  const mult = def.type === 'boss' ? (def.floor === 0 ? 0.85 : 1.4) : def.type === 'elite' ? 0.75 : 1;
+  const fortHp = Math.round(70 * Math.pow(d, 2.1) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -681,7 +682,7 @@ export function newStage(run) {
     shotTimer: 0, shotIdx: 0, spawnAcc: 0, surge: run.activeCharge || 0, events: [], result: null, endT: 0,
     overdriveUntil: 0, twinUntil: 0, goldUntil: 0, superUntil: 0, holes: [], bombs: [],
     blocked: 0, waves: [], columns: [], warn: 0, teslaT: 0, tempestT: 0, snapT: 6, pulseT: 3, kills: 0, coins: 0, midasAcc: 0,
-    enraged: false, rate: 2.1 * Math.pow(d, 1.15) * (def.type === 'elite' ? 1.15 : 1), mix: enemyMix(def),
+    enraged: false, rate: 1.0 * Math.pow(d, 1.38) * (def.type === 'elite' ? 1.15 : 1), mix: enemyMix(def),
     grid: Array.from({ length: GC * GR }, () => []), dmgTaken: 0, waveId: 0,
     bossAtk: def.boss ? BOSSES[def.boss].phases[0].attacks.map((a) => ({ ...a, t: a.every * 0.55 })) : [],
     phase: 0, shield: null, enemyHaste: 1, stunUntil: 0, stunWarn: 0, pickups: [], pickupTimes: [], shells: [], formT: 3, formRows: 0, formStepT: 0,
@@ -854,7 +855,7 @@ function fire(st) {
 function updateFormations(st, dt) {
   const R = st.R, f = st.def.floor;
   st.formT -= dt;
-  if (st.formT <= 0) { st.formT = st.def.type === 'elite' ? 8 : 10; st.formRows = st.def.type === 'elite' ? 3 : 2; st.formStepT = 0; }
+  if (st.formT <= 0) { st.formT = st.def.type === 'elite' ? 12 : 15; st.formRows = st.def.type === 'elite' ? 2 : 1; st.formStepT = 0; }
   st.formStepT -= dt;
   if (st.formStepT > 0) return;
   st.formStepT = 2;
@@ -862,10 +863,10 @@ function updateFormations(st, dt) {
   for (const e of st.enemies) if (e.form && !e.dead) { e.fy += 40; stepped++; if (e.fy > 600) e.form = false; }
   if (st.formRows > 0) {
     st.formRows--;
-    const n = 7, x0 = st.fort.x - (st.fort.w / 2) - 60;
+    const n = 5, x0 = st.fort.x - (st.fort.w / 2) - 40;
     for (let k = 0; k < n; k++) {
-      const x = clamp(x0 + k * ((st.fort.w + 120) / (n - 1)), LANE_L + 16, LANE_R - 16);
-      const type = f >= 1 && st.formRows === (st.def.type === 'elite' ? 2 : 1) && k % 2 === 0 ? 'shield' : st.def.type === 'elite' && k === 3 ? 'brute' : 'grunt';
+      const x = clamp(x0 + k * ((st.fort.w + 80) / (n - 1)), LANE_L + 16, LANE_R - 16);
+      const type = f >= 1 && st.formRows === 0 && k % 2 === 0 ? 'shield' : st.def.type === 'elite' && k === 2 && f >= 1 ? 'brute' : 'grunt';
       const e = mkEnemy(st, type, x, FORT_Y + 16, type === 'brute' ? f * 2 : (f >= 3 ? 1 : 0));
       e.form = true; e.fy = FORT_Y + 16;
     }
@@ -1283,7 +1284,7 @@ export function step(st, dt, input) {
   // enemy spawns
   if (st.t > 1.2) {
     let rate = st.rate;
-    if (st.t > 25) { rate *= 1 + 0.08 * (st.t - 25); if (!st.enraged) { st.enraged = true; ev(st, { t: 'enrage' }); } }
+    if (st.t > 30) { rate *= 1 + 0.04 * (st.t - 30); if (!st.enraged) { st.enraged = true; ev(st, { t: 'enrage' }); } }
     st.spawnAcc += rate * (st.formOn ? 0.5 : 1) * dt;
     let guard = 0;
     while (st.spawnAcc > 0 && guard++ < 6) st.spawnAcc -= spawnGroup(st);
@@ -1564,14 +1565,19 @@ function nearestAhead(st, u, range) {
 
 // Simple auto-aim used by the title-screen demo and the balance bot.
 // Where a straight shot at this angle ends up at the fort line, and how many wall bounces it makes.
-export function traceShot(angle, fromX = W / 2) {
-  let x = fromX, y = CANNON_Y - 40, vx = Math.sin(angle), vy = -Math.cos(angle), bounces = 0;
+export function traceShot(angle, fromX = W / 2, obstacles = null) {
+  let x = fromX, y = CANNON_Y - 40, vx = Math.sin(angle), vy = -Math.cos(angle), bounces = 0, blocked = false;
   for (let k = 0; k < 400 && y > FORT_Y; k++) {
     x += vx * 6; y += vy * 6;
+    if (obstacles && !blocked) for (const o of obstacles) {
+      if (o.dead) continue;
+      if (o.kind === 'bumper' || o.kind === 'pylon') { if (Math.hypot(o.x - x, o.y - y) < o.r + 12) blocked = true; }
+      else if (o.kind === 'wall' || o.kind === 'chest') { if (Math.abs(o.x - x) < o.w / 2 + 8 && Math.abs(o.y - y) < o.h / 2 + 8) blocked = true; }
+    }
     if (x < LANE_L + 9) { x = LANE_L + 9; vx = Math.abs(vx); bounces++; }
     if (x > LANE_R - 9) { x = LANE_R - 9; vx = -Math.abs(vx); bounces++; }
   }
-  return { x, bounces };
+  return { x, bounces, blocked };
 }
 
 // Simple auto-aim used by the title-screen demo and the balance bot (returns an angle).
@@ -1582,10 +1588,11 @@ export function autoAim(st) {
   const s = st.run.stats;
   let best = 0, bv = -1;
   for (let a = -1.2; a <= 1.2; a += 0.05) {
-    const t = traceShot(a);
+    const t = traceShot(a, W / 2, st.obstacles);
     const splits = Math.min(t.bounces, s.wallSplits);
     let v = Math.pow(1 + 1 + s.mulBonus, splits) - 0.2 * Math.max(0, t.bounces - s.wallSplits);
     if (Math.abs(t.x - st.fort.x) > st.fort.w / 2 - 10) v *= 0.3;
+    if (t.blocked) v *= 0.15;
     if (v > bv) { bv = v; best = a; }
   }
   return best;

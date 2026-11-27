@@ -165,7 +165,7 @@ export const ITEM_BY_ID = Object.fromEntries([...ITEMS, ...RUNES].map((it) => [i
 
 export function baseStats() {
   return {
-    fireRate: 3.6, shots: 1, spread: 0.09, unitHp: 1, speed: 215, siege: 1, coinMult: 1,
+    fireRate: 4.5, shots: 1, spread: 0.09, unitHp: 1, speed: 260, siege: 1.5, coinMult: 1,
     splitChance: 0, splitDepth: 1, miniSpeed: 1.25, miniPerShot: 0,
     burnChance: 0, burnRadius: 34, burnDmg: 1, wildfire: false,
     zapOnDeath: 0, zapChain: 0, gateZap: 0, teslaEvery: 0, tempest: false,
