@@ -1,8 +1,7 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
   W, CANNON_Y, LEAK_Y, FORT_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
-  advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
-} from './sim.js';
+  advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
 import { draw, FX, THEMES, drawPreview, QUALITY } from './render.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
@@ -295,7 +294,7 @@ function openMap(skipIntro) {
   $('mapSteps').innerHTML = Array.from({ length: STEPS }, (_, i) => `<i class="${i === STEPS - 1 ? 'boss ' : ''}${i < run.room ? 'done' : i === run.room ? 'cur' : ''}">${i < run.room ? '✓' : i === STEPS - 1 ? '♛' : i + 1}</i>`).join('');
   if (selDoor >= (run.doors || []).length) selDoor = 0;
   renderDoors();
-  $('mapCore').textContent = `${run.coreHp}/${run.coreMax}`;
+  $('mapCore').textContent = `+${Math.round((run.stats.timeBonus || 0) + (run.floorTime || 0))}s`;
   $('mapCoins').textContent = run.coins;
   $('mapKeys').textContent = run.keys || 0;
   $('mapLuck').textContent = run.luck || 0;
@@ -378,6 +377,14 @@ function startStage() {
   if (st.puzzle) { banner(kick, st.puzzle.name.toUpperCase(), st.puzzle.tip + (save.puzzleHint ? '' : ' · drag to aim, release to shoot'), 'boss', 2600); if (!save.puzzleHint) { save.puzzleHint = true; persist(); } }
   else banner(kick, def.name.toUpperCase(), def.boss ? BOSSES[def.boss].tip : def.type === 'elite' ? 'Tougher enemies, bigger reward' : '', def.type);
   hintShown = true; hideHint();
+  if (st.blocksTotal) {
+    save.blockTips = save.blockTips || [];
+    const kinds = [...new Set(st.enemies.filter((e) => e.block).map((e) => e.block))].filter((k) => BLOCKS[k].tip && !save.blockTips.includes(k));
+    if (kinds.length) {
+      save.blockTips.push(...kinds); persist();
+      setTimeout(() => { if (mode === 'play') toast(kinds.map((k) => `<div class="t-k">NEW BLOCK</div><div class="t-t">${BLOCKS[k].name.toUpperCase()}</div><div class="t-d">${BLOCKS[k].tip}</div>`).join('<br>'), 3200); }, 1600);
+    }
+  }
   if (run.floor === 0 && run.room === 0 && !save.hintSeen) { $('hint').classList.remove('hidden'); hintShown = true; save.hintSeen = true; persist(); }
 }
 
@@ -386,10 +393,13 @@ function roomWon() {
   const reward = roomReward(run);
   gainCoins(run, reward);
   if (def.type === 'boss') {
-    run.coreHp = Math.min(run.coreMax, run.coreHp + 3);
     run.bossesBeaten.push(def.floor);
   }
   pendingChests = st.chests || 0;
+  // leftover time turns into coins
+  const timeCoins = st.timeLimit ? Math.floor(Math.max(0, st.timeLeft) / 2) : 0;
+  if (timeCoins) gainCoins(run, timeCoins);
+  const statLine = st.timeLimit ? `${Math.ceil(Math.max(0, st.timeLeft))}s left (+${timeCoins}) · ${st.maxBalls} soldiers at once` : '';
   const rw = run.cur && run.cur.reward;
   let rwText = '';
   pendingDraft = null;
@@ -413,9 +423,9 @@ function roomWon() {
     const last = run.floor + 1 >= run.floorsMax;
     if (last) { advanceRoom(run); return endRun(true); }
     openDraft('boss');
-    banner('+' + reward + ' COINS', 'BOSS DOWN!', '+3 Core', '', 1300, true);
+    banner('+' + reward + ' COINS', 'BOSS DOWN!', statLine, '', 1500, true);
   } else {
-    banner('+' + reward + ' COINS', def.type === 'puzzle' ? 'SOLVED!' : 'FORT DOWN!', rwText, '', 1100, true);
+    banner('+' + reward + ' COINS', def.type === 'puzzle' ? 'SOLVED!' : 'CLEARED!', [rwText, statLine].filter(Boolean).join(' · '), '', 1300, true);
     mode = 'cleared';
     setTimeout(() => { if (mode === 'cleared') afterRoom(); }, 900);
   }
@@ -509,15 +519,19 @@ function saveKillsLive() {
 let lastCore = -1, lastCoins = -1, lastKeys = -1, lastSurgeReady = false, lastActive = null;
 function updateHud(force) {
   if (!run) return;
-  if (force || run.coreHp !== lastCore) {
-    const pct = Math.max(0, run.coreHp / run.coreMax) * 100;
+  if (st && st.timeLimit) {
+    // the room timer
+    const left = Math.max(0, st.timeLeft), pct = Math.min(100, (left / st.timeLimit) * 100);
     $('coreFill').style.width = pct + '%';
     $('coreLag').style.width = pct + '%';
-    $('coreTxt').textContent = `${Math.max(0, run.coreHp)}/${run.coreMax}`;
-    if (!force && run.coreHp < lastCore) restartAnim($('core'), 'hit');
-    if (!force && run.coreHp > lastCore) restartAnim($('core'), 'heal');
-    lastCore = run.coreHp;
-  }
+    const sec = Math.ceil(left);
+    if (sec !== lastCore || force) {
+      $('coreTxt').textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      if (lastCore > sec && sec <= 5 && sec > 0 && mode === 'play') { sfx.warn(); vibrate(15); }
+      lastCore = sec;
+    }
+    $('core').classList.toggle('low', left <= 5);
+  } else if (force) { $('coreFill').style.width = '100%'; $('coreLag').style.width = '100%'; $('coreTxt').textContent = st && st.puzzle ? 'PUZZLE' : '--'; $('core').classList.remove('low'); }
   if (force || run.keys !== lastKeys) {
     $('keyNum').textContent = run.keys || 0;
     if (!force && lastKeys >= 0) restartAnim($('keyPill'), 'bump');
@@ -543,7 +557,9 @@ function updateHud(force) {
 }
 // ---------- stats column (like Isaac): updates and flashes when a stat changes ----------
 const STAT_ROWS = [
-  ['dmg', 'Damage', '<path d="M4 20l6-6M14 4h6v6L9 21l-6-6z" fill="#FF9A7A"/>', (s) => s.siege.toFixed(2)],
+  ['dmg', 'Damage per hit', '<path d="M4 20l6-6M14 4h6v6L9 21l-6-6z" fill="#FF9A7A"/>', (s) => (s.unitHp * s.siege / 1.5 + s.blockDmg).toFixed(1)],
+  ['balls', 'Soldiers on screen', '<circle cx="8" cy="14" r="5" fill="#7CFFD0"/><circle cx="16" cy="9" r="4" fill="#7CFFD0"/><circle cx="17" cy="18" r="3" fill="#7CFFD0"/>', () => String(st && st.players ? st.players.length : 0)],
+  ['time', 'Bonus time per room', '<circle cx="12" cy="13" r="8" fill="none" stroke="#FFB0C8" stroke-width="2.5"/><path d="M12 13V8M9 2h6" stroke="#FFB0C8" stroke-width="2.5"/>', (s, r) => '+' + Math.round((s.timeBonus || 0) + (r.floorTime || 0)) + 's'],
   ['rate', 'Fire rate', '<path d="M13 2L4 14h7l-2 8 9-12h-7z" fill="#FFE36B"/>', (s) => (s.fireRate * s.shots).toFixed(1)],
   ['hp', 'Soldier HP', '<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="#7FE3FF"/>', (s) => String(s.unitHp)],
   ['spd', 'Speed', '<path d="M3 17l6-5-6-5M11 17l6-5-6-5" stroke="#8FE8FF" stroke-width="3" fill="none"/>', (s) => (s.speed / 215).toFixed(2)],
@@ -731,15 +747,16 @@ function renderShop(animate) {
   const heal = document.createElement('button');
   const util = document.createElement('div');
   util.className = 'util-row';
-  heal.className = 'card mini' + (run.coreHp >= run.coreMax ? ' sold' : '') + (run.coins < healPrice ? ' cant' : '');
-  heal.innerHTML = `<span class="ic"><svg viewBox="0 0 48 48" width="56" height="56"><rect x="1" y="1" width="46" height="46" rx="12" fill="#FF5A6A"/><path d="M24 36s-11-6.8-13.7-13.6C8.2 17.3 11.5 12 16.6 12c2.9 0 5.2 1.6 7.4 4.4 2.1-2.8 4.4-4.4 7.4-4.4 5.1 0 8.4 5.3 6.3 10.4C35 29.2 24 36 24 36z" fill="#fff"/></svg></span>
-    <span class="body"><div class="nm">Repair</div><div class="ds">+5 Core (${run.coreHp}/${run.coreMax})</div></span>
+  const HOURGLASS = '<path d="M14 8h20M14 40h20M16 8c0 10 16 10 16 16S16 30 16 40M32 8c0 10-16 10-16 16s16 6 16 16" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>';
+  heal.className = 'card mini' + (run.healBought >= 2 ? ' sold' : '') + (run.coins < healPrice ? ' cant' : '');
+  heal.innerHTML = `<span class="ic"><svg viewBox="0 0 48 48" width="56" height="56"><rect x="1" y="1" width="46" height="46" rx="12" fill="#FF5A6A"/>${HOURGLASS}</svg></span>
+    <span class="body"><div class="nm">Hourglass</div><div class="ds">+4 s on every timer this floor</div></span>
     <span class="price"><i class="coin-ico"></i>${healPrice}</span>`;
   heal.onclick = () => {
-    if (run.coins < healPrice || run.coreHp >= run.coreMax) return nope(heal);
+    if (run.coins < healPrice || run.healBought >= 2) return nope(heal);
     run.coins -= healPrice; run.healBought++;
-    run.coreHp = Math.min(run.coreMax, run.coreHp + 5);
-    sfx.heal(); renderShop();
+    run.floorTime = (run.floorTime || 0) + 4;
+    sfx.heal(); renderShop(); renderStats();
   };
   util.appendChild(heal);
   list.appendChild(util);
@@ -759,13 +776,13 @@ function renderShop(animate) {
   const cont = document.createElement('button');
   cont.className = 'card mini' + (run.containerBought ? ' sold' : '') + (run.coins < cp ? ' cant' : '');
   cont.innerHTML = `<span class="ic"><svg viewBox="0 0 48 48" width="56" height="56"><rect x="1" y="1" width="46" height="46" rx="12" fill="#C2305A"/><path d="M24 36s-11-6.8-13.7-13.6C8.2 17.3 11.5 12 16.6 12c2.9 0 5.2 1.6 7.4 4.4 2.1-2.8 4.4-4.4 7.4-4.4 5.1 0 8.4 5.3 6.3 10.4C35 29.2 24 36 24 36z" fill="#fff"/><path d="M24 18v12M18 24h12" stroke="#C2305A" stroke-width="3.5" stroke-linecap="round"/></svg></span>
-    <span class="body"><div class="nm">Heart+</div><div class="ds">+2 max Core</div></span>
+    <span class="body"><div class="nm">Time Crystal</div><div class="ds">+2 s on every timer, all run</div></span>
     <span class="price"><i class="coin-ico"></i>${cp}</span>`;
   cont.onclick = () => {
     if (run.containerBought || run.coins < cp) return nope(cont);
     run.coins -= cp; run.containerBought = true;
-    run.coreMax += 2; run.coreHp = Math.min(run.coreMax, run.coreHp + 2);
-    sfx.heal(); renderShop();
+    run.timeCrystals = (run.timeCrystals || 0) + 1; recalc(run);
+    sfx.heal(); renderShop(); renderStats();
   };
   util.appendChild(cont);
   util.appendChild(keyCard);
@@ -826,8 +843,8 @@ function endRun(won, quit = false) {
   const sets = activeSets(run.items).map((t) => TAGS[t].set);
   const def = run.floor < FLOORS.length ? roomDef(run) : null;
   $('overSub').textContent = won ? (run.floorsMax < FLOORS.length ? `You cleared all ${run.floorsMax} floors!` : 'The Heart has fallen!')
-    : def ? `Fell on floor ${run.floor + 1}, room ${run.room + 1}: ${def.name}` : '';
-  $('overStats').innerHTML = `<div><b>${won ? run.floorsMax : run.floor + 1}</b><span>FLOOR</span></div><div><b>${run.totalKills}</b><span>KILLS</span></div><div><b>${sets.length}</b><span>${sets.length ? sets.join(', ').toUpperCase() : 'SETS'}</span></div>`;
+    : def ? `Out of time on floor ${run.floor + 1}, room ${run.room + 1}` : '';
+  $('overStats').innerHTML = `<div><b>${won ? run.floorsMax : run.floor + 1}</b><span>FLOOR</span></div><div><b>${run.totalKills}</b><span>BLOCKS</span></div><div><b>${sets.length}</b><span>${sets.length ? sets.join(', ').toUpperCase() : 'SETS'}</span></div>`;
   renderOwned($('overItems'), false);
   $('overUnlocks').innerHTML = (run.newUnlocks || []).map((u) => u.kind === 'floor'
     ? `<div class="u"><div><div class="k">NEW FLOOR</div><div class="n">${FLOORS[u.floor].name}</div></div></div>`
@@ -904,6 +921,15 @@ function handleEvents(s, live) {
       case 'chill': if (e.r > 100 || Math.random() < 0.4) fx.ring(e.x, e.y, Math.min(e.r, 260), C.ice, 0.4, 4); break;
       case 'freeze': fx.flash = 0.35; fx.text(W / 2, 520, 'FREEZE!', C.ice, 34); if (live) sfx.zap(); break;
       case 'zap': fx.zap(e.pts); if (live) sfx.zap(); break;
+      case 'timePlus': fx.text(e.x || 270, (e.y || 500) - 10, `+${e.n}s`, '#FFB0C8', 22); break;
+      case 'timeUp': if (live) banner('TIME', "TIME'S UP!", 'The run is over', 'boss', 1600); break;
+      case 'blockHit': if (live && Math.random() < 0.35) sfx.pop(); break;
+      case 'ping': fx.burst(e.x, e.y, '#E6EAFF', 2, 80, 2, 0.15); break;
+      case 'blink': fx.burst(e.x, e.y, '#C98CFF', 6, 90, 3, 0.3); fx.burst(e.x2, e.y2, '#C98CFF', 6, 90, 3, 0.3); break;
+      case 'swallow': fx.burst(e.x, e.y, '#9A5CFF', 4, 60, 3, 0.3); break;
+      case 'absorbed': fx.burst(e.x, e.y, '#3A2A5A', 3, 60, 3, 0.25); break;
+      case 'pop': fx.burst(e.x, e.y, '#FF6B6B', 3, 80, 2.5, 0.2); break;
+      case 'ceil': break;
       case 'barHit': fx.burst(e.x, e.y, '#7CFFD0', 3, 90, 3, 0.25); if (live && Math.random() < 0.3) sfx.gate(); break;
       case 'floorBounce': fx.burst(e.x, e.y, '#FFFFFF', 2, 60, 2.5, 0.2); break;
       case 'combo': {
@@ -920,7 +946,8 @@ function handleEvents(s, live) {
       case 'column': fx.addShake(7); fx.burst(e.x, 600, C.storm, 14, 260, 5, 0.5); if (live) { sfx.zap(); sfx.boom(); vibrate(30); } break;
       case 'burst': fx.addShake(4); break;
       case 'lucky': fx.text(e.x, e.y - 24, 'LUCKY!', '#5CFF9D', 22); break;
-      case 'secondwind': if (live) { toast('<div class="t-k">SECOND WIND</div><div class="t-t" style="color:#5CFF9D">STILL STANDING!</div>', 2000); sfx.heal(); fx.flash = 0.6; } break;
+      case 'secondwind': if (live) banner('SECOND WIND', '+10 SECONDS', 'Saved once per run', 'boss', 1400); break;
+      case 'secondwindX': if (live) { toast('<div class="t-k">SECOND WIND</div><div class="t-t" style="color:#5CFF9D">STILL STANDING!</div>', 2000); sfx.heal(); fx.flash = 0.6; } break;
       case 'fortHit':
         fx.burst(e.x, FORT_Y, C.white, e.big ? 12 : 2, e.big ? 220 : 120, 4, 0.35);
         if (e.big) { fx.text(e.x, FORT_Y + 10, '-' + Math.round(e.dmg), C.gold, 30); fx.addShake(6); }
@@ -990,7 +1017,7 @@ function handleEvents(s, live) {
       case 'portal': fx.ring(e.x, e.y, 34, '#7FD0FF', 0.25, 4); fx.ring(e.x2, e.y2, 34, '#FFB347', 0.25, 4); if (live && Math.random() < 0.3) sfx.zap(); break;
       case 'switch': fx.ring(e.x, e.y, 60, '#35E0B8', 0.4, 6); fx.text(e.x, e.y - 26, 'DOOR OPEN!', '#35E0B8', 20); if (live) { sfx.block(); sfx.coin(); } break;
       case 'absorb': fx.burst(e.x, e.y, '#8E97AA', 3, 60, 2.5, 0.3); break;
-      case 'padHit': st && (st.padFlash = st.padFlash || {}, st.padFlash[e.left ? 'L' : 'R'] = performance.now() / 1000 + 0.12); if (live && Math.random() < 0.3) sfx.gate(); break;
+      case 'padHit': st && (st.padFlash = st.padFlash || {}, st.padFlash[e.top ? 'T' : e.left ? 'L' : 'R'] = performance.now() / 1000 + 0.12); if (live && Math.random() < 0.3) sfx.gate(); break;
       case 'arena': fx.flash = 0.6; fx.addShake(14); if (live) sfx.shock(); break;
       case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
       case 'crate': {

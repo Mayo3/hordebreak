@@ -91,7 +91,7 @@ try {
   }
   await waitMode('map'); await wait(600); await shot('11-floor2-map');
   await click('#boardBtn'); await wait(700); await shot('11b-board'); await click('#boardDone'); await waitMode('map');
-  await page.evaluate(() => document.querySelector('#mapDoors .door').click()); await waitMode('play'); await play(2500);
+  await page.evaluate(() => [...document.querySelectorAll('#mapDoors .door')].find((d) => !/Locked/.test(d.textContent)).click()); await waitMode('play'); await play(2500);
   await page.evaluate(() => { window.__hb.input.firing = false; }); await wait(200);
   await page.evaluate(() => document.getElementById('pauseBtn').click()); await wait(600); await shot('12-pause');
   await click('#resumeBtn'); await wait(200);

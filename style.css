@@ -401,3 +401,8 @@ body.lowfx .screen, body.lowfx #floorScreen { backdrop-filter: none !important; 
 body.lowfx .screen { background: rgba(16, 18, 52, .9); }
 body.lowfx #titleScreen { background: linear-gradient(180deg, rgba(20, 22, 70, .15), rgba(16, 18, 52, .85)); }
 body.lowfx *, body.lowfx *::before, body.lowfx *::after { animation-iteration-count: 1 !important; }
+
+/* timer */
+#core.low .core-fill { background: linear-gradient(90deg, #FF3B5C, #FF7A5C) !important; }
+#core.low { animation: timerPulse .5s ease-in-out infinite alternate; }
+@keyframes timerPulse { from { transform: scale(1); } to { transform: scale(1.06); } }

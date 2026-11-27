@@ -128,65 +128,65 @@ export function chooseDoor(run, i) {
 // Bosses change behaviour at 66% and 33% HP. Each phase replaces the attack list;
 // `enter` effects fire once when the phase starts.
 export const BOSSES = {
-  gatekeeper: { name: 'Brakk the Gatekeeper', tip: 'Shockwaves crush small soldiers', phases: [
-    { attacks: [{ k: 'shock', every: 8, dmg: 2 }] },
-    { at: 0.66, tip: 'Your runes are shuffled!', enter: ['shuffle'], attacks: [{ k: 'shock', every: 6.5, dmg: 2 }] },
-    { at: 0.33, tip: 'Runes are being cursed!', attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'corrupt', every: 4.5 }] },
+  gatekeeper: { name: 'Brakk the Gatekeeper', tip: 'Hides behind a wall of stone', phases: [
+    { enter: ['wall'] },
+    { at: 0.66, tip: 'Brakk raises armoured plates!', enter: ['plates', 'bars'] },
+    { at: 0.33, tip: 'The plates grow back!', enter: ['plates', 'wall', 'regen'] },
   ] },
-  broodmother: { name: 'Mother Skrell', tip: 'Spawns swarms of runners', phases: [
-    { attacks: [{ k: 'burst', every: 5.5 }] },
-    { at: 0.66, tip: 'The brood splits!', attacks: [{ k: 'burst', every: 5, split: true }] },
-    { at: 0.33, tip: 'Frenzy! Enemies move faster', enter: ['frenzy'], attacks: [{ k: 'burst', every: 4, split: true }] },
+  broodmother: { name: 'Mother Skrell', tip: 'Surrounded by a ring of eggs', phases: [
+    { enter: ['orbit'] },
+    { at: 0.66, tip: 'The eggs spin faster!', enter: ['orbit2', 'bumpers'] },
+    { at: 0.33, tip: 'The brood hatches walls!', enter: ['orbit2', 'wall'] },
   ] },
-  warden: { name: 'Varrok the Warden', tip: 'Shockwaves and brute escorts', phases: [
-    { attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'escort', every: 6, n: 1 }] },
-    { at: 0.66, tip: 'Shield wall! Break it or go around', enter: ['shield'], attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'escort', every: 6, n: 1 }] },
-    { at: 0.33, tip: 'Double shockwaves!', attacks: [{ k: 'shock', every: 3.4, dmg: 2 }, { k: 'escort', every: 5, n: 1 }] },
+  twins: { name: 'Kessa & Vex, the Twin Wardens', tip: 'Two moving shields', phases: [
+    { enter: ['shield'] },
+    { at: 0.66, tip: 'The twins swap places!', enter: ['shield', 'wall'] },
+    { at: 0.33, tip: 'Vex goes wild!', enter: ['shield', 'spinner', 'frenzy'] },
   ] },
-  stormidol: { name: 'The Storm Idol of Zul', tip: 'Lightning columns: keep moving', phases: [
-    { attacks: [{ k: 'column', every: 3.2, dmg: 3 }] },
-    { at: 0.66, tip: 'Twin lightning!', attacks: [{ k: 'column', every: 3.2, dmg: 3, n: 2 }] },
-    { at: 0.33, tip: 'Chain lightning hits your army!', attacks: [{ k: 'column', every: 2.8, dmg: 3, n: 2 }, { k: 'chainZap', every: 4 }] },
+  warden: { name: 'Varrok the Warden', tip: 'A moving shield and spinning blades', phases: [
+    { enter: ['shield', 'bars'] },
+    { at: 0.66, tip: 'The blades start spinning!', enter: ['shield', 'spinner'] },
+    { at: 0.33, tip: 'Varrok locks down!', enter: ['shield', 'spinner', 'plates'] },
   ] },
-  colossus: { name: 'Ograth the Colossus', tip: 'Heavy shockwaves and twin brutes', phases: [
-    { attacks: [{ k: 'shock', every: 5, dmg: 3 }, { k: 'escort', every: 5, n: 2 }] },
-    { at: 0.66, tip: 'Ground slams stun your cannon!', attacks: [{ k: 'shock', every: 5, dmg: 3 }, { k: 'escort', every: 5, n: 2 }, { k: 'stun', every: 7 }] },
-    { at: 0.33, tip: 'A Behemoth approaches!', enter: ['mega'], attacks: [{ k: 'shock', every: 4, dmg: 3 }, { k: 'escort', every: 5, n: 2 }, { k: 'stun', every: 6 }] },
+  pyre: { name: 'Ignar the Pyre Lord', tip: 'Walls of magma', phases: [
+    { enter: ['magmaWall'] },
+    { at: 0.66, tip: 'The pyre roars!', enter: ['magmaWall', 'bumpers'] },
+    { at: 0.33, tip: 'Firestorm!', enter: ['magmaWall', 'plates', 'frenzy'] },
   ] },
-  heart: { name: 'The Heart of the Horde', tip: 'Everything at once', phases: [
-    { attacks: [{ k: 'shock', every: 5.5, dmg: 3 }, { k: 'column', every: 3.4, dmg: 3 }] },
-    { at: 0.66, tip: 'Shield up, runes cursed!', enter: ['shield'], attacks: [{ k: 'shock', every: 5.5, dmg: 3 }, { k: 'burst', every: 7.5, split: true }, { k: 'corrupt', every: 6 }] },
-    { at: 0.33, tip: 'The Heart goes berserk!', enter: ['frenzy', 'mega'], attacks: [{ k: 'shock', every: 4.5, dmg: 3 }, { k: 'column', every: 3, dmg: 3, n: 2 }, { k: 'chainZap', every: 5 }] },
+  frostking: { name: 'Rimeclaw the Frost King', tip: 'A fortress of ice', phases: [
+    { enter: ['iceWall'] },
+    { at: 0.66, tip: 'A wall of ice rises!', enter: ['iceWall', 'shield'] },
+    { at: 0.33, tip: 'Blizzard!', enter: ['iceWall', 'plates', 'spinner'] },
   ] },
-  twins: { name: 'Kessa & Vex, the Twin Wardens', tip: 'One shakes the ground, the other calls lightning', phases: [
-    { attacks: [{ k: 'shock', every: 8, dmg: 2 }, { k: 'column', every: 6, dmg: 2 }] },
-    { at: 0.66, tip: 'The twins fight as one!', attacks: [{ k: 'shock', every: 6.5, dmg: 2 }, { k: 'column', every: 4.5, dmg: 2 }] },
-    { at: 0.33, tip: 'Vex goes wild: twin lightning!', enter: ['frenzy'], attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'column', every: 4, dmg: 2, n: 2 }] },
+  stormidol: { name: 'The Storm Idol of Zul', tip: 'Charged blocks and black holes', phases: [
+    { enter: ['charged'] },
+    { at: 0.66, tip: 'The idol opens a black hole!', enter: ['charged', 'hole'] },
+    { at: 0.33, tip: 'The storm breaks!', enter: ['orbit2', 'hole', 'charged'] },
   ] },
-  pyre: { name: 'Ignar the Pyre Lord', tip: 'Burning columns and stunning slams', phases: [
-    { attacks: [{ k: 'column', every: 3.6, dmg: 3 }, { k: 'escort', every: 7, n: 1 }] },
-    { at: 0.66, tip: 'The pyre roars: your cannon is stunned!', attacks: [{ k: 'column', every: 3.4, dmg: 3 }, { k: 'stun', every: 7.5 }] },
-    { at: 0.33, tip: 'Firestorm!', enter: ['frenzy'], attacks: [{ k: 'column', every: 2.8, dmg: 3, n: 2 }, { k: 'stun', every: 7 }] },
+  shade: { name: 'Nyx the Shade', tip: 'Shifting shadows', phases: [
+    { enter: ['shifters'] },
+    { at: 0.66, tip: 'The shadows multiply!', enter: ['shifters', 'hole'] },
+    { at: 0.33, tip: 'Nyx curses the field!', enter: ['shifters', 'orbit2', 'frenzy'] },
   ] },
-  frostking: { name: 'Rimeclaw the Frost King', tip: 'Freezing slams and a wall of ice', phases: [
-    { attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'stun', every: 9 }] },
-    { at: 0.66, tip: 'A wall of ice rises!', enter: ['shield'], attacks: [{ k: 'shock', every: 5.5, dmg: 2 }, { k: 'stun', every: 8 }] },
-    { at: 0.33, tip: 'Blizzard: your gates freeze over!', attacks: [{ k: 'shock', every: 4.5, dmg: 3 }, { k: 'corrupt', every: 5 }, { k: 'stun', every: 8 }] },
+  colossus: { name: 'Ograth the Colossus', tip: 'Thick armour that regrows', phases: [
+    { enter: ['plates', 'wall'] },
+    { at: 0.66, tip: 'Ograth hardens!', enter: ['plates', 'shield', 'regen'] },
+    { at: 0.33, tip: 'Ograth goes berserk!', enter: ['plates', 'spinner', 'frenzy'] },
   ] },
-  shade: { name: 'Nyx the Shade', tip: 'Swarms from the dark and chain lightning', phases: [
-    { attacks: [{ k: 'burst', every: 6, split: true }, { k: 'chainZap', every: 6 }] },
-    { at: 0.66, tip: 'The shadows multiply!', enter: ['frenzy'], attacks: [{ k: 'burst', every: 5, split: true }, { k: 'chainZap', every: 5 }] },
-    { at: 0.33, tip: 'Nyx curses the field!', attacks: [{ k: 'burst', every: 4.5, split: true }, { k: 'chainZap', every: 4 }, { k: 'corrupt', every: 5 }] },
+  siege: { name: 'Gearheart the Siege Engine', tip: 'Gears, blades and plates', phases: [
+    { enter: ['spinner', 'plates'] },
+    { at: 0.66, tip: 'Armour plates deployed!', enter: ['spinner', 'shield', 'wall'] },
+    { at: 0.33, tip: 'Overdrive!', enter: ['spinner', 'spinner', 'plates', 'regen', 'frenzy'] },
   ] },
-  siege: { name: 'Gearheart the Siege Engine', tip: 'Brute escorts and a moving shield wall', phases: [
-    { attacks: [{ k: 'escort', every: 5, n: 2 }, { k: 'stun', every: 8 }] },
-    { at: 0.66, tip: 'Armour plates deployed!', enter: ['shield'], attacks: [{ k: 'escort', every: 5, n: 2 }, { k: 'shock', every: 6, dmg: 3 }] },
-    { at: 0.33, tip: 'Overdrive: the Behemoth is released!', enter: ['mega'], attacks: [{ k: 'escort', every: 4.5, n: 2 }, { k: 'shock', every: 4.5, dmg: 3 }, { k: 'stun', every: 7 }] },
+  hive: { name: 'Queen Murkla of the Hive', tip: 'Walls that keep growing back', phases: [
+    { enter: ['wall', 'regen'] },
+    { at: 0.66, tip: 'The hive hardens its shell!', enter: ['orbit2', 'shield', 'regen'] },
+    { at: 0.33, tip: 'The Queen rages!', enter: ['wall', 'orbit2', 'hole', 'regen'] },
   ] },
-  hive: { name: 'Queen Murkla of the Hive', tip: 'Endless swarms, shields and lightning', phases: [
-    { attacks: [{ k: 'burst', every: 5, split: true }, { k: 'escort', every: 7, n: 1 }] },
-    { at: 0.66, tip: 'The hive hardens its shell!', enter: ['shield'], attacks: [{ k: 'burst', every: 4.5, split: true }, { k: 'column', every: 3.5, dmg: 3 }] },
-    { at: 0.33, tip: 'The Queen rages!', enter: ['frenzy', 'mega'], attacks: [{ k: 'burst', every: 3.5, split: true }, { k: 'column', every: 3, dmg: 3, n: 2 }, { k: 'chainZap', every: 5 }] },
+  heart: { name: 'The Heart of the Horde', tip: 'Every defence at once', phases: [
+    { enter: ['orbit', 'plates'] },
+    { at: 0.66, tip: 'The Heart beats faster!', enter: ['orbit2', 'shield', 'spinner'] },
+    { at: 0.33, tip: 'The Heart bleeds!', enter: ['orbit2', 'hole', 'plates', 'regen', 'frenzy'] },
   ] },
 };
 
@@ -210,6 +210,7 @@ export function recalc(run) {
   s.siege *= 1 + (b.dmg || 0);
   s.fireRate += b.rate || 0;
   s.speed *= 1 + (b.spd || 0);
+  s.timeBonus += 2 * (run.timeCrystals || 0);
   run.stats = s;
   return s;
 }
@@ -227,7 +228,86 @@ export const ENEMY = {
   summoner: { hp: 5, sp: 38, r: 13, cost: 7 },     // hovers and spawns grunts
   ghost:    { hp: 2, sp: 58, r: 10, cost: 3 },     // flickers: shots pass through while faded
   mortar:   { hp: 4, sp: 40, r: 13, cost: 6 },     // parks and lobs bombs at your soldiers
+  block:    { hp: 1, sp: 0, r: 20, cost: 0 },      // a block: never moves, soldiers bounce off it
 };
+
+// ---------------- blocks ----------------
+// Each floor adds new block types; older ones get tougher. hpMul scales the room's base block HP.
+export const BLOCKS = {
+  stone:    { name: 'Stone', floor: 0, hpMul: 1, w: 10, tip: '' },
+  coin:     { name: 'Coin Block', floor: 0, hpMul: 0.8, w: 1.2, tip: 'Drops coins when destroyed.' },
+  key:      { name: 'Key Block', floor: 0, hpMul: 1.3, w: 0.5, tip: 'Drops a key when destroyed.' },
+  explosive:{ name: 'Explosive', floor: 1, hpMul: 0.7, w: 1.6, tip: 'Blows up and damages the blocks around it.' },
+  magma:    { name: 'Magma', floor: 1, hpMul: 1, w: 1.6, tip: 'Sets soldiers that touch it on fire.' },
+  ice:      { name: 'Ice', floor: 2, hpMul: 1, w: 1.8, tip: 'Slippery: soldiers glance off at odd angles.' },
+  armor:    { name: 'Armoured', floor: 2, hpMul: 1.2, w: 1.5, tip: 'Weak hits barely scratch it: hits of 2+ damage, fire and lightning hurt it fully.' },
+  shift:    { name: 'Shifting', floor: 3, hpMul: 1, w: 1.4, tip: 'Teleports to a new spot every few seconds.' },
+  charged:  { name: 'Charged', floor: 3, hpMul: 1, w: 1.4, tip: 'Zaps soldiers that come close.' },
+  regrow:   { name: 'Regrowing', floor: 4, hpMul: 1, w: 1.5, tip: 'Heals itself unless you finish it fast.' },
+  shielded: { name: 'Shielded', floor: 4, hpMul: 1.1, w: 1.3, tip: 'Hits from below do nothing: hit it from the side or above.' },
+  splitter: { name: 'Splitter', floor: 4, hpMul: 1.2, w: 1.3, tip: 'Breaks into two small blocks.' },
+  heart:    { name: 'Heart', floor: 5, hpMul: 2, w: 0, tip: 'While it lives, every block slowly heals.' },
+  absorber: { name: 'Absorber', floor: 5, hpMul: 1.2, w: 1.2, tip: 'Swallows soldiers until it is cracked (half HP).' },
+};
+export const BLOCK_PATTERNS = ['rows', 'pyramid', 'checker', 'fortress', 'ring', 'columns', 'diamond', 'zigzag'];
+const BCOLS = 9, BCELL = 50, BX0 = W / 2 - (BCOLS - 1) * BCELL / 2, BY0 = 236, BROWS = 8;
+
+function blockCells(name, L) {
+  const cells = [];
+  const add = (c, r) => { if (c >= 0 && c < BCOLS && r >= 0 && r < BROWS) cells.push([c, r]); };
+  if (name === 'rows') { for (const r of [0, 1, 3, 4, 6]) for (let c = 0; c < BCOLS; c++) if (L() > 0.18) add(c, r); }
+  else if (name === 'pyramid') { for (let r = 0; r < 6; r++) for (let c = 4 - (5 - r) + 1; c <= 4 + (5 - r) - 1; c++) add(c, r); }
+  else if (name === 'checker') { for (let r = 0; r < 7; r++) for (let c = 0; c < BCOLS; c++) if ((r + c) % 2 === 0) add(c, r); }
+  else if (name === 'fortress') { for (let r = 0; r < 6; r++) for (let c = 1; c < 8; c++) if (r === 0 || r === 5 || c === 1 || c === 7 || (r >= 2 && r <= 3 && c >= 3 && c <= 5)) add(c, r); }
+  else if (name === 'ring') { for (let r = 0; r < 7; r++) for (let c = 0; c < BCOLS; c++) { const d = Math.hypot(c - 4, (r - 3) * 1.1); if (d > 2.2 && d < 3.9) add(c, r); } add(4, 3); }
+  else if (name === 'columns') { for (const c of [0, 1, 4, 7, 8]) for (let r = 0; r < 7; r++) if (L() > 0.12) add(c, r); }
+  else if (name === 'diamond') { for (let r = 0; r < 7; r++) for (let c = 0; c < BCOLS; c++) if (Math.abs(c - 4) + Math.abs(r - 3) <= 3) add(c, r); }
+  else { for (let r = 0; r < 7; r++) { const off = r % 2 ? 0 : 4; for (let c = off; c < off + 5; c++) add(c, r); } }
+  return cells;
+}
+
+export function blockBaseHp(def) {
+  return 10 * Math.pow(def.d, 1.5) * (def.type === 'elite' ? 0.85 : 1);
+}
+function pickBlockKind(st, L) {
+  const f = st.def.floor;
+  const kinds = Object.entries(BLOCKS).filter(([, b]) => b.floor <= f && b.w > 0);
+  let tot = 0; for (const [, b] of kinds) tot += b.w * (b.floor === f && f > 0 ? 1.6 : 1);
+  let roll = L() * tot;
+  for (const [k, b] of kinds) { roll -= b.w * (b.floor === f && f > 0 ? 1.6 : 1); if (roll <= 0) return k; }
+  return 'stone';
+}
+export function mkBlock(st, kind, x, y, hp, extra = {}) {
+  const e = mkEnemy(st, 'block', x, y);
+  e.block = kind; e.hp = e.maxHp = Math.max(1, Math.round(hp)); e.r = extra.r || 20; e.bx = x; e.by = y;
+  Object.assign(e, extra);
+  return e;
+}
+function makeBlockField(st) {
+  const L = st.L, def = st.def, s = st.run.stats;
+  const pat = BLOCK_PATTERNS[Math.floor(L() * BLOCK_PATTERNS.length)];
+  let cells = blockCells(pat, L);
+  const want = Math.min(34, 16 + 2 * def.floor + Math.floor(def.room / 2) + (def.type === 'elite' ? 4 : 0) + (def.curses.includes('maze') ? 4 : 0));
+  while (cells.length > want) cells.splice(Math.floor(L() * cells.length), 1);
+  const base = blockBaseHp(def) * (s.crack || 1);
+  st.blockPattern = pat;
+  let heart = def.floor >= 5 && L() < 0.6;
+  for (const [c, r] of cells) {
+    const x = BX0 + c * BCELL, y = BY0 + r * BCELL;
+    if (st.obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < (o.w ? Math.max(o.w, o.h) / 2 : o.r || 20) + 26)) continue;
+    let kind = pickBlockKind(st, L);
+    if (heart) { kind = 'heart'; heart = false; }
+    mkBlock(st, kind, x + (L() - 0.5) * 4, y + (L() - 0.5) * 4, base * BLOCKS[kind].hpMul * (0.85 + L() * 0.3));
+  }
+  st.blocksTotal = st.enemies.length;
+}
+export function roomTime(def, s) {
+  let t = def.type === 'boss' ? 85 + 6 * def.floor : def.type === 'elite' ? 46 + 4 * def.floor : 36 + 3 * def.floor;
+  t += (s.timeBonus || 0);
+  t *= (s.timeMult || 1);
+  if (def.curses.includes('haste')) t *= 0.85;
+  return Math.round(t);
+}
 
 // ---------------- run ----------------
 export function newRun(seed = randomSeed(), opts = {}) {
@@ -322,6 +402,7 @@ export function advanceRoom(run) {
     if (run.floorLeaks === 0) run.flawlessFloors++;
     run.floorLeaks = 0;
     run.floorUsed = {};
+    run.floorTime = 0; run.healBought = 0;
   }
   const won = run.floor >= run.floorsMax; // true = run is won
   if (!won) run.doors = makeDoors(run);
@@ -442,7 +523,7 @@ function makeGates(st) {
 // Room layouts (seeded) plus one hazard that belongs to each floor.
 export const LAYOUTS = ['open', 'pillars', 'crates', 'bumpers', 'mover', 'funnel', 'portals', 'bars', 'maze', 'pinball', 'bars', 'maze', 'pinball'];
 export const FLOOR_HAZARD = ['hedge', 'lava', 'icepillar', 'pylon', 'piston', 'flesh'];
-const ROW_A = 525, ROW_B = 375;
+const ROW_A = 640, ROW_B = 375;
 
 function layoutObstacles(st, name, y) {
   const R = st.L, f = st.def.floor, out = [];
@@ -472,6 +553,12 @@ function layoutObstacles(st, name, y) {
   } else if (name === 'pinball') {
     // bars on both sides plus a centre bar: a little pinball table
     out.push({ kind: 'bouncer', x: 105, y: y + 40, w: 100, h: 16 }, { kind: 'bouncer', x: 435, y: y + 40, w: 100, h: 16 }, { kind: 'bouncer', x: 270, y: y - 60, w: 140, h: 16 });
+  } else if (name === 'spinner') {
+    out.push({ kind: 'spinner', x: 150 + R() * 240, y: y + 60, len: 120, ang: R() * 3, spd: 1.4 * (R() < 0.5 ? 1 : -1) });
+  } else if (name === 'hole') {
+    out.push({ kind: 'hole', x: R() < 0.5 ? 120 : 420, y: y + 70, r: 24 });
+  } else if (name === 'spikes') {
+    out.push({ kind: 'spikes', x: R() < 0.5 ? 130 : 410, y: y + 90, w: 90, h: 22 });
   } else if (name === 'portals') {
     const left = R() < 0.5;
     out.push(...portalPair(left ? 90 : 450, y + 20, W / 2 + (left ? 1 : -1) * (60 + R() * 90), 250));
@@ -511,6 +598,7 @@ function keepLaneOpen(st, obs) {
   const fx = st.fort.x;
   const laneX = (y) => CANNON_X + (fx - CANNON_X) * (CANNON_Y - y) / (CANNON_Y - FORT_Y);
   return obs.filter((o) => {
+    if ((o.kind === 'spikes' || o.kind === 'lava' || o.kind === 'hole') && o.y > 690 && Math.abs(o.x - CANNON_X) < 150) return false;   // nothing deadly right at the muzzle
     if (!(o.kind === 'wall' || o.kind === 'bouncer' || o.kind === 'bumper' || o.kind === 'pylon') || o.style === 'vault' || o.range) return true;
     const half = (o.w ? o.w / 2 : o.r) + 34;
     return Math.abs(o.x - laneX(o.y)) > half;
@@ -522,10 +610,12 @@ function makeObstacles(st) {
   const tutorial = def.floor === 0 && def.room === 0;
   if (tutorial) out.push(...layoutObstacles(st, 'bars', ROW_A));
   if (!tutorial && def.type !== 'boss') {
-    const pick = LAYOUTS[1 + Math.floor(R() * (LAYOUTS.length - 1))];
+    // field obstacles arrive with the floors, like the block types
+    const pool = ['bars', 'pinball', 'bumpers', 'bars', ...(def.floor >= 1 ? ['spikes', 'portals'] : []), ...(def.floor >= 2 ? ['spinner', 'spinner'] : []), ...(def.floor >= 3 ? ['hole', 'hole'] : [])];
+    const pick = pool[Math.floor(R() * pool.length)];
     out.push(...layoutObstacles(st, R() < 0.15 ? 'open' : pick, ROW_A));
     // Curse of the Maze: a second row of obstacles
-    if (def.curses.includes('maze')) out.push(...layoutObstacles(st, ['pillars', 'crates', 'bumpers', 'funnel'][Math.floor(R() * 4)], ROW_B));
+    if (def.curses.includes('maze')) out.push(...layoutObstacles(st, ['bumpers', 'spinner', 'spikes', 'bars'][Math.floor(R() * 4)], 640));
     // a locked chest in a small vault: break the crate door, then bring a key
     if (R() < (def.type === 'elite' ? 0.35 : 0.18)) {
       // never in the fort's own column: the chest is a side trip, not a wall between you and the fort
@@ -626,6 +716,7 @@ function breakCrate(st, o) {
 }
 
 function updateObstacles(st, dt) {
+  for (const o of st.obstacles) if (o.kind === 'spinner') o.ang += o.spd * dt;
   const R = st.R;
   for (const o of st.obstacles) {
     o.flash = Math.max(0, o.flash - dt * 4);
@@ -683,10 +774,33 @@ function playerObstacles(st, u, dt) {
       }
       continue;
     }
+    if (o.kind === 'spinner') {
+      // rotating bar: reflect off it and get swatted along its spin
+      const ca = Math.cos(o.ang), sa = Math.sin(o.ang), rx = u.x - o.x, ry = u.y - o.y;
+      const along = clamp(rx * ca + ry * sa, -o.len / 2, o.len / 2);
+      const px = o.x + ca * along, py = o.y + sa * along, ddx = u.x - px, ddy = u.y - py, dd = Math.hypot(ddx, ddy);
+      if (dd < u.r + 7 && !u.pure) {
+        const nx = ddx / (dd || 1), ny = ddy / (dd || 1);
+        u.x = px + nx * (u.r + 7.5); u.y = py + ny * (u.r + 7.5);
+        let vx = u.vx, vy = (u.rev ? 1 : -1) * Math.sqrt(Math.max(0, u.sp * u.sp - u.vx * u.vx));
+        const dot = vx * nx + vy * ny; if (dot < 0) { vx -= 2 * dot * nx; vy -= 2 * dot * ny; }
+        vx += -sa * o.spd * along * 0.6;
+        u.vx = clamp(vx, -u.sp * 0.97, u.sp * 0.97); u.vx0 = u.vx; u.rev = vy > 0; o.flash = 1;
+        ev(st, { t: 'bump', x: px, y: py });
+      }
+      continue;
+    }
+    if (o.kind === 'hole') {
+      // black hole: pulls soldiers in, swallows the ones that reach the middle
+      const ddx = o.x - u.x, ddy = o.y - u.y, dd = Math.hypot(ddx, ddy);
+      if (dd < o.r * 0.55) { u.dead = true; st.pDeaths.push([u, 'silent']); o.flash = 1; if (st.R() < 0.3) ev(st, { t: 'swallow', x: o.x, y: o.y }); return true; }
+      if (dd < 120 && !u.champ) { u.vx += (ddx / dd) * 380 * dt; if (ddy > 0 !== !!u.rev && dd < 60) u.rev = ddy > 0; }
+      continue;
+    }
     if (o.kind === 'tar' || o.kind === 'spikes') {
       if (Math.abs(u.x - o.x) < o.w / 2 && Math.abs(u.y - o.y) < o.h / 2) {
         if (o.kind === 'tar') { u.x -= u.vx * dt * 0.6; u.y -= u.vy * dt * 0.6; }
-        else if (!u.spiked) { u.spiked = true; o.flash = 1; hurtPlayer(st, u, 1, 'spike'); if (u.dead) return true; }
+        else { o.flash = 1; u.dead = true; st.pDeaths.push([u, 'silent']); ev(st, { t: 'pop', x: u.x, y: u.y }); return true; }
       }
       continue;
     }
@@ -714,7 +828,7 @@ function playerObstacles(st, u, dt) {
     }
     if (o.kind === 'bumper') {
       const h = circleHit(o, u);
-      if (h && !u.rev && !u.champ) { u.rev = true; u.vx = h[0] * u.sp * 0.6; u.x += h[0] * h[2]; u.y += h[1] * h[2]; o.flash = 1; ev(st, { t: 'bump', x: o.x, y: o.y }); }
+      if (h && !u.champ) { u.x += h[0] * (h[2] + 1); u.y += h[1] * (h[2] + 1); u.vx = clamp(u.vx * 0.5 + h[0] * u.sp * 0.8, -u.sp * 0.97, u.sp * 0.97); u.vx0 = u.vx; u.rev = h[1] > 0; u.boosted = false; o.flash = 1; ev(st, { t: 'bump', x: o.x, y: o.y }); }
       continue;
     }
     const h = o.kind === 'pylon' ? circleHit(o, u) : rectHit(o, u);
@@ -752,7 +866,7 @@ function playerObstacles(st, u, dt) {
 
 function enemyObstacles(st, e) {
   for (const o of st.obstacles) {
-    if (o.dead || o.kind === 'bouncer' || o.kind === 'lava' || o.kind === 'bumper' || o.kind === 'boost' || o.kind === 'tar' || o.kind === 'spikes' || o.kind === 'portal' || o.kind === 'switch' || (o.kind === 'door' && o.open)) continue;
+    if (o.dead || o.kind === 'bouncer' || o.kind === 'spinner' || o.kind === 'hole' || o.kind === 'lava' || o.kind === 'bumper' || o.kind === 'boost' || o.kind === 'tar' || o.kind === 'spikes' || o.kind === 'portal' || o.kind === 'switch' || (o.kind === 'door' && o.open)) continue;
     const h = o.kind === 'pylon' ? circleHit(o, e) : rectHit(o, e);
     if (!h) continue;
     e.x += h[0] * h[2]; e.y += h[1] * h[2];
@@ -892,7 +1006,7 @@ export function traceRay(st, angle, sp) {
   let x = CANNON_X + Math.sin(angle) * 40, y = CANNON_Y - 6 - Math.cos(angle) * 40, vx = Math.sin(angle), vy = -Math.cos(angle);
   const pts = [[x, y]];
   const targets = [...(st.puzzle ? st.puzzle.targets.filter((t) => !t.dead && !t.range) : []), ...st.obstacles.filter((o) => o.kind === 'switch' && !o.on)];
-  let tp = 0, boosted = false, firstBounce = null, spd = speed, refl = 0, floorB = 0;
+  let tp = 0, boosted = false, firstBounce = null, spd = speed, refl = 0, floorB = 0, blockHits = 0;
   const reflect = !st.puzzle;
   for (let f = 0; f < 600; f++) {
     const stepLen = spd / 60;
@@ -903,7 +1017,25 @@ export function traceRay(st, angle, sp) {
       x = left ? LANE_L + 9 : LANE_R - 9; vx = (left ? 1 : -1) * Math.abs(vx);
       pts.push([x, y]); if (!firstBounce) firstBounce = [x, y];
     }
-    if (y < FORT_Y - 30) { pts.push([x, y]); return { pts, end: 'top', x, y, firstBounce }; }
+    if (reflect && st.timeLimit && vy < 0 && y < FORT_Y + 4) {
+      if (!st.noFort && Math.abs(x - st.fort.x) < st.fort.w / 2) { pts.push([x, y]); return { pts, end: 'top', x, y, firstBounce, blockHits }; }
+      if (refl++ > 8 || !onTopPad(st, x)) { pts.push([x, y]); return { pts, end: 'blocked', x, y, firstBounce, blockHits }; }
+      vy = -vy; pts.push([x, y]); if (!firstBounce) firstBounce = [x, y];
+    }
+    if (reflect && st.timeLimit) {
+      let hitB = null;
+      for (const e of st.enemies) if (e.block && !e.dead && (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y) < (e.r + 9) * (e.r + 9)) { hitB = e; break; }
+      if (hitB) {
+        blockHits++;
+        if (refl++ > 8) { pts.push([x, y]); return { pts, end: 'block', x, y, firstBounce, blockHits }; }
+        const d = Math.hypot(x - hitB.x, y - hitB.y) || 1, nx = (x - hitB.x) / d, ny = (y - hitB.y) / d;
+        const dot = vx * nx + vy * ny; if (dot < 0) { vx -= 2 * dot * nx; vy -= 2 * dot * ny; }
+        x = hitB.x + nx * (hitB.r + 9.5); y = hitB.y + ny * (hitB.r + 9.5);
+        pts.push([x, y]);
+        continue;
+      }
+    }
+    if (y < FORT_Y - 30) { pts.push([x, y]); return { pts, end: 'top', x, y, firstBounce, blockHits }; }
     if (reflect && vy > 0 && y > CANNON_Y - 60) {
       if (floorB++ >= s.floorBounces) { pts.push([x, y]); return { pts, end: 'blocked', x, y, firstBounce }; }
       vy = -vy; pts.push([x, y]);
@@ -991,7 +1123,7 @@ export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
   const mult = def.type === 'boss' ? (def.floor === 0 ? 0.7 : 0.85) : def.type === 'elite' ? 0.75 : 1;
-  const fortHp = Math.round(68 * Math.pow(d, 2.05) * mult);
+  const fortHp = Math.round(def.type === 'boss' ? 250 * Math.pow(d, 1.35) * mult : 68 * Math.pow(d, 2.05) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -1001,7 +1133,7 @@ export function newStage(run) {
     blocked: 0, waves: [], columns: [], warn: 0, teslaT: 0, tempestT: 0, snapT: 6, pulseT: 3, kills: 0, coins: 0, midasAcc: 0,
     enraged: false, rate: 1.45 * Math.pow(d, 1.38) * (def.type === 'elite' ? 0.8 : def.type === 'boss' ? 0.7 : 1), mix: enemyMix(def),
     grid: Array.from({ length: GC * GR }, () => []), dmgTaken: 0, waveId: 0,
-    bossAtk: def.boss ? BOSSES[def.boss].phases[0].attacks.map((a) => ({ ...a, t: a.every * 0.55 })) : [],
+    bossAtk: [],
     phase: 0, shield: null, enemyHaste: 1, stunUntil: 0, stunWarn: 0, pickups: [], pickupTimes: [], shells: [], formT: 3, formRows: 0, formStepT: 0,
   };
   if (def.type === 'puzzle') return makePuzzleStage(st);
@@ -1020,17 +1152,21 @@ export function newStage(run) {
     const slots = [0, 1, 2, 3, 4, 5, 6, 7, 8].sort(() => L() - 0.5);
     st.hexSlots = slots.slice(0, hex);
   }
-  if (def.curses.includes('haste')) st.enemyHaste = 1.2;
   st.pads = makePads(st);
-  st.turrets = makeTurrets(st);
+  // no marching enemies any more: rooms are blocks against a timer, bosses defend with shields and blocks
+  st.turrets = []; st.rate = 0; st.formOn = false; st.hexSlots = []; st.bossAtk = [];
   st.gates = makeGates(st);
   st.obstacles = keepLaneOpen(st, makeObstacles(st));
+  st.timeLimit = st.timeLeft = roomTime(def, run.stats) + (run.floorTime || 0);
+  st.maxBalls = 0; st.blocksBroken = 0;
+  if (def.type === 'boss') { applyDefenses(st, BOSSES[def.boss].phases[0].enter || []); st.blocksTotal = 0; }
+  else { st.noFort = true; st.fort.w = 0; st.fort.hp = st.fort.maxHp = 1e9; st.topPad = makeTopPad(st); makeBlockField(st); }
   // floating pickups: shoot them to collect (costs the soldiers that hit them)
   const R = st.R;
   const luck = run.luck || 0;
   let n = def.type === 'boss' ? 1 : def.type === 'elite' ? 2 : R() < 0.55 + 0.06 * luck ? 1 : 0;
   if (R() < 0.15 + 0.05 * luck) n++;
-  for (let k = 0; k < n; k++) st.pickupTimes.push(4 + k * 9 + R() * 4);
+  void n; void R;
   return st;
 }
 
@@ -1105,14 +1241,15 @@ function useActive(st) {
     hurtCrates(st, x, y, 130, 8);
     ev(st, { t: 'meteor', x, y });
   } else if (id === 'a_timestop') {
-    for (const o of st.enemies) o.freezeUntil = st.t + 3.5;
+    for (const o of st.enemies) o.freezeUntil = st.t + 5;
+    st.timeFreezeUntil = st.t + 5;
     ev(st, { t: 'freeze' });
   } else if (id === 'a_overdrive') st.overdriveUntil = st.t + 4;
   else if (id === 'a_blackhole') { const e = densest(st); st.holes.push({ x: e ? e.x : W / 2, y: e ? Math.min(e.y, 650) : 450, t: 3, tick: 0 }); }
   else if (id === 'a_runesurge') st.superUntil = st.t + 5;
   else if (id === 'a_barrage') for (let k = 0; k < 7; k++) st.bombs.push({ x: LANE_L + 40 + k * 68, y: 600 + (k % 2) * 140, t: 0.5 + k * 0.08 });
   else if (id === 'a_twin') st.twinUntil = st.t + 6;
-  else if (id === 'a_repair') { run.coreHp = Math.min(run.coreMax, run.coreHp + 3); ev(st, { t: 'heal' }); }
+  else if (id === 'a_repair') { st.timeLeft += 6; ev(st, { t: 'timePlus', n: 6, x: W / 2, y: 500 }); }
   else if (id === 'a_goldrush') st.goldUntil = st.t + 6;
 }
 
@@ -1122,9 +1259,9 @@ function updateActives(st, dt) {
     for (const e of st.enemies) {
       if (e.dead) continue;
       const dx = h.x - e.x, dy = h.y - e.y, d = Math.hypot(dx, dy);
-      if (d < 220) { e.x += (dx / (d || 1)) * 160 * dt; e.y += (dy / (d || 1)) * 160 * dt; }
+      if (d < 220 && !e.block) { e.x += (dx / (d || 1)) * 160 * dt; e.y += (dy / (d || 1)) * 160 * dt; }
     }
-    if (h.tick <= 0) { h.tick = 0.4; for (const e of st.enemies) if (!e.dead && Math.hypot(h.x - e.x, h.y - e.y) < 60) { e.hp -= 1; e.hit = st.t; if (e.hp <= 0) { e.dead = true; st.eDeaths.push([e, 'hole']); } } }
+    if (h.tick <= 0) { h.tick = 0.4; for (const e of st.enemies) if (!e.dead && Math.hypot(h.x - e.x, h.y - e.y) < (e.block ? 110 : 60)) { e.hp -= e.block ? 3 : 1; e.hit = st.t; if (e.hp <= 0) { e.dead = true; st.eDeaths.push([e, 'hole']); } } }
   }
   st.holes = st.holes.filter((h) => h.t > 0);
   for (const b of st.bombs) {
@@ -1143,8 +1280,10 @@ function fireRate(st) {
   const s = st.run.stats, run = st.run;
   let r = s.fireRate;
   if (s.bloodlust) r *= 1 + Math.min(s.bloodCap, 0.02 * st.kills * s.bloodlust);
-  if (s.glassGod && run.coreHp <= 3) r *= 3;
-  if (s.lastStand && run.coreHp <= run.coreMax * 0.4) r *= 1.5;
+  const late = st.timeLimit && st.timeLeft <= 10;
+  if (s.glassGod && late) r *= 3;
+  if (s.lastStand && late) r *= 1.5;
+  if (s.overclock && late) r *= 2;
   if (st.t < st.overdriveUntil) r *= 3;
   return r;
 }
@@ -1153,7 +1292,7 @@ function volley(st, cx, y, golden = false) {
   const s = st.run.stats, R = st.R;
   for (let k = 0; k < s.shots; k++) {
     const ang = st.cannon.ang + (k - (s.shots - 1) / 2) * s.spread * 2 + (R() - 0.5) * 0.05;
-    const hp = s.unitHp + (s.vetChance && R() < s.vetChance ? 2 : 0) + (s.glassGod && st.run.coreHp <= 3 ? 2 : 0);
+    const hp = s.unitHp + (s.vetChance && R() < s.vetChance ? 2 : 0) + (s.glassGod && st.timeLimit && st.timeLeft <= 10 ? 2 : 0);
     mkPlayer(st, cx + (k - (s.shots - 1) / 2) * 10, y, hp, { ang, force: true, golden });
   }
 }
@@ -1421,6 +1560,7 @@ function processDeaths(st) {
     const ed = st.eDeaths; st.eDeaths = [];
     for (const [e, cause] of ed) {
       st.kills++; run.totalKills++;
+      if (e.block) { blockDied(st, e, cause); ev(st, { t: 'edie', x: e.x, y: e.y, r: e.r, type: 'block', block: e.block, cause }); if (s.shatter && (st.t < e.slowUntil || st.t < (e.freezeUntil || 0))) explode(st, e.x, e.y, s.zero ? 80 : 60, s.zero ? 6 : 3, 'ice'); continue; }
       st.coins += gainCoins(run, 0.07 * s.coinMult);
       st.surge = Math.min(1, st.surge + (1 / activeCharge(run)) * s.surgeRate);
       if (st.t < st.goldUntil) { st.coins += gainCoins(run, 1); ev(st, { t: 'coin', x: e.x, y: e.y, n: 1 }); }
@@ -1606,6 +1746,34 @@ function bossAttack(st, a) {
   }
 }
 
+// Boss defences: blocks, shields and obstacles that stand between you and the boss.
+function applyDefenses(st, list) {
+  const R = st.R, f = st.def.floor, fx = st.fort.x;
+  const hp = blockBaseHp(st.def) * 1.4;
+  st.regenAll = false; st.bossSpeed = 1;
+  for (const k of list) {
+    if (k === 'wall' || k === 'magmaWall' || k === 'iceWall') {
+      const kind = k === 'magmaWall' ? 'magma' : k === 'iceWall' ? (f >= 2 ? 'armor' : 'ice') : 'stone';
+      const y = 300 + Math.floor(R() * 2) * 50;
+      for (let c = -3; c <= 3; c++) if (R() > 0.15) mkBlock(st, k === 'iceWall' && c % 2 ? 'ice' : kind, W / 2 + c * 50, y, hp);
+    }
+    if (k === 'plates') for (let c = -2; c <= 2; c++) mkBlock(st, 'armor', fx + c * 48, 238, hp * 1.3, { regen: true });
+    if (k === 'orbit' || k === 'orbit2') {
+      const n = k === 'orbit2' ? 8 : 6, spd = (k === 'orbit2' ? 1.1 : 0.7) * (R() < 0.5 ? 1 : -1);
+      for (let i = 0; i < n; i++) mkBlock(st, 'stone', fx, 300, hp * 0.8, { orbit: { ang: (i / n) * Math.PI * 2, spd, rx: 150, ry: 70, cy: 300 } });
+    }
+    if (k === 'charged') for (let c = -2; c <= 2; c++) mkBlock(st, c % 2 ? 'charged' : 'stone', W / 2 + c * 70, 330, hp);
+    if (k === 'shifters') for (let i = 0; i < 6; i++) mkBlock(st, 'shift', BX0 + Math.floor(R() * BCOLS) * BCELL, 300 + Math.floor(R() * 3) * 50, hp);
+    if (k === 'shield') { const shp = Math.round(hp * 5); st.shield = { x: fx, w: 170, hp: shp, maxHp: shp, down: 0 }; }
+    if (k === 'spinner') st.obstacles.push({ kind: 'spinner', x: 120 + R() * 300, y: 420 + R() * 120, len: 130, ang: R() * 3, spd: (1.2 + 0.3 * f) * (R() < 0.5 ? 1 : -1), phasePiece: true });
+    if (k === 'hole') st.obstacles.push({ kind: 'hole', x: R() < 0.5 ? 140 : 400, y: 430 + R() * 100, r: 24, phasePiece: true });
+    if (k === 'bars') st.obstacles.push({ kind: 'bouncer', x: 140, y: 560, w: 110, h: 16, phasePiece: true }, { kind: 'bouncer', x: 400, y: 560, w: 110, h: 16, phasePiece: true });
+    if (k === 'bumpers') st.obstacles.push({ kind: 'bumper', x: 170, y: 470, r: 20, phasePiece: true }, { kind: 'bumper', x: 370, y: 470, r: 20, phasePiece: true });
+    if (k === 'regen') st.regenAll = true;
+    if (k === 'frenzy') st.bossSpeed = 1.6;
+  }
+}
+
 // The arena changes at each boss phase: new obstacles, moved bounce pads.
 function rebuildArena(st, idx) {
   const R = st.R, f = st.def.floor;
@@ -1647,7 +1815,7 @@ function enterPhase(st, idx) {
   const s = st.run.stats, R = st.R;
   const ph = BOSSES[st.def.boss].phases[idx];
   st.phase = idx;
-  st.bossAtk = ph.attacks.map((a) => ({ ...a, t: a.every * 0.5 + 2.4 }));
+  st.bossAtk = [];
   // the boss transforms: invincible for a moment, every soldier on the field is wiped, firing pauses
   st.fort.shieldT = 2.6;
   st.transformUntil = st.t + 2.4;
@@ -1656,8 +1824,10 @@ function enterPhase(st, idx) {
   for (const e of st.enemies) if (!e.dead) { e.dead = true; ev(st, { t: 'boom', x: e.x, y: e.y, r: e.r + 6, cause: 'clear' }); }
   st.enemies = [];
   st.waves = []; st.columns = [];
+  st.shield = null;
   rebuildArena(st, idx);
-  for (const e of ph.enter || []) {
+  applyDefenses(st, ph.enter || []);
+  for (const e of []) {
     if (e === 'shuffle' && !s.anchor) {
       const pos = st.gates.map((g) => [g.bx, g.y]);
       for (let i = pos.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [pos[i], pos[j]] = [pos[j], pos[i]]; }
@@ -1751,7 +1921,7 @@ export function step(st, dt, input) {
     if (next && st.fort.hp > 0 && st.fort.hp / st.fort.maxHp <= next.at) enterPhase(st, st.phase + 1);
   }
   st.fort.shieldT = Math.max(0, (st.fort.shieldT || 0) - dt);
-  if (st.def.boss && st.phase >= 1) st.fort.x = st.fort.bx + Math.sin(st.t * (0.35 + 0.15 * st.phase)) * 110;
+  if (st.def.boss && st.phase >= 1) st.fort.x = st.fort.bx + Math.sin(st.t * (0.35 + 0.15 * st.phase) * (st.bossSpeed || 1)) * 110;
   for (const tu of st.turrets || []) { tu.x = st.fort.x + tu.off; tu.flash = Math.max(0, (tu.flash || 0) - dt * 3); }
   if (st.stunWarn > 0) { st.stunWarn -= dt; if (st.stunWarn <= 0) { st.stunUntil = st.t + 1.6; ev(st, { t: 'stun' }); } }
   for (const g of st.gates) {
@@ -1808,6 +1978,16 @@ export function step(st, dt, input) {
   if (s.frostPulse) { st.pulseT -= dt; if (st.pulseT <= 0) { st.pulseT = 3; chill(st, st.cannon.x, CANNON_Y, 230, 2); } }
 
   updateObstacles(st, dt);
+  if (!st.puzzle && st.timeLimit) {
+    updateBlocks(st, dt);
+    const frozen = st.t < (st.transformUntil || 0) || st.t < (st.timeFreezeUntil || 0) || st.t < 1;
+    if (!frozen) st.timeLeft -= dt;
+    st.maxBalls = Math.max(st.maxBalls, st.players.length);
+    if (st.timeLeft <= 0 && !st.result) {
+      if (s.secondWind && !run.secondWindUsed) { run.secondWindUsed = true; st.timeLeft += 10; ev(st, { t: 'secondwind' }); }
+      else { st.timeLeft = 0; st.result = 'lose'; ev(st, { t: 'timeUp' }); return; }
+    }
+  }
   if (st.puzzle) {
     updatePuzzle(st, dt);
     if (st.puzzle.ammo <= 0 && !st.players.length && !st.result) { st.result = 'fail'; ev(st, { t: 'puzzleFail' }); return; }
@@ -1816,7 +1996,7 @@ export function step(st, dt, input) {
   // move enemies
   const cx = st.cannon.x;
   for (const e of st.enemies) {
-    if (e.dead) continue;
+    if (e.dead || e.block) continue;
     const slow = (st.t < (e.freezeUntil || 0) ? 0 : st.t < e.slowUntil ? e.slowF : 1) * s.enemySlow * st.enemyHaste;
     let spMul = 1;
     if (e.form) { spMul = 0; e.vx = 0; if (e.y < e.fy) e.y = Math.min(e.fy, e.y + 150 * dt * slow); }
@@ -1864,6 +2044,7 @@ export function step(st, dt, input) {
   const fort = st.fort;
   for (const u of st.players) {
     if (u.dead) continue;
+    if (!u.pure && st.timeLimit && st.t - u.born > s.life) { u.dead = true; st.pDeaths.push([u, 'expire']); continue; }
     if (false && s.gatePull && !u.champ && !u.bounces && !u.pure) {
       const dir = u.vx === 0 ? (u.x < W / 2 ? -1 : 1) : Math.sign(u.vx);
       u.vx += (dir * u.sp * 0.75 - u.vx) * Math.min(1, dt * 1.2 * s.gatePull);
@@ -1880,7 +2061,8 @@ export function step(st, dt, input) {
       }
     }
     if (u.slide !== undefined) { u.slide -= dt; if (u.slide < 0) { u.vx += ((u.vx0 || 0) - u.vx) * Math.min(1, dt * 4); if (Math.abs(u.vx - (u.vx0 || 0)) < 2) u.slide = undefined; } }
-    u.vx = clamp(u.vx, -u.sp * 0.97, u.sp * 0.97);
+    const vmax = st.timeLimit ? 0.86 : 0.97;
+    u.vx = clamp(u.vx, -u.sp * vmax, u.sp * vmax);
     u.vy = (u.rev ? 1 : -1) * Math.sqrt(u.sp * u.sp - u.vx * u.vx);
     u.py = u.y;
     u.x += u.vx * dt; u.y += u.vy * dt;
@@ -1920,8 +2102,8 @@ export function step(st, dt, input) {
       if (u.wave !== w.id && u.y >= w.py - 10 && u.y <= w.y + 10) { u.wave = w.id; if (!(w.gap && u.x > w.gap[0] && u.x < w.gap[1])) hurtPlayer(st, u, w.dmg, 'wave'); }
     }
     if (u.dead) continue;
-    if (sh && !sh.down && u.y <= FORT_Y + 46 && Math.abs(u.x - sh.x) < sh.w / 2) {
-      u.dead = true; st.pDeaths.push([u, 'silent']);
+    if (sh && !sh.down && !u.rev && u.y <= FORT_Y + 46 && Math.abs(u.x - sh.x) < sh.w / 2) {
+      u.rev = true; u.y = FORT_Y + 48;
       sh.hp -= u.hp * s.siege; sh.hit = st.t;
       if (sh.hp <= 0) { sh.down = 6; ev(st, { t: 'shieldBreak', x: sh.x }); }
       continue;
@@ -1938,15 +2120,27 @@ export function step(st, dt, input) {
       }
     }
     if (spent) { u.dead = true; st.pDeaths.push([u, 'silent']); continue; }
+    if (st.timeLimit && !u.rev && u.y <= FORT_Y + 4 && (st.noFort || Math.abs(u.x - fort.x) > fort.w / 2 + 4)) {
+      if (onTopPad(st, u.x)) {
+        u.rev = true; u.y = FORT_Y + 5;
+        if (!u.champ && !u.titan) wallBounce(st, u, null);
+        ev(st, { t: 'padHit', top: true, x: u.x, y: FORT_Y });
+      } else {
+        u.dead = true; st.pDeaths.push([u, 'silent']);   // the ceiling outside the pad swallows soldiers
+        st.absorbed = (st.absorbed || 0) + 1;
+        if (st.absorbed % 2 === 1) ev(st, { t: 'absorb', x: u.x, y: FORT_Y });
+        continue;
+      }
+    }
     if (u.y <= FORT_Y + 4 && Math.abs(u.x - fort.x) > fort.w / 2 + 4) {
       if (u.y <= FORT_Y - 26) { u.dead = true; st.pDeaths.push([u, 'silent']); st.misses = (st.misses || 0) + 1; if (st.misses % 3 === 1) ev(st, { t: 'miss', x: u.x }); }
       continue;
     }
-    if (u.y <= FORT_Y) {
-      u.dead = true;
+    if (u.y <= FORT_Y && !u.rev) {
+      if (st.timeLimit) { u.rev = true; u.y = FORT_Y + 2; } else u.dead = true;   // soldiers bounce off the boss and keep going
       const dmg = fort.shieldT > 0 ? 0 : u.hp * s.siege * (u.champ ? 1.5 : 1) * (u.echo ? 2 : 1) * (s.midasTouch ? 1 + 0.08 * Math.floor(run.coins / 50) : 1);
       if (u.burn && dmg > 0) { fort.burns = (fort.burns || []).filter((b) => b > st.t); if (fort.burns.length < 12) fort.burns.push(st.t + 3.5); }
-      fort.hp -= dmg; fort.flash = 1; fort.shake = Math.min(1, fort.shake + 0.15); fort.lastHit = st.t;
+      fort.hp -= dmg; fort.flash = 1; fort.shake = Math.min(1, fort.shake + 0.15); fort.lastHit = st.t; st.bossDmg = (st.bossDmg || 0) + dmg;
       ev(st, { t: 'fortHit', x: u.x, dmg, big: u.titan || u.champ });
       if (s.recycle && !u.champ && R() < s.recycle) mkPlayer(st, st.cannon.x, CANNON_Y - 40, s.unitHp, { ang: (R() - 0.5) * 0.3 });
       continue;
@@ -1961,6 +2155,7 @@ export function step(st, dt, input) {
           if (e.dead || e.phased) continue;
           const dx = e.x - u.x, dy = e.y - u.y, rr = e.r + u.r;
           if (dx * dx + dy * dy < rr * rr) {
+            if (e.block) { if (blockHit(st, u, e, dx, dy, rr)) break outer; continue; }
             if (u.charged) {
               u.charged = false;
               const mode = u.burn ? 'plasma' : u.frost ? 'cryobolt' : null;
@@ -1999,6 +2194,7 @@ export function step(st, dt, input) {
   if (st.players.some((u) => u.dead)) st.players = st.players.filter((u) => !u.dead);
   if (st.enemies.some((e) => e.dead)) st.enemies = st.enemies.filter((e) => !e.dead);
 
+  if (st.noFort && st.blocksTotal && !st.result && !st.enemies.some((e) => e.block && !e.dead)) fort.hp = 0;
   if (fort.hp <= 0) {
     st.result = 'win';
     for (const e of st.enemies) ev(st, { t: 'edie', x: e.x, y: e.y, r: e.r, type: e.type, cause: 'end' });
@@ -2011,6 +2207,102 @@ export function step(st, dt, input) {
     st.result = 'lose';
     ev(st, { t: 'coreDown' });
   }
+}
+
+// A soldier hits a block: deals damage, bounces off like a ball. Returns true if the soldier is gone.
+function blockHit(st, u, e, dx, dy, rr) {
+  const s = st.run.stats;
+  if (u.charged) {
+    u.charged = false;
+    const mode = u.burn ? 'plasma' : u.frost ? 'cryobolt' : null;
+    zap(st, u.x, u.y, s.zapDmg + 1 + (mode === 'plasma' ? 1 : 0), 3 + s.zapChain, 60, mode);
+    if (mode) ev(st, { t: 'combo', id: mode, x: u.x, y: u.y, r: 40 });
+  }
+  let dmg = blockDamage(st, u, e);
+  if (e.block === 'shielded' && u.y > e.y + 6 && Math.abs(u.x - e.x) < e.r * 0.8) { dmg = 0; ev(st, { t: 'ping', x: e.x, y: e.y + e.r }); }
+  if (e.block === 'armor' && dmg < 2) { dmg *= 0.3; if (st.R() < 0.2) ev(st, { t: 'ping', x: e.x, y: e.y }); }
+  if (u.burn) { e.burnT = 3; e.burnTick = e.burnTick || 0.6; }
+  if (e.block === 'magma') u.burn = true;
+  if (e.block === 'absorber' && e.hp > e.maxHp * 0.5) {
+    if (dmg > 0) hurtEnemy(st, e, dmg, 'fight');
+    u.dead = true; st.pDeaths.push([u, 'silent']); ev(st, { t: 'absorbed', x: e.x, y: e.y });
+    return true;
+  }
+  if (dmg > 0) hurtEnemy(st, e, dmg, 'fight');
+  e.hitT = st.t;
+  if (e.dead && s.bountySplit && !u.bountied) { u.bountied = true; splitSoldier(st, u, null); }
+  if (u.glance === undefined) u.glance = s.glance || 0;
+  if (e.dead && u.glance > 0) { u.glance--; return false; }   // smash straight through
+  // bounce like a ball off a round block
+  const d = Math.sqrt(dx * dx + dy * dy) || 1, nx = -dx / d, ny = -dy / d;
+  u.x = e.x + nx * (rr + 0.5); u.y = e.y + ny * (rr + 0.5);
+  let vx = u.vx, vy = (u.rev ? 1 : -1) * Math.sqrt(Math.max(0, u.sp * u.sp - u.vx * u.vx));
+  const dot = vx * nx + vy * ny;
+  if (dot < 0) { vx -= 2 * dot * nx; vy -= 2 * dot * ny; }
+  if (e.block === 'ice') { const a = (st.R() - 0.5) * 0.7, c = Math.cos(a), sn = Math.sin(a); [vx, vy] = [vx * c - vy * sn, vx * sn + vy * c]; }
+  if (Math.abs(vy) < u.sp * 0.2) vy = (vy < 0 ? -1 : 1) * u.sp * 0.2;
+  u.vx = clamp(vx, -u.sp * 0.97, u.sp * 0.97); u.vx0 = u.vx; u.rev = vy > 0; u.slide = undefined;
+  st.blockHits = (st.blockHits || 0) + 1;
+  if (st.blockHits % 3 === 0) ev(st, { t: 'blockHit', x: e.x, y: e.y });
+  return false;
+}
+export function blockDamage(st, u, e) {
+  const s = st.run.stats;
+  let dmg = u.hp * (s.siege / 1.5) * (u.echo ? 2 : 1) + (s.blockDmg || 0);
+  if (s.wreck) dmg += Math.floor(st.players.length / 50);
+  if (st.t < (e.slowUntil || 0) || st.t < (e.freezeUntil || 0)) dmg += s.brittle;
+  if (s.iceLine && e.y > 450) dmg += 1;
+  if (s.midasTouch) dmg *= 1 + 0.08 * Math.floor(st.run.coins / 50);
+  return dmg;
+}
+function updateBlocks(st, dt) {
+  const s = st.run.stats, R = st.R;
+  const heart = st.enemies.some((e) => e.block === 'heart' && !e.dead);
+  st.thornT = (st.thornT || 0) - dt;
+  const thorn = s.thorns && st.thornT <= 0;
+  if (thorn) st.thornT = 1;
+  for (const e of st.enemies) {
+    if (e.dead || !e.block) continue;
+    e.hitFlash = Math.max(0, (e.hitFlash || 0) - dt);
+    if ((e.block === 'regrow' || heart || e.regen || st.regenAll) && st.t - (e.hit || 0) > 2.5 && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * (e.block === 'regrow' || e.regen ? 0.12 : 0.04) * dt);
+    if (e.block === 'shift') {
+      e.shiftT = (e.shiftT === undefined ? 3 + R() * 2 : e.shiftT) - dt;
+      if (e.shiftT <= 0) {
+        e.shiftT = 4;
+        const nx = BX0 + Math.floor(R() * BCOLS) * BCELL, ny = BY0 + Math.floor(R() * 7) * BCELL;
+        if (!st.enemies.some((o) => o !== e && !o.dead && Math.hypot(o.x - nx, o.y - ny) < 40)) { ev(st, { t: 'blink', x: e.x, y: e.y, x2: nx, y2: ny }); e.x = nx; e.y = ny; }
+      }
+    }
+    if (e.block === 'charged') {
+      e.zapT = (e.zapT === undefined ? 1 + R() * 2 : e.zapT) - dt;
+      if (e.zapT <= 0) {
+        e.zapT = 3;
+        const pts = [[e.x, e.y]];
+        for (const u of st.players) if (!u.dead && Math.hypot(u.x - e.x, u.y - e.y) < 80 && pts.length < 5) { pts.push([u.x, u.y]); hurtPlayer(st, u, 1, 'zap'); }
+        if (pts.length > 1) ev(st, { t: 'zap', pts, enemy: true });
+      }
+    }
+    if (e.orbit) {
+      const o = e.orbit; o.ang += o.spd * dt;
+      e.x = st.fort.x + Math.cos(o.ang) * o.rx; e.y = o.cy + Math.sin(o.ang) * o.ry;
+    }
+    if (thorn && e.y > 520) hurtEnemy(st, e, s.thornDmg / 2, 'thorn');
+  }
+}
+function blockDied(st, e, cause) {
+  const s = st.run.stats, run = st.run, f = st.def.floor;
+  st.blocksBroken++;
+  st.coins += gainCoins(run, 0.6 * s.coinMult);
+  st.surge = Math.min(1, st.surge + (6 / activeCharge(run)) * s.surgeRate);
+  if (e.block === 'coin') { const n = 3 + f; st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: e.x, y: e.y, n }); }
+  if (e.block === 'key') { run.keys = (run.keys || 0) + 1; ev(st, { t: 'pickup', type: 'key', x: e.x, y: e.y }); }
+  if (e.block === 'explosive') explode(st, e.x, e.y, 75, Math.max(4, e.maxHp * 0.6), 'blast');
+  if (e.block === 'splitter' && !e.small) for (const k of [-1, 1]) mkBlock(st, 'stone', e.x + k * 13, e.y, e.maxHp * 0.35, { r: 13, small: true });
+  if (s.shrapnel) for (let k = 0; k < 3; k++) mkPlayer(st, e.x, e.y, 1, { mini: true, depth: 9, sp: s.speed * 1.2, ang: Math.PI + (k - 1) * 0.6 });
+  if (s.timeThief) { st.thiefAcc = (st.thiefAcc || 0) + 1; if (st.thiefAcc >= 10) { st.thiefAcc = 0; st.timeLeft += 1; ev(st, { t: 'timePlus', n: 1, x: e.x, y: e.y }); } }
+  if (s.vampire) { run.vampAcc = (run.vampAcc || 0) + s.vampire; if (run.vampAcc >= 30) { run.vampAcc -= 30; st.timeLeft += 1; ev(st, { t: 'timePlus', n: 1, x: e.x, y: e.y }); } }
+  if (s.wildfire && cause === 'fire') explode(st, e.x, e.y, s.burnRadius * 0.8, s.burnDmg * 2, 'fire2');
+  void cause;
 }
 
 function nearestAhead(st, u, range) {
@@ -2034,6 +2326,14 @@ function nearestAhead(st, u, range) {
 // Where a straight shot at this angle ends up at the fort line, and how many wall bounces it makes.
 // Side walls absorb soldiers; only the bounce pads on them bounce (and split) soldiers.
 // Puzzles keep fully bouncy walls.
+export function onTopPad(st, x) {
+  return !!st.topPad && x >= st.topPad.x0 && x <= st.topPad.x1;
+}
+function makeTopPad(st) {
+  const len = 130 * (1 + 0.6 * (st.run.stats.gatePull || 0));
+  const c = 120 + st.L() * 300;
+  return { x0: Math.max(LANE_L, c - len / 2), x1: Math.min(LANE_R, c + len / 2) };
+}
 export function onPad(st, left, y) {
   if (!st.pads) return true;
   return st.pads.some((p) => p.left === left && y >= p.y0 && y <= p.y1);
@@ -2078,12 +2378,16 @@ export function autoAim(st) {
   const s = st.run.stats;
   if (st.aimCache && st.t - st.aimCache[0] < 0.5) return st.aimCache[1];
   let best = 0, bv = -1;
-  for (let a = -1.2; a <= 1.2; a += 0.05) {
+  for (let a = -1.0; a <= 1.0; a += 0.05) {
     // follow the real bounces (pads, walls, bars, floor) and prefer shots that end on the fort
     const t = traceRay(st, a);
     const bounces = t.pts.filter(Boolean).length - 2;
     let v = 1 + 0.6 * Math.min(Math.max(0, bounces), s.wallSplits + (s.springs ? 2 : 0));
-    if (t.end !== 'top' || Math.abs(t.x - st.fort.x) > st.fort.w / 2 - 10) v *= 0.2;
+    if (st.noFort) v = ((t.blockHits || 0) * 2 + v * 0.3 + st.R() * 0.5) * (t.end === 'blocked' ? 0.3 : 1);
+    else {
+      v /= 1 + 0.25 * Math.max(0, bounces);
+      if (t.end !== 'top' || Math.abs(t.x - st.fort.x) > st.fort.w / 2 - 10) v *= 0.2 + 0.3 * (t.blockHits || 0);
+    }
     if (v > bv) { bv = v; best = a; }
   }
   st.aimCache = [st.t, best];

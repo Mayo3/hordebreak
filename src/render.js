@@ -366,6 +366,26 @@ function drawObstacles(ctx, st, now) {
       }
       continue;
     }
+    if (o.kind === 'spinner') {
+      ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.ang);
+      ctx.fillStyle = PAL.navy; roundRect(ctx, -o.len / 2 - 3, -9, o.len + 6, 18, 9); ctx.fill();
+      ctx.fillStyle = (o.flash || 0) > 0.2 ? '#FFFFFF' : '#FFB84D'; roundRect(ctx, -o.len / 2, -6, o.len, 12, 6); ctx.fill();
+      ctx.fillStyle = '#C27A00'; roundRect(ctx, -o.len / 2, 0, o.len, 6, 3); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(o.x, o.y, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FFE16B'; ctx.beginPath(); ctx.arc(o.x, o.y, 5, 0, Math.PI * 2); ctx.fill();
+      if (o.flash) o.flash = Math.max(0, o.flash - 0.08);
+      continue;
+    }
+    if (o.kind === 'hole') {
+      const g = ctx.createRadialGradient(o.x, o.y, 2, o.x, o.y, 120);
+      g.addColorStop(0, 'rgba(10,0,30,.95)'); g.addColorStop(0.2, 'rgba(60,20,120,.55)'); g.addColorStop(1, 'rgba(60,20,120,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(o.x, o.y, 120, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(200,160,255,.6)'; ctx.lineWidth = 2;
+      for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(o.x, o.y, 22 + k * 14, now * (2 + k) + k, now * (2 + k) + k + 2.2); ctx.stroke(); }
+      ctx.fillStyle = '#0A0018'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.6, 0, Math.PI * 2); ctx.fill();
+      continue;
+    }
     if (o.kind === 'bouncer') {
       const fl = o.flash || 0;
       ctx.fillStyle = PAL.navy; roundRect(ctx, o.x - o.w / 2 - 3, o.y - o.h / 2 - 3, o.w + 6, o.h + 6, (o.h + 6) / 2); ctx.fill();
@@ -494,7 +514,7 @@ export function draw(ctx, st, fx, now) {
 
   drawWaves(ctx, st);
   drawGates(ctx, st, s, now);
-  drawFort(ctx, st, now);
+  if (!st.noFort) drawFort(ctx, st, now); else drawCeiling(ctx, st, now);
   drawShield(ctx, st, now);
   drawPickups(ctx, st, now);
 
@@ -502,7 +522,7 @@ export function draw(ctx, st, fx, now) {
   ctx.fillStyle = 'rgba(30,25,90,.18)';
   if (!QUALITY.low) {
     ctx.beginPath();
-    for (const u of st.enemies) { ctx.moveTo(u.x + u.r * 0.9, u.y + u.r * 0.95); ctx.ellipse(u.x, u.y + u.r * 0.95, u.r * 0.9, u.r * 0.35, 0, 0, Math.PI * 2); }
+    for (const u of st.enemies) { if (u.block) continue; ctx.moveTo(u.x + u.r * 0.9, u.y + u.r * 0.95); ctx.ellipse(u.x, u.y + u.r * 0.95, u.r * 0.9, u.r * 0.35, 0, 0, Math.PI * 2); }
     for (const u of st.players) { ctx.moveTo(u.x + u.r * 0.9, u.y + u.r * 0.95); ctx.ellipse(u.x, u.y + u.r * 0.95, u.r * 0.9, u.r * 0.35, 0, 0, Math.PI * 2); }
     ctx.fill();
   }
@@ -545,7 +565,51 @@ export function draw(ctx, st, fx, now) {
   }
 }
 
+// Blocks: a rounded square per kind, tinted by the floor theme, with the HP number.
+const BLOCK_COL = {
+  stone: ['#8E97C8', '#5E6698'], coin: ['#FFD84D', '#C28A00'], key: ['#FFB84D', '#B86E00'],
+  explosive: ['#FF6B4A', '#B8321C'], magma: ['#FF8A3A', '#8E2A12'], ice: ['#BFF0FF', '#5FB6DD'],
+  armor: ['#B8C0D0', '#5B6478'], shift: ['#C98CFF', '#7A3FC2'], charged: ['#9AA8FF', '#3A46C8'],
+  regrow: ['#7FE39A', '#2E9A50'], shielded: ['#7FD0FF', '#2C6FB0'], splitter: ['#FF9AD5', '#B8458A'],
+  heart: ['#FF4F7A', '#A01840'], absorber: ['#3A2A5A', '#120A24'],
+};
+const BLOCK_GLYPH = { coin: '$', key: 'K', explosive: '!', heart: '♥', absorber: '●' };
+function drawBlock(ctx, u, t, theme) {
+  const [c1, c2] = BLOCK_COL[u.block] || BLOCK_COL.stone;
+  const s = u.r * 2, x = u.x - u.r, y = u.y - u.r;
+  const hit = u.hit && t - u.hit < 0.07;
+  const age = t - u.born, sc = age < 0.25 ? 0.4 + 0.6 * (age / 0.25) : 1;
+  ctx.save();
+  ctx.translate(u.x, u.y); ctx.scale(sc, sc); ctx.translate(-u.x, -u.y);
+  if (u.block === 'shift') ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 6 + u.phase);
+  ctx.fillStyle = 'rgba(20,16,50,.35)'; roundRect(ctx, x + 2, y + 5, s, s, 9); ctx.fill();
+  ctx.fillStyle = PAL.navy; roundRect(ctx, x - 2, y - 2, s + 4, s + 4, 10); ctx.fill();
+  ctx.fillStyle = hit ? '#FFFFFF' : c2; roundRect(ctx, x, y, s, s, 8); ctx.fill();
+  ctx.fillStyle = hit ? '#FFFFFF' : c1; roundRect(ctx, x, y, s, s - 6, 8); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.28)'; roundRect(ctx, x + 4, y + 3, s - 8, 6, 3); ctx.fill();
+  if (theme && theme.blockTint && u.block === 'stone') { ctx.fillStyle = theme.blockTint; roundRect(ctx, x, y, s, s, 8); ctx.fill(); }
+  // damage cracks
+  const ratio = u.hp / u.maxHp;
+  if (ratio < 0.66) { ctx.strokeStyle = 'rgba(20,16,50,.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + s * 0.3, y + 2); ctx.lineTo(x + s * 0.45, y + s * 0.4); ctx.lineTo(x + s * 0.3, y + s * 0.6); ctx.stroke(); }
+  if (ratio < 0.33) { ctx.beginPath(); ctx.moveTo(x + s - 2, y + s * 0.5); ctx.lineTo(x + s * 0.6, y + s * 0.6); ctx.lineTo(x + s * 0.7, y + s - 4); ctx.stroke(); }
+  if (u.block === 'armor') { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; roundRect(ctx, x + 3, y + 3, s - 6, s - 9, 6); ctx.stroke(); }
+  if (u.block === 'shielded') { ctx.fillStyle = '#E8F6FF'; roundRect(ctx, x - 1, y + s - 7, s + 2, 7, 3); ctx.fill(); }
+  if (u.block === 'charged' && Math.sin(t * 9 + u.phase) > 0.6) { ctx.strokeStyle = '#E6EAFF'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + s / 2); ctx.lineTo(x - 6, y + s / 2 - 5); ctx.moveTo(x + s, y + s / 2); ctx.lineTo(x + s + 6, y + s / 2 + 5); ctx.stroke(); }
+  if (u.block === 'magma') { ctx.fillStyle = `rgba(255,220,90,${0.4 + 0.3 * Math.sin(t * 5 + u.phase)})`; ctx.beginPath(); ctx.arc(u.x - 5, u.y + 3, 4, 0, Math.PI * 2); ctx.arc(u.x + 6, u.y - 4, 3, 0, Math.PI * 2); ctx.fill(); }
+  if (u.block === 'regrow' || u.regen) { ctx.fillStyle = '#7CF29A'; ctx.font = '11px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('+', x + s - 6, y + 11); }
+  ctx.restore();
+  if (t < u.slowUntil || t < (u.freezeUntil || 0)) { ctx.fillStyle = 'rgba(190,235,255,.45)'; roundRect(ctx, x, y, s, s, 8); ctx.fill(); }
+  if (u.burnT > 0) { ctx.fillStyle = `rgba(255,150,50,${0.5 + 0.3 * Math.sin(t * 14)})`; ctx.beginPath(); ctx.arc(u.x + Math.sin(t * 11 + u.phase) * 6, y + 2, 5, 0, Math.PI * 2); ctx.fill(); }
+  const fs = Math.round(u.r >= 18 ? 16 : 12);
+  ctx.font = `${fs}px Lilita, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3.5; ctx.strokeStyle = PAL.navy; ctx.fillStyle = '#fff';
+  const label = BLOCK_GLYPH[u.block] && u.r >= 18 ? `${BLOCK_GLYPH[u.block]}${Math.ceil(u.hp)}` : String(Math.ceil(u.hp));
+  ctx.strokeText(label, u.x, u.y - 2); ctx.fillText(label, u.x, u.y - 2);
+  ctx.textBaseline = 'alphabetic';
+}
+
 function drawUnit(ctx, u, t) {
+  if (u.block) return drawBlock(ctx, u, t, null);
   const age = t - u.born;
   let sc = age < 0.18 ? easeOutBack(age / 0.18) : 1;
   const bob = Math.sin(t * (u.team ? 11 : 14) + u.phase);
@@ -716,6 +780,23 @@ function drawPuzzle(ctx, st, now) {
   ctx.fillStyle = 'rgba(20,20,60,.75)'; roundRect(ctx, bx, by, bw, 34, 17); ctx.fill();
   ctx.font = '17px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
   ctx.fillText(`${P.name.toUpperCase()} · SHOTS ${P.ammo}/${P.maxAmmo} · CRYSTALS ${left}`, W / 2, by + 23);
+}
+
+function drawCeiling(ctx, st, now) {
+  // block rooms have no fort: a bouncy ceiling along the top
+  const T = THEMES[st.def.theme % THEMES.length];
+  ctx.fillStyle = 'rgba(20,16,50,.6)'; ctx.fillRect(LANE_L, FORT_Y - 60, LANE_R - LANE_L, 60);
+  void T;
+  const p = st.topPad;
+  if (p) {
+    // the only bouncy part of the ceiling
+    const hit = st.padFlash && st.padFlash.T > now;
+    ctx.fillStyle = PAL.navy; roundRect(ctx, p.x0 - 2, FORT_Y - 14, p.x1 - p.x0 + 4, 16, 6); ctx.fill();
+    ctx.fillStyle = hit ? '#FFFFFF' : '#7CFFD0'; roundRect(ctx, p.x0, FORT_Y - 12, p.x1 - p.x0, 12, 5); ctx.fill();
+    ctx.fillStyle = `rgba(124,255,208,${0.16 + 0.08 * Math.sin(now * 4)})`; ctx.fillRect(p.x0, FORT_Y, p.x1 - p.x0, 26);
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2;
+    for (let x = p.x0 + 14; x < p.x1 - 6; x += 22) { ctx.beginPath(); ctx.moveTo(x - 6, FORT_Y + 2); ctx.lineTo(x, FORT_Y + 8); ctx.lineTo(x + 6, FORT_Y + 2); ctx.stroke(); }
+  }
 }
 
 function drawFort(ctx, st, now) {
