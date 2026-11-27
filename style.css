@@ -246,7 +246,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .ms-luck::before { content: ''; width: 18px; height: 18px; background: radial-gradient(circle at 30% 30%, #7CF29A 0 4px, transparent 5px), radial-gradient(circle at 70% 30%, #7CF29A 0 4px, transparent 5px), radial-gradient(circle at 30% 70%, #7CF29A 0 4px, transparent 5px), radial-gradient(circle at 70% 70%, #7CF29A 0 4px, transparent 5px); }
 .card .setnote small { display: block; font: 700 12px/1.3 system-ui, sans-serif; color: #6B3B00; margin-top: 2px; }
 
-.util-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.util-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 .card.mini { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; text-align: center; }
 .card.mini .ic { align-self: center; } .card.mini .ic svg { width: 40px; height: 40px; }
 .card.mini .nm { font-size: 19px; } .card.mini .ds { font-size: 13px; }
@@ -382,3 +382,5 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .curse-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-bottom: 8px; }
 .curse-chip { font-size: 12px; padding: 4px 10px; border-radius: 10px; background: rgba(160,30,100,.7); box-shadow: inset 0 0 0 1px rgba(255,140,200,.6); }
 .door.blind .dt { color: #C9A8FF; }
+
+.card.mini .nm { font-size: 17px; } .card.mini .ds { font-size: 12px; }

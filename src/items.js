@@ -70,7 +70,7 @@ export const ITEMS = [
   { id: 'lucky', name: 'Lucky Clover', rarity: 'common', tags: [], desc: '12% of splits happen twice.', apply: (s) => { s.luckyGate += 0.12; } },
   { id: 'jackpot', name: 'Jackpot', rarity: 'uncommon', tags: ['gate'], desc: 'Every 10th shot is a golden soldier that splits on every bounce.', apply: (s) => { s.jackpot = true; } },
   { id: 'fork', name: 'Fork Shot', rarity: 'uncommon', tags: ['gate'], desc: 'Soldiers split in two after flying a short distance.', apply: (s) => { s.forkDist = 260; } },
-  { id: 'magnetgate', name: 'Wall Magnet', rarity: 'common', tags: ['gate'], desc: 'Soldiers curve toward the nearest wall until they bounce.', apply: (s) => { s.gatePull += 1; } },
+  { id: 'magnetgate', name: 'Wide Pads', rarity: 'common', tags: ['gate'], desc: 'Bounce pads on the walls are 60% longer.', apply: (s) => { s.gatePull += 1; } },
   { id: 'momentum', name: 'Momentum', rarity: 'common', tags: [], desc: 'Soldiers move 35% faster after their first split.', apply: (s) => { s.momentum = true; } },
   { id: 'tri', name: 'Tri-Shot', rarity: 'rare', tags: [], desc: '+2 soldiers per shot. Fire rate -20%.', apply: (s) => { s.shots += 2; s.fireRate *= 0.8; } },
   { id: 'echo', name: 'Echo Barrel', rarity: 'uncommon', tags: [], desc: '20% of shots fire twice.', apply: (s) => { s.echo += 0.2; } },

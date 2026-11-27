@@ -702,7 +702,7 @@ function openShop() {
   $('shopTitle').textContent = 'SHOP';
   shopOffers = draftOptions(run, 'shop', 3).map((id) => ({ id, sold: false }));
   markSeen(shopOffers.map((o) => o.id));
-  run.healBought = 0; run.containerBought = false;
+  run.healBought = 0; run.containerBought = false; run.keysBought = 0;
   renderShop(true);
   show('shopScreen');
 }
@@ -727,6 +727,18 @@ function renderShop(animate) {
   };
   util.appendChild(heal);
   list.appendChild(util);
+  const kp = shopPrice(run, 'key');
+  const keyCard = document.createElement('button');
+  const keysLeft = 2 - (run.keysBought || 0);
+  keyCard.className = 'card mini' + (keysLeft <= 0 ? ' sold' : '') + (run.coins < kp ? ' cant' : '');
+  keyCard.innerHTML = `<span class="ic"><svg viewBox="0 0 48 48" width="56" height="56"><rect x="1" y="1" width="46" height="46" rx="12" fill="#D69A00"/><circle cx="17" cy="24" r="8" fill="none" stroke="#fff" stroke-width="4"/><path d="M25 24h16M35 24v7M40 24v5" stroke="#fff" stroke-width="4"/></svg></span>
+    <span class="body"><div class="nm">Key</div><div class="ds">Opens vaults (${keysLeft} left)</div></span>
+    <span class="price"><i class="coin-ico"></i>${kp}</span>`;
+  keyCard.onclick = () => {
+    if (keysLeft <= 0 || run.coins < kp) return nope(keyCard);
+    run.coins -= kp; run.keysBought = (run.keysBought || 0) + 1; run.keys = (run.keys || 0) + 1;
+    sfx.coin(); renderShop();
+  };
   const cp = shopPrice(run, 'container');
   const cont = document.createElement('button');
   cont.className = 'card mini' + (run.containerBought ? ' sold' : '') + (run.coins < cp ? ' cant' : '');
@@ -740,6 +752,7 @@ function renderShop(animate) {
     sfx.heal(); renderShop();
   };
   util.appendChild(cont);
+  util.appendChild(keyCard);
   shopOffers.forEach((o) => {
     const it = ITEM_BY_ID[o.id];
     const p = price(it);
@@ -949,6 +962,8 @@ function handleEvents(s, live) {
       case 'fortBurn': if (Math.random() < 0.5) fx.burst(s.fort.x + (Math.random() - 0.5) * s.fort.w, FORT_Y - 30, '#FF8A2E', 3, 70, 3, 0.4, -60); break;
       case 'portal': fx.ring(e.x, e.y, 34, '#7FD0FF', 0.25, 4); fx.ring(e.x2, e.y2, 34, '#FFB347', 0.25, 4); if (live && Math.random() < 0.3) sfx.zap(); break;
       case 'switch': fx.ring(e.x, e.y, 60, '#35E0B8', 0.4, 6); fx.text(e.x, e.y - 26, 'DOOR OPEN!', '#35E0B8', 20); if (live) { sfx.block(); sfx.coin(); } break;
+      case 'absorb': fx.burst(e.x, e.y, '#8E97AA', 3, 60, 2.5, 0.3); break;
+      case 'padHit': st && (st.padFlash = st.padFlash || {}, st.padFlash[e.left ? 'L' : 'R'] = performance.now() / 1000 + 0.12); if (live && Math.random() < 0.3) sfx.gate(); break;
       case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
       case 'crate': {
         const col = e.style === 'hedge' ? '#7CD86A' : e.style === 'ice' ? '#CFEFFF' : e.style === 'flesh' ? '#FF7FA8' : '#E0A35A';

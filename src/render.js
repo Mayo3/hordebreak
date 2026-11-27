@@ -505,6 +505,13 @@ export function draw(ctx, st, fx, now) {
   if (st.warn) {
     const a = 0.25 + 0.25 * Math.sin(now * 22);
     ctx.fillStyle = `rgba(255,60,60,${a})`; ctx.fillRect(LANE_L, FORT_Y, LANE_R - LANE_L, 14);
+    if (st.nextGap !== undefined) {
+      // show where the safe gap will be, all the way down the lane
+      const gw = st.def.floor <= 2 ? 140 : 110;
+      ctx.fillStyle = 'rgba(124,255,208,.16)'; ctx.fillRect(st.nextGap - gw / 2, FORT_Y, gw, CANNON_Y - FORT_Y);
+      ctx.font = '18px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = PAL.navy;
+      ctx.strokeText('SAFE', st.nextGap, FORT_Y + 40); ctx.fillStyle = '#7CFFD0'; ctx.fillText('SAFE', st.nextGap, FORT_Y + 40);
+    }
   }
 }
 
@@ -567,7 +574,29 @@ function runeImg(id) {
   return img;
 }
 
+function drawPads(ctx, st, now) {
+  if (!st.pads) return;
+  // plain walls are dark (they absorb soldiers); pads glow
+  ctx.fillStyle = 'rgba(20,16,50,.45)';
+  ctx.fillRect(LANE_L - 14, FORT_Y, 14, CANNON_Y - FORT_Y); ctx.fillRect(LANE_R, FORT_Y, 14, CANNON_Y - FORT_Y);
+  for (const p of st.pads) {
+    const x = p.left ? LANE_L - 12 : LANE_R + 2, h = p.y1 - p.y0, hit = st.padFlash && st.padFlash[p.left ? 'L' : 'R'] > now;
+    const g = ctx.createLinearGradient(x, 0, x + 10, 0);
+    g.addColorStop(0, hit ? '#FFFFFF' : '#7CFFD0'); g.addColorStop(1, hit ? '#B8FFEC' : '#1FC49A');
+    ctx.fillStyle = PAL.navy; roundRect(ctx, x - 2, p.y0 - 2, 14, h + 4, 6); ctx.fill();
+    ctx.fillStyle = g; roundRect(ctx, x, p.y0, 10, h, 5); ctx.fill();
+    ctx.fillStyle = `rgba(124,255,208,${0.18 + 0.1 * Math.sin(now * 4)})`;
+    ctx.fillRect(p.left ? LANE_L : LANE_R - 26, p.y0, 26, h);
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2;
+    for (let y = p.y0 + 14; y < p.y1 - 6; y += 22) {
+      const cx = p.left ? LANE_L + 8 : LANE_R - 8, dir = p.left ? 1 : -1;
+      ctx.beginPath(); ctx.moveTo(cx, y - 6); ctx.lineTo(cx + dir * 6, y); ctx.lineTo(cx, y + 6); ctx.stroke();
+    }
+  }
+}
+
 function drawGates(ctx, st, s, now) {
+  drawPads(ctx, st, now);
   for (const g of st.gates) {
     const hex = g.type === 'hex' || g.cursed;
     const it = ITEM_BY_ID[g.type];
@@ -936,11 +965,20 @@ function drawWaves(ctx, st) {
   for (const w of st.waves) {
     const g = ctx.createLinearGradient(0, w.y - 26, 0, w.y + 6);
     g.addColorStop(0, 'rgba(160,110,255,0)'); g.addColorStop(1, 'rgba(160,110,255,.75)');
-    ctx.fillStyle = g; ctx.fillRect(LANE_L, w.y - 26, LANE_R - LANE_L, 32);
+    const [g0, g1] = w.gap || [0, 0];
+    ctx.fillStyle = g;
+    ctx.fillRect(LANE_L, w.y - 26, Math.max(0, g0 - LANE_L), 32);
+    ctx.fillRect(g1, w.y - 26, Math.max(0, LANE_R - g1), 32);
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
-    ctx.beginPath();
-    for (let x = LANE_L; x <= LANE_R; x += 12) ctx.lineTo(x, w.y + Math.sin(x * 0.08 + st.t * 18) * 3);
-    ctx.stroke();
+    for (const [a, b] of [[LANE_L, g0], [g1, LANE_R]]) {
+      if (b <= a) continue;
+      ctx.beginPath();
+      for (let x = a; x <= b; x += 12) ctx.lineTo(x, w.y + Math.sin(x * 0.08 + st.t * 18) * 3);
+      ctx.stroke();
+    }
+    // the safe gap
+    ctx.strokeStyle = 'rgba(124,255,208,.9)'; ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.moveTo(g0, w.y - 20); ctx.lineTo(g0, w.y + 8); ctx.moveTo(g1, w.y - 20); ctx.lineTo(g1, w.y + 8); ctx.stroke(); ctx.setLineDash([]);
   }
 }
 

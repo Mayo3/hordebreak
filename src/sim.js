@@ -51,12 +51,12 @@ export const randomSeed = () => (Math.random() * 2 ** 32) >>> 0;
 
 // ---------------- world ----------------
 export const FLOORS = [
-  { name: 'Meadow Outpost', theme: 0, bosses: ['gatekeeper', 'broodmother'] },
-  { name: 'Ember Canyon', theme: 1, bosses: ['broodmother', 'warden'] },
-  { name: 'Frost Keep', theme: 2, bosses: ['warden', 'stormidol'] },
-  { name: 'Storm Spire', theme: 3, bosses: ['stormidol', 'colossus'] },
-  { name: 'Iron Citadel', theme: 4, bosses: ['colossus', 'warden'] },
-  { name: 'The Heart', theme: 5, bosses: ['heart'] },
+  { name: 'Meadow Outpost', theme: 0, bosses: ['gatekeeper', 'broodmother', 'twins'] },
+  { name: 'Ember Canyon', theme: 1, bosses: ['broodmother', 'warden', 'pyre'] },
+  { name: 'Frost Keep', theme: 2, bosses: ['warden', 'stormidol', 'frostking'] },
+  { name: 'Storm Spire', theme: 3, bosses: ['stormidol', 'colossus', 'shade'] },
+  { name: 'Iron Citadel', theme: 4, bosses: ['colossus', 'warden', 'siege'] },
+  { name: 'The Heart', theme: 5, bosses: ['heart', 'hive'] },
 ];
 // A floor is 6 steps. Step 1 is a battle, step 6 the boss; in between you choose a door.
 export const STEPS = 6;
@@ -131,35 +131,65 @@ export function chooseDoor(run, i) {
 // Bosses change behaviour at 66% and 33% HP. Each phase replaces the attack list;
 // `enter` effects fire once when the phase starts.
 export const BOSSES = {
-  gatekeeper: { name: 'The Gatekeeper', tip: 'Shockwaves crush small soldiers', phases: [
+  gatekeeper: { name: 'Brakk the Gatekeeper', tip: 'Shockwaves crush small soldiers', phases: [
     { attacks: [{ k: 'shock', every: 8, dmg: 2 }] },
     { at: 0.66, tip: 'Your runes are shuffled!', enter: ['shuffle'], attacks: [{ k: 'shock', every: 6.5, dmg: 2 }] },
     { at: 0.33, tip: 'Runes are being cursed!', attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'corrupt', every: 4.5 }] },
   ] },
-  broodmother: { name: 'Brood Mother', tip: 'Spawns swarms of runners', phases: [
+  broodmother: { name: 'Mother Skrell', tip: 'Spawns swarms of runners', phases: [
     { attacks: [{ k: 'burst', every: 5.5 }] },
     { at: 0.66, tip: 'The brood splits!', attacks: [{ k: 'burst', every: 5, split: true }] },
     { at: 0.33, tip: 'Frenzy! Enemies move faster', enter: ['frenzy'], attacks: [{ k: 'burst', every: 4, split: true }] },
   ] },
-  warden: { name: 'The Warden', tip: 'Shockwaves and brute escorts', phases: [
+  warden: { name: 'Varrok the Warden', tip: 'Shockwaves and brute escorts', phases: [
     { attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'escort', every: 6, n: 1 }] },
     { at: 0.66, tip: 'Shield wall! Break it or go around', enter: ['shield'], attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'escort', every: 6, n: 1 }] },
     { at: 0.33, tip: 'Double shockwaves!', attacks: [{ k: 'shock', every: 3.4, dmg: 2 }, { k: 'escort', every: 5, n: 1 }] },
   ] },
-  stormidol: { name: 'Storm Idol', tip: 'Lightning columns: keep moving', phases: [
+  stormidol: { name: 'The Storm Idol of Zul', tip: 'Lightning columns: keep moving', phases: [
     { attacks: [{ k: 'column', every: 3.2, dmg: 3 }] },
     { at: 0.66, tip: 'Twin lightning!', attacks: [{ k: 'column', every: 3.2, dmg: 3, n: 2 }] },
     { at: 0.33, tip: 'Chain lightning hits your army!', attacks: [{ k: 'column', every: 2.8, dmg: 3, n: 2 }, { k: 'chainZap', every: 4 }] },
   ] },
-  colossus: { name: 'The Colossus', tip: 'Heavy shockwaves and twin brutes', phases: [
+  colossus: { name: 'Ograth the Colossus', tip: 'Heavy shockwaves and twin brutes', phases: [
     { attacks: [{ k: 'shock', every: 5, dmg: 3 }, { k: 'escort', every: 5, n: 2 }] },
     { at: 0.66, tip: 'Ground slams stun your cannon!', attacks: [{ k: 'shock', every: 5, dmg: 3 }, { k: 'escort', every: 5, n: 2 }, { k: 'stun', every: 7 }] },
     { at: 0.33, tip: 'A Behemoth approaches!', enter: ['mega'], attacks: [{ k: 'shock', every: 4, dmg: 3 }, { k: 'escort', every: 5, n: 2 }, { k: 'stun', every: 6 }] },
   ] },
-  heart: { name: 'The Heart', tip: 'Everything at once', phases: [
+  heart: { name: 'The Heart of the Horde', tip: 'Everything at once', phases: [
     { attacks: [{ k: 'shock', every: 5.5, dmg: 3 }, { k: 'column', every: 3.4, dmg: 3 }] },
     { at: 0.66, tip: 'Shield up, runes cursed!', enter: ['shield'], attacks: [{ k: 'shock', every: 5.5, dmg: 3 }, { k: 'burst', every: 7.5, split: true }, { k: 'corrupt', every: 6 }] },
     { at: 0.33, tip: 'The Heart goes berserk!', enter: ['frenzy', 'mega'], attacks: [{ k: 'shock', every: 4.5, dmg: 3 }, { k: 'column', every: 3, dmg: 3, n: 2 }, { k: 'chainZap', every: 5 }] },
+  ] },
+  twins: { name: 'Kessa & Vex, the Twin Wardens', tip: 'One shakes the ground, the other calls lightning', phases: [
+    { attacks: [{ k: 'shock', every: 8, dmg: 2 }, { k: 'column', every: 6, dmg: 2 }] },
+    { at: 0.66, tip: 'The twins fight as one!', attacks: [{ k: 'shock', every: 6.5, dmg: 2 }, { k: 'column', every: 4.5, dmg: 2 }] },
+    { at: 0.33, tip: 'Vex goes wild: twin lightning!', enter: ['frenzy'], attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'column', every: 4, dmg: 2, n: 2 }] },
+  ] },
+  pyre: { name: 'Ignar the Pyre Lord', tip: 'Burning columns and stunning slams', phases: [
+    { attacks: [{ k: 'column', every: 3.6, dmg: 3 }, { k: 'escort', every: 7, n: 1 }] },
+    { at: 0.66, tip: 'The pyre roars: your cannon is stunned!', attacks: [{ k: 'column', every: 3.4, dmg: 3 }, { k: 'stun', every: 7.5 }] },
+    { at: 0.33, tip: 'Firestorm!', enter: ['frenzy'], attacks: [{ k: 'column', every: 2.8, dmg: 3, n: 2 }, { k: 'stun', every: 7 }] },
+  ] },
+  frostking: { name: 'Rimeclaw the Frost King', tip: 'Freezing slams and a wall of ice', phases: [
+    { attacks: [{ k: 'shock', every: 6, dmg: 2 }, { k: 'stun', every: 9 }] },
+    { at: 0.66, tip: 'A wall of ice rises!', enter: ['shield'], attacks: [{ k: 'shock', every: 5.5, dmg: 2 }, { k: 'stun', every: 8 }] },
+    { at: 0.33, tip: 'Blizzard: your gates freeze over!', attacks: [{ k: 'shock', every: 4.5, dmg: 3 }, { k: 'corrupt', every: 5 }, { k: 'stun', every: 8 }] },
+  ] },
+  shade: { name: 'Nyx the Shade', tip: 'Swarms from the dark and chain lightning', phases: [
+    { attacks: [{ k: 'burst', every: 6, split: true }, { k: 'chainZap', every: 6 }] },
+    { at: 0.66, tip: 'The shadows multiply!', enter: ['frenzy'], attacks: [{ k: 'burst', every: 5, split: true }, { k: 'chainZap', every: 5 }] },
+    { at: 0.33, tip: 'Nyx curses the field!', attacks: [{ k: 'burst', every: 4.5, split: true }, { k: 'chainZap', every: 4 }, { k: 'corrupt', every: 5 }] },
+  ] },
+  siege: { name: 'Gearheart the Siege Engine', tip: 'Brute escorts and a moving shield wall', phases: [
+    { attacks: [{ k: 'escort', every: 5, n: 2 }, { k: 'stun', every: 8 }] },
+    { at: 0.66, tip: 'Armour plates deployed!', enter: ['shield'], attacks: [{ k: 'escort', every: 5, n: 2 }, { k: 'shock', every: 6, dmg: 3 }] },
+    { at: 0.33, tip: 'Overdrive: the Behemoth is released!', enter: ['mega'], attacks: [{ k: 'escort', every: 4.5, n: 2 }, { k: 'shock', every: 4.5, dmg: 3 }, { k: 'stun', every: 7 }] },
+  ] },
+  hive: { name: 'Queen Murkla of the Hive', tip: 'Endless swarms, shields and lightning', phases: [
+    { attacks: [{ k: 'burst', every: 5, split: true }, { k: 'escort', every: 7, n: 1 }] },
+    { at: 0.66, tip: 'The hive hardens its shell!', enter: ['shield'], attacks: [{ k: 'burst', every: 4.5, split: true }, { k: 'column', every: 3.5, dmg: 3 }] },
+    { at: 0.33, tip: 'The Queen rages!', enter: ['frenzy', 'mega'], attacks: [{ k: 'burst', every: 3.5, split: true }, { k: 'column', every: 3, dmg: 3, n: 2 }, { k: 'chainZap', every: 5 }] },
   ] },
 };
 
@@ -468,6 +498,7 @@ function hazardAt(st, type, x, y) {
 function makeObstacles(st) {
   const R = st.L, def = st.def, out = [];
   const tutorial = def.floor === 0 && def.room === 0;
+  if (tutorial) out.push(...layoutObstacles(st, 'pillars', ROW_A));
   if (!tutorial && def.type !== 'boss') {
     const pick = LAYOUTS[1 + Math.floor(R() * (LAYOUTS.length - 1))];
     out.push(...layoutObstacles(st, R() < 0.15 ? 'open' : pick, ROW_A));
@@ -828,7 +859,9 @@ export function traceRay(st, angle, sp) {
     const stepLen = spd / 60;
     x += vx * stepLen; y += vy * stepLen; tp--;
     if (x < LANE_L + 9 || x > LANE_R - 9) {
-      const left = x < LANE_L + 9; x = left ? LANE_L + 9 : LANE_R - 9; vx = (left ? 1 : -1) * Math.abs(vx);
+      const left = x < LANE_L + 9;
+      if (!onPad(st, left, y)) { pts.push([left ? LANE_L + 9 : LANE_R - 9, y]); return { pts, end: 'blocked', x: left ? LANE_L + 9 : LANE_R - 9, y, firstBounce }; }
+      x = left ? LANE_L + 9 : LANE_R - 9; vx = (left ? 1 : -1) * Math.abs(vx);
       pts.push([x, y]); if (!firstBounce) firstBounce = [x, y];
     }
     if (y < FORT_Y - 30) { pts.push([x, y]); return { pts, end: 'top', x, y, firstBounce }; }
@@ -904,8 +937,8 @@ function puzzleHit(st, u) {
 export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
-  const mult = def.type === 'boss' ? (def.floor === 0 ? 0.85 : 1.4) : def.type === 'elite' ? 0.75 : 1;
-  const fortHp = Math.round(70 * Math.pow(d, 2.1) * mult);
+  const mult = def.type === 'boss' ? (def.floor === 0 ? 0.7 : 0.85) : def.type === 'elite' ? 0.75 : 1;
+  const fortHp = Math.round(52 * Math.pow(d, 2.05) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -913,7 +946,7 @@ export function newStage(run) {
     shotTimer: 0, shotIdx: 0, spawnAcc: 0, surge: run.activeCharge || 0, events: [], result: null, endT: 0,
     overdriveUntil: 0, twinUntil: 0, goldUntil: 0, superUntil: 0, holes: [], bombs: [],
     blocked: 0, waves: [], columns: [], warn: 0, teslaT: 0, tempestT: 0, snapT: 6, pulseT: 3, kills: 0, coins: 0, midasAcc: 0,
-    enraged: false, rate: 1.0 * Math.pow(d, 1.38) * (def.type === 'elite' ? 1.15 : 1), mix: enemyMix(def),
+    enraged: false, rate: 0.85 * Math.pow(d, 1.38) * (def.type === 'elite' ? 1.15 : def.type === 'boss' ? 0.7 : 1), mix: enemyMix(def),
     grid: Array.from({ length: GC * GR }, () => []), dmgTaken: 0, waveId: 0,
     bossAtk: def.boss ? BOSSES[def.boss].phases[0].attacks.map((a) => ({ ...a, t: a.every * 0.55 })) : [],
     phase: 0, shield: null, enemyHaste: 1, stunUntil: 0, stunWarn: 0, pickups: [], pickupTimes: [], shells: [], formT: 3, formRows: 0, formStepT: 0,
@@ -935,6 +968,7 @@ export function newStage(run) {
     st.hexSlots = slots.slice(0, hex);
   }
   if (def.curses.includes('haste')) st.enemyHaste = 1.2;
+  st.pads = makePads(st);
   st.gates = makeGates(st);
   st.obstacles = makeObstacles(st);
   // floating pickups: shoot them to collect (costs the soldiers that hit them)
@@ -1430,7 +1464,10 @@ function bossAttack(st, a) {
   const R = st.R;
   if (a.k === 'shock') {
     const dmg = st.def.floor === 0 ? 1 : a.dmg;
-    st.waves.push({ id: st.waveId++, y: FORT_Y + 6, py: FORT_Y + 6, sp: dmg >= 3 ? 260 : 230, dmg });
+    const gapW = st.def.floor <= 2 ? 140 : 110;
+    const gx = st.nextGap !== undefined ? st.nextGap : W / 2;
+    st.nextGap = undefined;
+    st.waves.push({ id: st.waveId++, y: FORT_Y + 6, py: FORT_Y + 6, sp: dmg >= 3 ? 260 : 230, dmg, gap: [gx - gapW / 2, gx + gapW / 2] });
     ev(st, { t: 'shock' });
   } else if (a.k === 'escort') {
     for (let k = 0; k < (a.n || 1); k++) mkEnemy(st, 'brute', (st.nextSpawnX !== undefined ? st.nextSpawnX : st.fort.x) + (k - ((a.n || 1) - 1) / 2) * 40, FORT_Y + 10, 2 + st.def.floor * 2);
@@ -1557,7 +1594,10 @@ export function step(st, dt, input) {
   st.warn = 0;
   for (const a of st.bossAtk) {
     a.t -= dt;
-    if (a.k === 'shock' && a.t <= 1) { if (!a.warned) { a.warned = true; ev(st, { t: 'warn' }); } st.warn = 1; }
+    if (a.k === 'shock' && a.t <= 1.2) {
+      if (!a.warned) { a.warned = true; st.nextGap = LANE_L + 70 + st.R() * (LANE_R - LANE_L - 140); ev(st, { t: 'warn' }); }
+      st.warn = 1;
+    }
     if (a.t <= 0) { a.t = a.every; a.warned = false; bossAttack(st, a); }
   }
   if (st.def.boss) {
@@ -1680,7 +1720,7 @@ export function step(st, dt, input) {
   const fort = st.fort;
   for (const u of st.players) {
     if (u.dead) continue;
-    if (s.gatePull && !u.champ && !u.bounces && !u.pure) {
+    if (false && s.gatePull && !u.champ && !u.bounces && !u.pure) {
       const dir = u.vx === 0 ? (u.x < W / 2 ? -1 : 1) : Math.sign(u.vx);
       u.vx += (dir * u.sp * 0.75 - u.vx) * Math.min(1, dt * 1.2 * s.gatePull);
     }
@@ -1702,9 +1742,16 @@ export function step(st, dt, input) {
     u.x += u.vx * dt; u.y += u.vy * dt;
     if (u.x < LANE_L + u.r || u.x > LANE_R - u.r) {
       const left = u.x < LANE_L + u.r;
+      const pad = onPad(st, left, u.y);
+      if (!pad && !u.champ && !u.titan && Math.abs(u.vx) > 20) {
+        u.dead = true; st.pDeaths.push([u, 'silent']);
+        st.absorbed = (st.absorbed || 0) + 1;
+        if (st.absorbed % 2 === 1) ev(st, { t: 'absorb', x: left ? LANE_L : LANE_R, y: u.y });
+        continue;
+      }
       u.x = left ? LANE_L + u.r : LANE_R - u.r;
       u.vx = (left ? 1 : -1) * Math.abs(u.vx); u.vx0 = (left ? 1 : -1) * Math.abs(u.vx0 || 0);
-      if (Math.abs(u.vx) > 20) wallBounce(st, u, left);
+      if (Math.abs(u.vx) > 20 && pad) { wallBounce(st, u, left); if (st.pads) ev(st, { t: 'padHit', left, y: u.y }); }
     }
     if (st.obstacles.length && playerObstacles(st, u, dt)) continue;
     if (u.rev) {
@@ -1723,7 +1770,7 @@ export function step(st, dt, input) {
       continue;
     }
     for (const w of st.waves) {
-      if (u.wave !== w.id && u.y >= w.py - 10 && u.y <= w.y + 10) { u.wave = w.id; hurtPlayer(st, u, w.dmg, 'wave'); }
+      if (u.wave !== w.id && u.y >= w.py - 10 && u.y <= w.y + 10) { u.wave = w.id; if (!(w.gap && u.x > w.gap[0] && u.x < w.gap[1])) hurtPlayer(st, u, w.dmg, 'wave'); }
     }
     if (u.dead) continue;
     if (sh && !sh.down && u.y <= FORT_Y + 46 && Math.abs(u.x - sh.x) < sh.w / 2) {
@@ -1832,7 +1879,25 @@ function nearestAhead(st, u, range) {
 
 // Simple auto-aim used by the title-screen demo and the balance bot.
 // Where a straight shot at this angle ends up at the fort line, and how many wall bounces it makes.
-export function traceShot(angle, fromX = W / 2, obstacles = null) {
+// Side walls absorb soldiers; only the bounce pads on them bounce (and split) soldiers.
+// Puzzles keep fully bouncy walls.
+export function onPad(st, left, y) {
+  if (!st.pads) return true;
+  return st.pads.some((p) => p.left === left && y >= p.y0 && y <= p.y1);
+}
+function makePads(st) {
+  const L = st.L, s = st.run.stats, f = st.def.floor;
+  const len = 150 * (1 + 0.6 * (s.gatePull || 0));
+  const pick = () => [600, 530, 670, 460][Math.floor(L() * 4)];
+  const pads = [];
+  const oneSide = f >= 2 && L() < 0.25;
+  const skip = oneSide ? (L() < 0.5 ? 'L' : 'R') : null;
+  if (skip !== 'L') { const c = pick(); pads.push({ left: true, y0: c - len / 2, y1: c + len / 2 }); }
+  if (skip !== 'R') { const c = pick(); pads.push({ left: false, y0: c - len / 2, y1: c + len / 2 }); }
+  return pads;
+}
+
+export function traceShot(angle, fromX = W / 2, obstacles = null, st = null) {
   let x = fromX, y = CANNON_Y - 40, vx = Math.sin(angle), vy = -Math.cos(angle), bounces = 0, blocked = false;
   for (let k = 0; k < 400 && y > FORT_Y; k++) {
     x += vx * 6; y += vy * 6;
@@ -1841,8 +1906,11 @@ export function traceShot(angle, fromX = W / 2, obstacles = null) {
       if (o.kind === 'bumper' || o.kind === 'pylon') { if (Math.hypot(o.x - x, o.y - y) < o.r + 12) blocked = true; }
       else if (o.kind === 'wall' || o.kind === 'chest') { if (Math.abs(o.x - x) < o.w / 2 + 8 && Math.abs(o.y - y) < o.h / 2 + 8) blocked = true; }
     }
-    if (x < LANE_L + 9) { x = LANE_L + 9; vx = Math.abs(vx); bounces++; }
-    if (x > LANE_R - 9) { x = LANE_R - 9; vx = -Math.abs(vx); bounces++; }
+    if (x < LANE_L + 9 || x > LANE_R - 9) {
+      const left = x < LANE_L + 9;
+      if (st && !onPad(st, left, y)) { blocked = true; break; }
+      x = left ? LANE_L + 9 : LANE_R - 9; vx = (left ? 1 : -1) * Math.abs(vx); bounces++;
+    }
   }
   return { x, bounces, blocked };
 }
@@ -1851,11 +1919,13 @@ export function traceShot(angle, fromX = W / 2, obstacles = null) {
 export function autoAim(st) {
   let ws = 0, xs = 0;
   for (const e of st.enemies) { if (e.y < 520) continue; const w = e.hp * (e.y - 520); ws += w; xs += w * e.x; }
+  const gapX = st.waves.length ? (st.waves[0].gap[0] + st.waves[0].gap[1]) / 2 : st.nextGap;
+  if (gapX !== undefined) return Math.atan2(gapX - W / 2, CANNON_Y - 300);
   if (ws > 900) { const ex = xs / ws; return Math.atan2(ex - W / 2, CANNON_Y - 560); }
   const s = st.run.stats;
   let best = 0, bv = -1;
   for (let a = -1.2; a <= 1.2; a += 0.05) {
-    const t = traceShot(a, W / 2, st.obstacles);
+    const t = traceShot(a, W / 2, st.obstacles, st);
     const splits = Math.min(t.bounces, s.wallSplits);
     let v = Math.pow(1 + 1 + s.mulBonus, splits) - 0.2 * Math.max(0, t.bounces - s.wallSplits);
     if (Math.abs(t.x - st.fort.x) > st.fort.w / 2 - 10) v *= 0.3;
