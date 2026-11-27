@@ -275,6 +275,7 @@ const RARITY_WEIGHTS = {
   shop:     { common: 50, uncommon: 35, rare: 15 },
   chest:    { common: 25, uncommon: 50, rare: 25 },
   rune:     { common: 45, uncommon: 38, rare: 17 },
+  ability:  { common: 50, uncommon: 40, rare: 10 },
 };
 
 export function draftOptions(run, kind, n = 3) {
@@ -285,7 +286,7 @@ export function draftOptions(run, kind, n = 3) {
   const owned = tagCounts(run.items);
   const picks = [];
   for (let k = 0; k < n; k++) {
-    let cands = ITEMS.filter((i) => run.pool.includes(i.id) && (i.rune || !run.items.includes(i.id)) && i.id !== run.active && !picks.includes(i) && (kind !== 'rune' || i.rune));
+    let cands = ITEMS.filter((i) => run.pool.includes(i.id) && (i.rune || !run.items.includes(i.id)) && i.id !== run.active && !picks.includes(i) && (kind !== 'rune' || i.rune) && (kind !== 'ability' || i.active));
     if (!cands.length) break;
     // synergy nudge: one option usually shares a tag you already own
     if (k === 0 && Object.keys(owned).length && R() < 0.7) {

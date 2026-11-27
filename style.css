@@ -361,3 +361,9 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 
 .door.nokey { filter: grayscale(.6) brightness(.75); }
 .door .dt.locked { color: #FFD84D; }
+
+/* doors without previews: compact, tap to enter */
+.door .dbig { aspect-ratio: auto; height: 96px; }
+.door { cursor: pointer; }
+.door:active { transform: translateY(3px) scale(.98); }
+.doors-h::after { content: ' · TAP A DOOR'; opacity: .6; }

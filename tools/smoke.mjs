@@ -43,8 +43,9 @@ try {
   await page.reload({ waitUntil: 'networkidle0' });
   await wait(1500); await shot('01-title');
 
-  await click('#playBtn'); await waitMode('map'); await wait(700); await shot('02-map');
-  await click('#goBtn'); await waitMode('play'); await wait(300); await shot('03-banner');
+  await click('#playBtn'); await waitMode('draft'); await wait(1000); await shot('02a-ability');
+  await click('#cards .card'); await waitMode('map'); await wait(700); await shot('02-map');
+  await page.evaluate(() => document.querySelector('#mapDoors .door').click()); await waitMode('play'); await wait(300); await shot('03-banner');
   await play(4000);
   { const box = await page.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return { x: r.left, y: r.top, s: r.width / 540 }; });
     await page.mouse.move(box.x + 470 * box.s, box.y + 420 * box.s); await page.mouse.down(); await wait(1500); await shot('04-battle-aim'); await page.mouse.up(); }
@@ -60,7 +61,6 @@ try {
     seen.add(want);
     const idx = doors.indexOf(want);
     await page.evaluate((i) => { const b = document.querySelectorAll('#mapDoors .door')[i]; b.click(); }, idx);
-    await page.evaluate(() => document.getElementById('goBtn').click());
     await wait(700);
     const m = await mode();
     if (m === 'play') {
@@ -90,14 +90,14 @@ try {
   }
   await waitMode('map'); await wait(600); await shot('11-floor2-map');
   await click('#boardBtn'); await wait(700); await shot('11b-board'); await click('#boardDone'); await waitMode('map');
-  await click('#goBtn'); await waitMode('play'); await play(2500);
+  await page.evaluate(() => document.querySelector('#mapDoors .door').click()); await waitMode('play'); await play(2500);
   await page.evaluate(() => { window.__hb.input.firing = false; }); await wait(200);
   await page.evaluate(() => document.getElementById('pauseBtn').click()); await wait(600); await shot('12-pause');
   await click('#resumeBtn'); await wait(200);
   await page.evaluate(() => window.__hb.lose()); await waitMode('over', 6000); await wait(1200); await shot('13-over');
 
   // continue: start a run, reach the map, reload, continue
-  await click('#againBtn'); await waitMode('map');
+  await click('#againBtn'); await waitMode('draft'); await click('#cards .card'); await waitMode('map');
   await page.reload({ waitUntil: 'networkidle0' }); await wait(800);
   const cont = await page.evaluate(() => getComputedStyle(document.getElementById('continueBtn')).display !== 'none');
   console.log('continue button visible after reload:', cont);
@@ -109,9 +109,9 @@ try {
   for (let k = 0; k < 2; k++) {
     await click('#seedBtn'); await waitMode('seed');
     await page.evaluate(() => { document.getElementById('seedInput').value = 'TEST-123'; });
-    await click('#seedGo'); await waitMode('map');
+    await click('#seedGo'); await waitMode('draft'); await click('#cards .card'); await waitMode('map');
     await page.evaluate(() => { window.__hb.run.room = 2; window.__hb.run.doors = [{ type: 'treasure', reward: 'item' }]; });
-    await click('#goBtn'); await waitMode('draft'); await wait(300);
+    await page.evaluate(() => document.querySelector('#mapDoors .door').click()); await waitMode('draft'); await wait(300);
     offers.push(await page.evaluate(() => [...document.querySelectorAll('#cards .nm')].map((e) => e.textContent).join(', ')));
     await page.evaluate(() => { window.__hb.run && (window.__hb.save.current = null); });
     await page.reload({ waitUntil: 'networkidle0' }); await wait(500);

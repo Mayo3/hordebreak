@@ -146,7 +146,7 @@ $('codexBack').onclick = () => titleScreen();
 $('pauseBtn').onclick = () => pause();
 $('resumeBtn').onclick = () => resume();
 $('quitBtn').onclick = () => endRun(false, true);
-$('goBtn').onclick = () => enterRoom();
+$('goBtn').style.display = 'none';
 $('boardBtn').style.display = 'none';
 $('boardDone').onclick = () => { const next = boardNext; boardNext = null; saveCurrent(); (next || openMap)(); };
 
@@ -227,10 +227,11 @@ function startRun(kind, seed) {
   });
   run.kind = kind;
   run.newUnlocks = [];
+  run.active = null;
   demo = null;
   save.runs++; persist();
   renderStrip();
-  openMap();
+  openDraft('ability');
 }
 
 function saveCurrent() { if (run && mode !== 'over') { save.current = serializeRun(run); persist(); } }
@@ -284,18 +285,16 @@ function renderDoors() {
   doors.forEach((d, i) => {
     const b = document.createElement('button');
     const noKey = d.type === 'locked' && !(run.keys > 0);
-    b.className = 'door' + (i === selDoor ? ' sel' : '') + (noKey ? ' nokey' : '');
-    const pv = previewDoor(run, d);
-    const name = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && pv ? pv.puzzle.name : DOOR_INFO[d.type][0];
-    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.type === 'puzzle' && pv ? pv.puzzle.tip : DOOR_INFO[d.type][1];
-    b.innerHTML = (pv ? '<canvas width="270" height="480"></canvas>' : `<div class="dbig">${NODE_ICON[d.type] || ''}</div>`)
+    b.className = 'door' + (noKey ? ' nokey' : '');
+    const name = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : DOOR_INFO[d.type][0];
+    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.type === 'puzzle' ? (d.reward === 'item' ? 'Every shot must count' : 'Aim carefully, few shots') : DOOR_INFO[d.type][1];
+    b.innerHTML = `<div class="dbig">${NODE_ICON[d.type] || ''}</div>`
       + `<div class="dt ${d.type}">${name}</div>` + (d.reward ? `<div class="dr">Reward: ${REWARDS[d.reward]}</div>` : '') + (sub ? `<div class="dr" style="background:rgba(255,255,255,.08);color:#fff">${sub}</div>` : '');
     b.onclick = () => {
       if (noKey) { toast('<div class="t-k">LOCKED VAULT</div><div class="t-t">YOU NEED A KEY</div><div class="t-d">Keys come from battle rewards, crates, pickups and the shop.</div>', 1800); nope(b); return; }
-      if (selDoor === i) return enterRoom(); selDoor = i; renderDoors(); sfx.click();
+      selDoor = i; enterRoom();
     };
     box.appendChild(b);
-    if (pv) drawPreview(b.querySelector('canvas'), pv);
   });
   const d = doors[selDoor];
   $('goBtn').textContent = !d ? 'GO!' : d.type === 'boss' ? 'FIGHT!' : d.type === 'treasure' ? 'OPEN' : d.type === 'locked' ? 'UNLOCK (1 KEY)' : d.type === 'shop' ? 'ENTER' : 'GO!';
@@ -603,7 +602,8 @@ function openDraft(kind) {
   hud(false);
   const opts = draftOptions(run, kind);
   markSeen(opts);
-  $('draftKicker').textContent = kind === 'locked' ? 'LOCKED VAULT' : kind === 'boss' ? 'BOSS REWARD' : kind === 'rune' ? 'RUNE REWARD' : kind === 'chest' ? (run.cur && run.cur.reward === 'item' && !pendingChests ? 'ROOM REWARD' : 'CHEST OPENED') : 'TREASURE ROOM';
+  $('draftTitle').textContent = kind === 'ability' ? 'CHOOSE YOUR ABILITY' : 'CHOOSE AN ITEM';
+  $('draftKicker').textContent = kind === 'ability' ? 'START OF THE RUN' : kind === 'locked' ? 'LOCKED VAULT' : kind === 'boss' ? 'BOSS REWARD' : kind === 'rune' ? 'RUNE REWARD' : kind === 'chest' ? (run.cur && run.cur.reward === 'item' && !pendingChests ? 'ROOM REWARD' : 'CHEST OPENED') : 'TREASURE ROOM';
   $('draftKicker').className = 'screen-kicker ' + (kind === 'boss' ? 'boss' : '');
   const box = $('cards');
   box.innerHTML = '';
@@ -645,7 +645,7 @@ function pickItem(id, el) {
     if (fresh.length) announceSets(fresh);
     announceSyns();
     checkUnlocks();
-    const next = draftKind === 'chest' || draftKind === 'rune' ? afterRoom : finishRoom;
+    const next = draftKind === 'ability' ? openMap : draftKind === 'chest' || draftKind === 'rune' ? afterRoom : finishRoom;
     if (ITEM_BY_ID[id].rune) openBoard(next, id);
     else next();
   }, 620);
