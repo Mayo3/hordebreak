@@ -3,8 +3,8 @@ import {
   W, CANNON_Y, LEAK_Y, FORT_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
   advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed,
 } from './sim.js';
-import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies } from './items.js';
-import { draw, FX, THEMES, drawPreview } from './render.js';
+import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
+import { draw, FX, THEMES, drawPreview, QUALITY } from './render.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -28,7 +28,8 @@ function layout() {
   const vw = window.innerWidth, vh = window.innerHeight;
   scale = Math.min(vw / W, vh / 960);
   stageEl.style.transform = `translate(-50%, -50%) scale(${scale})`;
-  const k = Math.min(3, scale * (window.devicePixelRatio || 1));
+  // low quality renders at a lower resolution (the biggest win on tablets)
+  const k = Math.min(QUALITY.low ? 1.25 : 2.5, scale * (window.devicePixelRatio || 1));
   canvas.width = Math.round(W * k); canvas.height = Math.round(960 * k);
   ctx.setTransform(k, 0, 0, k, 0, 0);
 }
@@ -128,6 +129,16 @@ function nextDemoRoom() {
   fx = new FX();
 }
 
+const syncFx = () => {
+  QUALITY.low = save.lowFx;
+  document.body.classList.toggle('lowfx', !!QUALITY.low);
+  for (const id of ['fxBtn', 'fxBtn2']) { const b = $(id); if (b) b.textContent = 'EFFECTS: ' + (QUALITY.low ? 'LOW' : 'HIGH'); }
+  layout();
+};
+for (const id of ['fxBtn', 'fxBtn2']) { const b = $(id); if (b) b.onclick = () => { save.lowFx = !save.lowFx; persist(); syncFx(); }; }
+// phones and tablets start on LOW
+if (save.lowFx === undefined) save.lowFx = (navigator.maxTouchPoints || 0) > 0 && !matchMedia('(pointer: fine)').matches;
+syncFx();
 const syncSound = () => { for (const b of [$('soundBtn'), $('soundBtn2')]) b.textContent = 'SOUND: ' + (isMuted() ? 'OFF' : 'ON'); };
 for (const b of [$('soundBtn'), $('soundBtn2')]) b.onclick = () => { setMuted(!isMuted()); save.muted = isMuted(); persist(); syncSound(); };
 syncSound();
@@ -302,7 +313,7 @@ function renderDoors() {
   const box = $('mapDoors');
   const doors = run.doors || [];
   box.className = 'doors' + (doors.length === 1 ? ' one' : '');
-  $('doorsH').textContent = doors.length > 1 ? 'CHOOSE YOUR PATH' : run.room >= STEPS - 1 ? 'THE BOSS AWAITS' : 'NEXT ROOM';
+  $('doorsH').textContent = doors.some((d) => d.cross) ? 'CROSSROADS · PICK ONLY ONE' : doors.length > 1 ? 'CHOOSE YOUR PATH' : run.room >= STEPS - 1 ? 'THE BOSS AWAITS' : 'NEXT ROOM';
   box.innerHTML = '';
   doors.forEach((d, i) => {
     const b = document.createElement('button');
@@ -310,7 +321,7 @@ function renderDoors() {
     b.className = 'door' + (noKey ? ' nokey' : '');
     const blind = floorCurses(run).includes('blind') && d.type !== 'boss';
     const name = blind ? '???' : d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : DOOR_INFO[d.type][0];
-    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.type === 'puzzle' ? (d.reward === 'item' ? 'Every shot must count' : 'Aim carefully, few shots') : DOOR_INFO[d.type][1];
+    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.cross ? ({ shop: 'Buy items, keys, repairs', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : DOOR_INFO[d.type][1];
     if (blind) b.classList.add('blind');
     b.innerHTML = `<div class="dbig">${blind ? '<svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18" fill="#fff">?</text></svg>' : NODE_ICON[d.type] || ''}</div>`
       + `<div class="dt ${d.type}">${name}</div>` + (d.reward && !blind ? `<div class="dr">Reward: ${REWARDS[d.reward]}</div>` : '') + (sub && !blind ? `<div class="dr" style="background:rgba(255,255,255,.08);color:#fff">${sub}</div>` : '');
@@ -388,6 +399,11 @@ function roomWon() {
     else if (rw === 'clover') { run.luck = (run.luck || 0) + 1; rwText = '+1 LUCK'; }
     else if (rw === 'shard') { const k = ['dmg', 'rate', 'spd'][Math.floor(Math.random() * 3)]; run.bonus[k] += SHARDS[k].add; recalc(run); rwText = SHARDS[k].label; }
     else if (rw === 'item') pendingDraft = 'chest';
+    else if (rw === 'randitem') {
+      // puzzle reward: a random item, no choice
+      const opts = draftOptions(run, 'treasure', 1);
+      if (opts[0]) { addItem(run, opts[0].id || opts[0]); recalc(run); renderStrip(); const it = ITEM_BY_ID[opts[0].id || opts[0]]; rwText = 'NEW ITEM: ' + it.name.toUpperCase(); }
+    }
     else if (rw === 'rune') pendingDraft = 'rune';
   }
   updateHud();
@@ -888,6 +904,15 @@ function handleEvents(s, live) {
       case 'chill': if (e.r > 100 || Math.random() < 0.4) fx.ring(e.x, e.y, Math.min(e.r, 260), C.ice, 0.4, 4); break;
       case 'freeze': fx.flash = 0.35; fx.text(W / 2, 520, 'FREEZE!', C.ice, 34); if (live) sfx.zap(); break;
       case 'zap': fx.zap(e.pts); if (live) sfx.zap(); break;
+      case 'combo': {
+        const c = COMBOS.find((q) => q.id === e.id);
+        fx.burst(e.x, e.y, c.color, 10, 160, 4, 0.5); fx.ring && fx.ring(e.x, e.y, e.r, c.color);
+        if (live && run && !(run.combosSeen || []).includes(e.id)) {
+          run.combosSeen = [...(run.combosSeen || []), e.id];
+          toast(`<div class="t-k">BULLET COMBO</div><div class="t-t" style="color:${c.color}">${c.name.toUpperCase()}</div><div class="t-d">${c.desc}</div>`, 2600);
+        }
+        break;
+      }
       case 'strike': fx.zap([[e.x + 20, 0], [e.x, e.y]]); fx.ring(e.x, e.y, 50, C.storm, 0.3, 6); fx.addShake(3); break;
       case 'warnCol': if (live) sfx.warn(); break;
       case 'column': fx.addShake(7); fx.burst(e.x, 600, C.storm, 14, 260, 5, 0.5); if (live) { sfx.zap(); sfx.boom(); vibrate(30); } break;

@@ -395,3 +395,9 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .step-label { font-size: 20px; opacity: 1; margin: 2px 0 10px; letter-spacing: .08em; }
 .step-label b { color: var(--gold); font-weight: normal; }
 #mapKicker { font-size: 20px; padding: 6px 20px; }
+
+/* low effects: no blur behind screens, no looping UI animations */
+body.lowfx .screen, body.lowfx #floorScreen { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+body.lowfx .screen { background: rgba(16, 18, 52, .9); }
+body.lowfx #titleScreen { background: linear-gradient(180deg, rgba(20, 22, 70, .15), rgba(16, 18, 52, .85)); }
+body.lowfx *, body.lowfx *::before, body.lowfx *::after { animation-iteration-count: 1 !important; }

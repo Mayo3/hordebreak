@@ -86,45 +86,42 @@ function rollCurses(seed) {
 }
 export const floorCurses = (run) => (run.curses ? run.curses[run.floor] || [] : []);
 
+export const CROSS_STEP = 3;   // room index (0-based) where the crossroads appears
+
 export function makeDoors(run) {
   const R = makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${run.side || 0}:doors`));
   const battleReward = () => { const q = R(); return q < 0.35 ? 'coins' : q < 0.6 ? 'shard' : q < 0.82 ? 'key' : 'clover'; };
   if (run.room >= STEPS - 1) return [{ type: 'boss', reward: 'item' }];
   if (run.room === 0) return [{ type: 'battle', reward: battleReward() }];
   const used = run.floorUsed || {};
-  const w = {
-    battle: 40, elite: run.room >= 2 ? 20 : 0, treasure: used.treasure ? 0 : 7, locked: used.locked ? 0 : 9,
-    shop: run.room >= 2 && !used.shop && !used.shopSeen ? 16 : 0, puzzle: used.puzzle || used.puzzleSeen ? 0 : 16,
-  };
+  // the crossroads: in the middle of every floor you pick ONE of shop, treasure or puzzle
+  if (run.room === CROSS_STEP && !used.cross) {
+    return [{ type: 'shop', reward: null, cross: true }, { type: 'treasure', reward: 'item', cross: true }, { type: 'puzzle', reward: 'randitem', cross: true }];
+  }
+  const w = { battle: 40, elite: run.room >= 2 && !used.elite ? 20 : 0, locked: used.locked ? 0 : 9 };
   const n = 2 + (R() < 0.45 ? 1 : 0);
   const doors = [];
-  // the step before the boss always offers the shop if you haven't been to one
-  if (run.room === STEPS - 2 && !used.shop && !used.shopSeen) doors.push({ type: 'shop', reward: null });
   for (let guard = 0; doors.length < n && guard < 40; guard++) {
     let tot = 0; for (const k in w) tot += w[k];
     let roll = R() * tot, type = 'battle';
     for (const k in w) { roll -= w[k]; if (roll <= 0) { type = k; break; } }
     let reward = type === 'battle' ? battleReward() : type === 'treasure' || type === 'locked' ? 'item' : null;
     if (type === 'elite') reward = 'item';
-    if (type === 'puzzle') reward = R() < 0.3 ? 'item' : ['coins', 'key', 'shard'][Math.floor(R() * 3)];   // item = Perfect Shot puzzle
     if (doors.some((d) => d.type === type && (type !== 'battle' || d.reward === reward))) continue;
     doors.push({ type, reward });
   }
   // there is always at least one fight to move on with
   if (!doors.some((d) => d.type === 'battle' || d.type === 'elite')) doors[doors.length - 1] = { type: 'battle', reward: battleReward() };
-  // a shop shows up once per floor: taken or skipped, it won't be offered again
-  run.floorUsed = run.floorUsed || {};
-  if (doors.some((d) => d.type === 'shop')) run.floorUsed.shopSeen = true;
-  if (doors.some((d) => d.type === 'puzzle')) run.floorUsed.puzzleSeen = true;
   return doors;
 }
 
 export function chooseDoor(run, i) {
   run.cur = run.doors[i] || run.doors[0];
   run.floorUsed = run.floorUsed || {};
-  if (run.cur.type === 'shop' || run.cur.type === 'treasure' || run.cur.type === 'locked') run.floorUsed[run.cur.type] = true;
+  if (run.cur.type === 'shop' || run.cur.type === 'treasure' || run.cur.type === 'locked' || run.cur.type === 'elite') run.floorUsed[run.cur.type] = true;
   if (run.cur.type === 'locked') run.keys = Math.max(0, (run.keys || 0) - 1);
   if (run.cur.type === 'puzzle') run.floorUsed.puzzle = (run.floorUsed.puzzle || 0) + 1;
+  if (run.cur.cross) run.floorUsed.cross = true;
   return run.cur;
 }
 
@@ -751,7 +748,7 @@ export const PUZZLES = {
 function makePuzzleStage(st) {
   const L = st.L = makeRng(hashStr(`${st.run.seed}:${st.run.floor}:${st.run.room}:puzzle`));
   const f = st.def.floor;
-  const perfect = st.run.cur && st.run.cur.reward === 'item';
+  const perfect = st.run.cur && (st.run.cur.reward === 'item' || L() < 0.25);
   const kind = perfect ? 'perfect' : ['crystals', 'gallery', 'sequence'][Math.floor(L() * 3)];
   st.fort.w = 0; st.fort.x = W / 2; st.fort.hp = st.fort.maxHp = 1e9;
   st.rate = 0; st.hexSlots = []; st.turrets = [];
@@ -1001,6 +998,15 @@ function mkPlayer(st, x, y, hp, o = {}) {
     golden: !!o.golden, pure: !!o.pure,
     born: st.t, phase: R() * 6.28, dead: false, wave: -1,
   };
+  if (!o.pure && s.combos && s.combos.length) {
+    // bullet combos: a soldier with one element of a combo has a 50% chance to carry the other too
+    for (const c of s.combos) {
+      if (c === 'steam' && (u.burn !== u.frost) && R() < 0.5) { u.burn = true; u.frost = true; }
+      else if (c === 'plasma' && (u.burn !== u.charged) && R() < 0.5) { u.burn = true; u.charged = true; }
+      else if (c === 'cryobolt' && (u.frost !== u.charged) && R() < 0.5) { u.frost = true; u.charged = true; }
+      else if (c === 'goldfire' && u.golden) u.burn = true;
+    }
+  }
   st.players.push(u);
   return u;
 }
@@ -1297,7 +1303,7 @@ function nearestEnemy(st, x, y, range, skip) {
   return best;
 }
 
-function zap(st, x, y, dmg, jumps, range = 120) {
+function zap(st, x, y, dmg, jumps, range = 120, mode = null) {
   const pts = [[x, y]];
   const hit = new Set();
   let cx = x, cy = y;
@@ -1307,9 +1313,11 @@ function zap(st, x, y, dmg, jumps, range = 120) {
     hit.add(e);
     pts.push([e.x, e.y]);
     cx = e.x; cy = e.y;
+    if (mode === 'plasma') { e.burnT = 3; e.burnTick = e.burnTick || 0.6; }
+    if (mode === 'cryobolt' && e.type !== 'warded') e.freezeUntil = st.t + 1.2;
     hurtEnemy(st, e, dmg, 'zap');
   }
-  if (pts.length > 1) ev(st, { t: 'zap', pts });
+  if (pts.length > 1) ev(st, { t: 'zap', pts, mode });
 }
 
 function hurtPlayer(st, u, dmg, cause) {
@@ -1331,8 +1339,20 @@ function processDeaths(st) {
     for (const [u, cause] of pd) {
       ev(st, { t: 'pdie', x: u.x, y: u.y, r: u.r, burn: u.burn, frost: u.frost });
       if (cause === 'silent') continue;
-      if (u.burn) explode(st, u.x, u.y, s.burnRadius, s.burnDmg, 'fire');
-      if (u.frost) chill(st, u.x, u.y, 55, 2.5);
+      if (u.burn && u.frost) {
+        // Steam Shot
+        explode(st, u.x, u.y, s.burnRadius * 1.5, s.burnDmg, 'fire');
+        chill(st, u.x, u.y, s.burnRadius * 1.5, 1.2, 0);
+        for (const e of st.enemies) if (!e.dead && Math.hypot(e.x - u.x, e.y - u.y) < s.burnRadius * 1.5 + e.r) { e.burnT = 3; e.burnTick = e.burnTick || 0.6; }
+        ev(st, { t: 'combo', id: 'steam', x: u.x, y: u.y, r: s.burnRadius * 1.5 });
+      } else if (u.burn && u.golden) {
+        // Molten Gold
+        explode(st, u.x, u.y, s.burnRadius * 2, s.burnDmg + 1, 'fire');
+        st.coins += 3; ev(st, { t: 'combo', id: 'goldfire', x: u.x, y: u.y, r: s.burnRadius * 2 });
+      } else {
+        if (u.burn) explode(st, u.x, u.y, s.burnRadius, s.burnDmg, 'fire');
+        if (u.frost) chill(st, u.x, u.y, 55, 2.5);
+      }
       if (s.bigBang && (u.titan || u.champ)) explode(st, u.x, u.y, 110, 4, 'fire');
       if (s.zapOnDeath && R() < s.zapOnDeath) zap(st, u.x, u.y, s.zapDmg, 1 + s.zapChain);
       if (s.splitChance && u.depth < s.splitDepth && !u.champ && !u.pod && R() < s.splitChance) {
@@ -1714,7 +1734,7 @@ export function step(st, dt, input) {
   if (s.tempest) {
     st.tempestT -= dt;
     if (st.tempestT <= 0 && st.enemies.length) {
-      st.tempestT = 1.5;
+      st.tempestT = 4;
       let best = null, bn = -1;
       for (let k = 0; k < 12; k++) {
         const e = st.enemies[Math.floor(R() * st.enemies.length)];
@@ -1879,7 +1899,13 @@ export function step(st, dt, input) {
           if (e.dead || e.phased) continue;
           const dx = e.x - u.x, dy = e.y - u.y, rr = e.r + u.r;
           if (dx * dx + dy * dy < rr * rr) {
-            if (u.charged) { u.charged = false; zap(st, u.x, u.y, s.zapDmg + 1, 3 + s.zapChain, 60); if (e.dead) continue; }
+            if (u.charged) {
+              u.charged = false;
+              const mode = u.burn ? 'plasma' : u.frost ? 'cryobolt' : null;
+              zap(st, u.x, u.y, s.zapDmg + 1 + (mode === 'plasma' ? 1 : 0), 3 + s.zapChain, 60, mode);
+              if (mode) ev(st, { t: 'combo', id: mode, x: u.x, y: u.y, r: 40 });
+              if (e.dead) continue;
+            }
             const d = Math.min(u.hp, e.hp);
             const front = e.type === 'shield' && u.y > e.y + 2;              // shields block hits from below
             if (u.burn) { e.burnT = 3; e.burnTick = e.burnTick || 0.6; }

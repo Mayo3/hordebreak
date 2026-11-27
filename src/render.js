@@ -92,13 +92,17 @@ function roundRect(g, x, y, w, h, r) {
 
 function unitSprite(u) {
   if (u.team === 0) {
-    const kind = u.champ ? 'champ' : u.golden ? 'gold' : u.titan ? 'titan' : u.burn ? 'burn' : u.frost ? 'frost' : 'p';
+    const kind = u.champ ? 'champ' : u.golden ? (u.burn ? 'molten' : 'gold') : u.titan ? 'titan' : u.burn && u.frost ? 'steam' : u.burn && u.charged ? 'plasma' : u.frost && u.charged ? 'cryo' : u.burn ? 'burn' : u.frost ? 'frost' : 'p';
     return sprite('u' + kind, 64, (g, S) => {
       if (kind === 'champ') drawBean(g, S, '#FFD24D', '#C27A00', '#FFF4C2', false);
       else if (kind === 'titan') drawBean(g, S, '#7FE3FF', '#2C7FBF', '#E2F9FF', false);
       else if (kind === 'burn') drawBean(g, S, '#FFB35C', '#C8571E', '#FFE7C2', false);
       else if (kind === 'frost') drawBean(g, S, '#A8E6FF', '#3D8FC7', '#F0FBFF', false);
       else if (kind === 'gold') drawBean(g, S, '#FFD84D', '#C27A00', '#FFF6C2', false);
+      else if (kind === 'molten') drawBean(g, S, '#FFB21F', '#C2410C', '#FFF0B0', false);
+      else if (kind === 'steam') drawBean(g, S, '#E8F6FF', '#8FA9C8', '#FFFFFF', false);
+      else if (kind === 'plasma') drawBean(g, S, '#FF5CD6', '#9B1F86', '#FFD3F4', false);
+      else if (kind === 'cryo') drawBean(g, S, '#7FD8FF', '#3B4FD9', '#E6FAFF', false);
       else drawBean(g, S, PAL.mint, PAL.mintDark, PAL.mintLight, false);
       if (kind === 'champ') { // crown
         g.fillStyle = '#FFE16B'; g.strokeStyle = '#8A5200'; g.lineWidth = 1.5;
@@ -220,7 +224,7 @@ const amb = { key: '', parts: [], last: 0 };
 function ambient(ctx, T, now) {
   if (amb.key !== T.key) { amb.key = T.key; amb.parts = []; amb.last = now; }
   const dt = Math.min(0.05, now - amb.last); amb.last = now;
-  const max = T.ambient === 'rain' ? 46 : 30;
+  const max = QUALITY.low ? 0 : T.ambient === 'rain' ? 46 : 30;
   while (amb.parts.length < max) {
     const p = { x: Math.random() * W, y: Math.random() * H, s: 0.5 + Math.random(), ph: Math.random() * 6.28 };
     if (T.ambient === 'embers' || T.ambient === 'spores' || T.ambient === 'steam') p.y = H + Math.random() * 200; else p.y = -Math.random() * H;
@@ -412,17 +416,22 @@ function drawObstacles(ctx, st, now) {
 }
 
 
+// ---------- quality ----------
+// LOW: fewer particles, no ambient weather, cheaper shadows. Set from main.js.
+export const QUALITY = { low: false };
+
 // ---------- effects ----------
 export class FX {
   constructor() { this.parts = []; this.rings = []; this.zaps = []; this.texts = []; this.shake = 0; this.flash = 0; this.vignette = 0; this.slow = 1; this.slowT = 0; this.confetti = []; }
   burst(x, y, color, n, speed = 140, size = 4, life = 0.5, grav = 0) {
-    if (this.parts.length > 900) n = Math.min(n, 2);
+    if (QUALITY.low) { n = Math.ceil(n / 3); if (this.parts.length > 220) return; }
+    else if (this.parts.length > 900) n = Math.min(n, 2);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, s = speed * (0.3 + Math.random() * 0.7);
       this.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life, max: life, size: size * (0.6 + Math.random() * 0.6), color, grav });
     }
   }
-  ring(x, y, r, color, life = 0.35, width = 5) { this.rings.push({ x, y, r, color, life, max: life, width }); }
+  ring(x, y, r, color, life = 0.35, width = 5) { if (QUALITY.low && this.rings.length > 24) return; this.rings.push({ x, y, r, color, life, max: life, width }); }
   text(x, y, str, color = '#fff', size = 22, life = 0.9) { this.texts.push({ x, y, str, color, size, life, max: life }); }
   zap(pts, red = false) { this.zaps.push({ pts: jag(pts), life: red ? 0.35 : 0.22, max: red ? 0.35 : 0.22, red }); }
   addShake(v) { this.shake = Math.min(18, this.shake + v); }
@@ -481,8 +490,12 @@ export function draw(ctx, st, fx, now) {
 
   // shadows
   ctx.fillStyle = 'rgba(30,25,90,.18)';
-  for (const u of st.enemies) { ctx.beginPath(); ctx.ellipse(u.x, u.y + u.r * 0.95, u.r * 0.9, u.r * 0.35, 0, 0, Math.PI * 2); ctx.fill(); }
-  for (const u of st.players) { ctx.beginPath(); ctx.ellipse(u.x, u.y + u.r * 0.95, u.r * 0.9, u.r * 0.35, 0, 0, Math.PI * 2); ctx.fill(); }
+  if (!QUALITY.low) {
+    ctx.beginPath();
+    for (const u of st.enemies) { ctx.moveTo(u.x + u.r * 0.9, u.y + u.r * 0.95); ctx.ellipse(u.x, u.y + u.r * 0.95, u.r * 0.9, u.r * 0.35, 0, 0, Math.PI * 2); }
+    for (const u of st.players) { ctx.moveTo(u.x + u.r * 0.9, u.y + u.r * 0.95); ctx.ellipse(u.x, u.y + u.r * 0.95, u.r * 0.9, u.r * 0.35, 0, 0, Math.PI * 2); }
+    ctx.fill();
+  }
 
   for (const u of st.enemies) drawUnit(ctx, u, st.t);
   for (const u of st.players) drawUnit(ctx, u, st.t);

@@ -2,13 +2,13 @@
 // Pure data + functions: no DOM, so the balance bot can use it in Node.
 
 export const TAGS = {
-  gate:  { name: 'Split', color: '#4D8BFF', set: 'Splitmaster', bonus: 'Every split makes 1 more copy and soldiers can split on 1 more wall bounce' },
-  swarm: { name: 'Swarm', color: '#22C97E', set: 'Hivemind',   bonus: 'Every death +30% chance to split; minis are faster' },
-  fire:  { name: 'Fire',  color: '#FF7A2E', set: 'Inferno',    bonus: 'Death explosions are twice as big and deal 2 damage' },
-  storm: { name: 'Storm', color: '#A866FF', set: 'Tempest',    bonus: 'Lightning strikes the densest enemy group every 1.5 s' },
-  titan: { name: 'Titan', color: '#F5A400', set: 'Juggernaut', bonus: 'A Titan every 6th shot; Titans take half damage' },
-  guard: { name: 'Guard', color: '#F2557A', set: 'Fortress',   bonus: 'The first 4 leaks in every room are blocked' },
-  frost: { name: 'Frost', color: '#4CC3FF', set: 'Glacier',    bonus: 'All enemies 12% slower; chill slows by 75%' },
+  gate:  { name: 'Split', color: '#4D8BFF', set: 'Splitmaster', bonus: '15% of splits make 1 more copy' },
+  swarm: { name: 'Swarm', color: '#22C97E', set: 'Hivemind',   bonus: 'Every death +10% chance to split' },
+  fire:  { name: 'Fire',  color: '#FF7A2E', set: 'Inferno',    bonus: 'Death explosions are 30% bigger' },
+  storm: { name: 'Storm', color: '#A866FF', set: 'Tempest',    bonus: 'Lightning strikes the densest enemy group every 4 s' },
+  titan: { name: 'Titan', color: '#F5A400', set: 'Juggernaut', bonus: 'A Titan every 10th shot' },
+  guard: { name: 'Guard', color: '#F2557A', set: 'Fortress',   bonus: 'The first 2 leaks in every room are blocked' },
+  frost: { name: 'Frost', color: '#4CC3FF', set: 'Glacier',    bonus: 'All enemies 6% slower' },
 };
 
 export const RARITY = {
@@ -223,6 +223,23 @@ export const SYNERGIES = [
 ];
 export const SYN_BY_ID = Object.fromEntries(SYNERGIES.map((x) => [x.id, x]));
 
+// Bullet combos: own items of two elements and half the soldiers carrying one element carry both.
+// A soldier with two elements gets a mixed effect (Isaac-style tear combos).
+export const COMBOS = [
+  { id: 'steam', name: 'Steam Shot', a: 'burn', b: 'frost', color: '#E8F6FF',
+    desc: 'Fire + Frost: dies in a scalding steam cloud that burns AND freezes everything around it.' },
+  { id: 'plasma', name: 'Plasma Shot', a: 'burn', b: 'charged', color: '#FF5CD6',
+    desc: 'Fire + Storm: its lightning sets every enemy it jumps to on fire and hits +1 harder.' },
+  { id: 'cryobolt', name: 'Cryo Bolt', a: 'frost', b: 'charged', color: '#7FD8FF',
+    desc: 'Frost + Storm: its lightning freezes every enemy it jumps to.' },
+  { id: 'goldfire', name: 'Molten Gold', a: 'golden', b: 'burn', color: '#FFB21F',
+    desc: 'Golden + Fire: a golden soldier\'s explosion is huge and drops coins.' },
+];
+export function activeCombos(s) {
+  const has = { burn: s.burnChance > 0, frost: s.frostChance > 0, charged: s.chargedChance > 0, golden: !!(s.goldenEvery || s.jackpot) };
+  return COMBOS.filter((c) => has[c.a] && has[c.b]).map((c) => c.id);
+}
+
 export function activeSynergies(itemIds, active) {
   const owned = [...itemIds, ...(active ? [active] : [])];
   const count = (id) => owned.filter((x) => x === id).length;
@@ -233,15 +250,16 @@ export function computeStats(itemIds, active) {
   const s = baseStats();
   for (const id of itemIds) ITEM_BY_ID[id].apply(s);
   for (const t of activeSets(itemIds)) {
-    if (t === 'gate') { s.mulBonus += 1; s.wallSplits += 1; }
-    if (t === 'frost') { s.enemySlow *= 0.88; s.chill = 0.25; }
-    if (t === 'swarm') { s.splitChance += 0.3; s.miniSpeed *= 1.25; }
-    if (t === 'fire') { s.burnRadius *= 2; s.burnDmg = 2; }
+    if (t === 'gate') { s.prismChance += 0.15; }
+    if (t === 'frost') { s.enemySlow *= 0.94; }
+    if (t === 'swarm') { s.splitChance += 0.1; }
+    if (t === 'fire') { s.burnRadius *= 1.3; }
     if (t === 'storm') { s.tempest = true; }
-    if (t === 'titan') { s.titanEvery = 6; s.titanHalf = true; }
-    if (t === 'guard') { s.bulwark += 4; }
+    if (t === 'titan') { s.titanEvery = s.titanEvery ? Math.min(s.titanEvery, 10) : 10; }
+    if (t === 'guard') { s.bulwark += 2; }
   }
   for (const id of activeSynergies(itemIds, active)) SYN_BY_ID[id].apply(s);
+  s.combos = activeCombos(s);
   s.burnChance = Math.min(1, s.burnChance);
   s.splitChance = Math.min(0.95, s.splitChance);
   return s;
