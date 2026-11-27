@@ -124,6 +124,14 @@ export const RUNES = [
 ITEMS.push(
   { id: 'rubbersoldiers', name: 'Rubber Soldiers', rarity: 'uncommon', tags: ['titan'], desc: 'Soldiers glance off the first enemy they hit (lose only 1 HP) and keep going.', apply: (s) => { s.glance = Math.max(s.glance || 0, 1); } },
   { id: 'pinball', name: 'Pinball Core', rarity: 'rare', tags: ['swarm'], desc: 'Soldiers glance off up to 3 enemies, losing only 1 HP each time.', apply: (s) => { s.glance = 3; } },
+  { id: 'hotter', name: 'Hotter Flames', rarity: 'common', tags: ['fire'], desc: 'Fire explosions deal +1 damage.', apply: (s) => { s.burnDmg += 1; } },
+  { id: 'voltage', name: 'High Voltage', rarity: 'common', tags: ['storm'], desc: 'Lightning deals +1 damage.', apply: (s) => { s.zapDmg += 1; } },
+  { id: 'deepfreeze', name: 'Deep Freeze', rarity: 'common', tags: ['frost'], desc: 'Chilled enemies are 40% slower.', apply: (s) => { s.chill *= 0.6; } },
+  { id: 'sharp', name: 'Sharpened Steel', rarity: 'uncommon', tags: [], desc: 'Soldiers +1 HP.', apply: (s) => { s.unitHp += 1; } },
+  { id: 'quickload', name: 'Quick Loader', rarity: 'common', tags: [], desc: 'Fire rate +15%.', apply: (s) => { s.fireRate *= 1.15; } },
+  { id: 'padext', name: 'Pad Extender', rarity: 'uncommon', tags: ['gate'], desc: 'Wall bounce pads are twice as long.', apply: (s) => { s.gatePull += 1.7; } },
+  { id: 'springs', name: 'Spring Coils', rarity: 'uncommon', tags: ['gate'], desc: 'Bounce bars split soldiers 2 more times.', apply: (s) => { s.springs = true; } },
+  { id: 'superball', name: 'Super Ball', rarity: 'rare', tags: ['gate'], desc: 'Soldiers bounce off the floor 3 more times.', apply: (s) => { s.floorBounces += 3; } },
   { id: 'ricochet', name: 'Ricochet Rounds', rarity: 'uncommon', tags: ['gate'], desc: 'Soldiers split on 1 more wall bounce.', apply: (s) => { s.wallSplits += 1; } },
   { id: 'bounty', name: 'Bounty Split', rarity: 'common', tags: ['swarm'], desc: 'A soldier that kills an enemy splits in two.', apply: (s) => { s.bountySplit = true; } },
   { id: 'mirrorshot', name: 'Mirror Shot', rarity: 'uncommon', tags: ['gate'], desc: 'Every shot also fires a mirrored shot at the opposite angle.', apply: (s) => { s.mirrorShot = true; } },
@@ -174,7 +182,7 @@ export function baseStats() {
     homing: 0, bulwark: 0, vampire: 0, surgeRate: 1,
     frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
     luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
-    zapDmg: 2, recycle: 0, cap: 420, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
+    zapDmg: 2, floorBounces: 1, springs: false, recycle: 0, cap: 420, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
   };
 }
 
@@ -267,6 +275,14 @@ export function computeStats(itemIds, active) {
 
 // ---- icons: 48x48 SVG drawn in white on a tag-coloured tile ----
 const G = {
+  hotter: '<path d="M24 5c9 10 13 15 13 22a13 13 0 0 1-26 0c0-6 4-9 6-11 0 4 2 6 4 6-1-8 1-13 3-17z" fill="#fff"/><path d="M20 30h8M24 26v8" stroke="#FF7A2E" stroke-width="3.5" stroke-linecap="round"/>',
+  voltage: '<path d="M27 4L12 27h10l-4 17 17-25H25z" fill="#fff"/><path d="M34 34h8M38 30v8" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
+  deepfreeze: '<path d="M24 5v38M8 14l32 20M40 14L8 34" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="24" r="6" fill="#fff"/>',
+  sharp: '<path d="M24 4l6 26h-12z" fill="#fff"/><rect x="14" y="30" width="20" height="5" rx="2" fill="#fff"/><rect x="21" y="35" width="6" height="9" rx="2" fill="#fff"/>',
+  quickload: '<rect x="9" y="16" width="22" height="16" rx="4" fill="#fff"/><path d="M31 20h8M31 28h8" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M4 12h8M2 24h8M4 36h8" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
+  padext: '<rect x="6" y="8" width="8" height="32" rx="4" fill="#fff"/><rect x="34" y="8" width="8" height="32" rx="4" fill="#fff"/><path d="M24 10v28M19 15l5-5 5 5M19 33l5 5 5-5" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>',
+  springs: '<path d="M10 12h28M10 36h28" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/><path d="M16 16l16 4-16 4 16 4-16 4" stroke="#fff" stroke-width="3.5" fill="none" stroke-linejoin="round"/>',
+  superball: '<circle cx="24" cy="18" r="11" fill="#fff"/><path d="M8 42h32" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M14 36l4-5M34 36l-4-5" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
   rapid: '<path d="M10 30h16l-3 8 15-16H22l3-8z" fill="#fff"/>',
   twin: '<rect x="11" y="10" width="9" height="24" rx="4" fill="#fff"/><rect x="28" y="10" width="9" height="24" rx="4" fill="#fff"/><rect x="8" y="32" width="32" height="7" rx="3" fill="#fff"/>',
   boots: '<path d="M14 10h10v16l12 4v8H12z" fill="#fff"/><path d="M6 18h6M4 25h8" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',

@@ -366,6 +366,16 @@ function drawObstacles(ctx, st, now) {
       }
       continue;
     }
+    if (o.kind === 'bouncer') {
+      const fl = o.flash || 0;
+      ctx.fillStyle = PAL.navy; roundRect(ctx, o.x - o.w / 2 - 3, o.y - o.h / 2 - 3, o.w + 6, o.h + 6, (o.h + 6) / 2); ctx.fill();
+      ctx.fillStyle = fl > 0.2 ? '#FFFFFF' : '#7CFFD0'; roundRect(ctx, o.x - o.w / 2, o.y - o.h / 2, o.w, o.h, o.h / 2); ctx.fill();
+      ctx.fillStyle = '#1FC49A'; roundRect(ctx, o.x - o.w / 2, o.y, o.w, o.h / 2, o.h / 4); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2;
+      for (let x = o.x - o.w / 2 + 14; x < o.x + o.w / 2 - 8; x += 20) { ctx.beginPath(); ctx.moveTo(x - 5, o.y + 2); ctx.lineTo(x, o.y - 3); ctx.lineTo(x + 5, o.y + 2); ctx.stroke(); }
+      if (fl > 0) o.flash = Math.max(0, fl - 0.08);
+      continue;
+    }
     if (o.kind === 'bumper') {
       const r = o.r * (1 + o.flash * 0.18);
       ctx.fillStyle = 'rgba(30,25,90,.2)'; ctx.beginPath(); ctx.ellipse(o.x, o.y + r * 0.9, r, r * 0.4, 0, 0, Math.PI * 2); ctx.fill();

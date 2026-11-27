@@ -440,7 +440,7 @@ function makeGates(st) {
 
 // ---------------- obstacles ----------------
 // Room layouts (seeded) plus one hazard that belongs to each floor.
-export const LAYOUTS = ['open', 'pillars', 'crates', 'bumpers', 'mover', 'funnel', 'portals'];
+export const LAYOUTS = ['open', 'pillars', 'crates', 'bumpers', 'mover', 'funnel', 'portals', 'bars', 'maze', 'pinball', 'bars', 'maze', 'pinball'];
 export const FLOOR_HAZARD = ['hedge', 'lava', 'icepillar', 'pylon', 'piston', 'flesh'];
 const ROW_A = 525, ROW_B = 375;
 
@@ -460,6 +460,18 @@ function layoutObstacles(st, name, y) {
     wall(W / 2, 150, 26, { bx: W / 2, range: 160, speed: 0.8 + R() * 0.4, phase: R() * 6.28 });
   } else if (name === 'funnel') {
     wall(LANE_L + 75, 150, 24); wall(LANE_R - 75, 150, 24);
+  } else if (name === 'bars') {
+    // two bounce bars on one row
+    const off = (R() - 0.5) * 60;
+    out.push({ kind: 'bouncer', x: 150 + off, y, w: 120, h: 16 }, { kind: 'bouncer', x: 390 + off, y: y - 40, w: 120, h: 16 });
+  } else if (name === 'maze') {
+    // a zigzag of bounce bars and walls: shots ping around inside it
+    const flip = R() < 0.5;
+    const rows = [[flip ? 130 : 410, y + 70], [flip ? 410 : 130, y - 10], [270, y - 95], [flip ? 130 : 410, y - 175]];
+    rows.forEach(([x, yy], i) => out.push(i % 2 ? { kind: 'wall', style: 'metal', x, y: yy, w: 110, h: 18 } : { kind: 'bouncer', x, y: yy, w: 130, h: 16 }));
+  } else if (name === 'pinball') {
+    // bars on both sides plus a centre bar: a little pinball table
+    out.push({ kind: 'bouncer', x: 105, y: y + 40, w: 100, h: 16 }, { kind: 'bouncer', x: 435, y: y + 40, w: 100, h: 16 }, { kind: 'bouncer', x: 270, y: y - 60, w: 140, h: 16 });
   } else if (name === 'portals') {
     const left = R() < 0.5;
     out.push(...portalPair(left ? 90 : 450, y + 20, W / 2 + (left ? 1 : -1) * (60 + R() * 90), 250));
@@ -492,10 +504,23 @@ function hazardAt(st, type, x, y) {
   return { kind: 'crate', style: 'flesh', x, y, w: 66, h: 40, hp: 10 + 3 * f, regrowT: 6 };
 }
 
+// Bouncy things (walls, bars, bumpers) never sit on the straight line from the cannon to the fort:
+// a direct shot always works, bounce shots are the bonus.
+function keepLaneOpen(st, obs) {
+  if (st.puzzle) return obs;
+  const fx = st.fort.x;
+  const laneX = (y) => CANNON_X + (fx - CANNON_X) * (CANNON_Y - y) / (CANNON_Y - FORT_Y);
+  return obs.filter((o) => {
+    if (!(o.kind === 'wall' || o.kind === 'bouncer' || o.kind === 'bumper' || o.kind === 'pylon') || o.style === 'vault' || o.range) return true;
+    const half = (o.w ? o.w / 2 : o.r) + 34;
+    return Math.abs(o.x - laneX(o.y)) > half;
+  });
+}
+
 function makeObstacles(st) {
   const R = st.L, def = st.def, out = [];
   const tutorial = def.floor === 0 && def.room === 0;
-  if (tutorial) out.push(...layoutObstacles(st, 'pillars', ROW_A));
+  if (tutorial) out.push(...layoutObstacles(st, 'bars', ROW_A));
   if (!tutorial && def.type !== 'boss') {
     const pick = LAYOUTS[1 + Math.floor(R() * (LAYOUTS.length - 1))];
     out.push(...layoutObstacles(st, R() < 0.15 ? 'open' : pick, ROW_A));
@@ -703,15 +728,31 @@ function playerObstacles(st, u, dt) {
       continue;
     }
     u.x += h[0] * h[2]; u.y += h[1] * h[2];
-    if (h[1] > 0.5) { const dir = u.slide > 0 && u.vx ? Math.sign(u.vx) : openSide(o, u); u.vx = dir * u.sp * 0.8; u.slide = 0.3; }  // hit the underside: slide toward the open edge
-    else if (Math.abs(h[0]) > 0.5) u.vx = h[0] * Math.max(Math.abs(u.vx), u.sp * 0.3);
+    if (u.pure) {
+      if (h[1] > 0.5) { const dir = u.slide > 0 && u.vx ? Math.sign(u.vx) : openSide(o, u); u.vx = dir * u.sp * 0.8; u.slide = 0.3; }  // hit the underside: slide toward the open edge
+      else if (Math.abs(h[0]) > 0.5) u.vx = h[0] * Math.max(Math.abs(u.vx), u.sp * 0.3);
+      continue;
+    }
+    // everyone else bounces like a ball
+    if (Math.abs(h[1]) >= Math.abs(h[0])) {
+      u.rev = h[1] > 0;                                   // hit from below: back down; from above: up again
+      if (Math.abs(u.vx) < u.sp * 0.15) u.vx = (u.x < o.x ? -1 : 1) * u.sp * 0.25;
+    } else { u.vx = h[0] * Math.max(Math.abs(u.vx), u.sp * 0.35); }
+    u.vx0 = u.vx; u.slide = undefined;
+    if (o.kind === 'bouncer') {
+      o.flash = 1;
+      const s = st.run.stats;
+      if (s.springs && (u.splits || 0) < s.wallSplits + 2 && !u.champ && !u.pod) { u.bounces = (u.bounces || 0) + 1; splitSoldier(st, u, null); }
+      else wallBounce(st, u, null);
+      ev(st, { t: 'barHit', x: u.x, y: u.y });
+    }
   }
   return false;
 }
 
 function enemyObstacles(st, e) {
   for (const o of st.obstacles) {
-    if (o.dead || o.kind === 'lava' || o.kind === 'bumper' || o.kind === 'boost' || o.kind === 'tar' || o.kind === 'spikes' || o.kind === 'portal' || o.kind === 'switch' || (o.kind === 'door' && o.open)) continue;
+    if (o.dead || o.kind === 'bouncer' || o.kind === 'lava' || o.kind === 'bumper' || o.kind === 'boost' || o.kind === 'tar' || o.kind === 'spikes' || o.kind === 'portal' || o.kind === 'switch' || (o.kind === 'door' && o.open)) continue;
     const h = o.kind === 'pylon' ? circleHit(o, e) : rectHit(o, e);
     if (!h) continue;
     e.x += h[0] * h[2]; e.y += h[1] * h[2];
@@ -851,7 +892,8 @@ export function traceRay(st, angle, sp) {
   let x = CANNON_X + Math.sin(angle) * 40, y = CANNON_Y - 6 - Math.cos(angle) * 40, vx = Math.sin(angle), vy = -Math.cos(angle);
   const pts = [[x, y]];
   const targets = [...(st.puzzle ? st.puzzle.targets.filter((t) => !t.dead && !t.range) : []), ...st.obstacles.filter((o) => o.kind === 'switch' && !o.on)];
-  let tp = 0, boosted = false, firstBounce = null, spd = speed;
+  let tp = 0, boosted = false, firstBounce = null, spd = speed, refl = 0, floorB = 0;
+  const reflect = !st.puzzle;
   for (let f = 0; f < 600; f++) {
     const stepLen = spd / 60;
     x += vx * stepLen; y += vy * stepLen; tp--;
@@ -862,6 +904,10 @@ export function traceRay(st, angle, sp) {
       pts.push([x, y]); if (!firstBounce) firstBounce = [x, y];
     }
     if (y < FORT_Y - 30) { pts.push([x, y]); return { pts, end: 'top', x, y, firstBounce }; }
+    if (reflect && vy > 0 && y > CANNON_Y - 60) {
+      if (floorB++ >= s.floorBounces) { pts.push([x, y]); return { pts, end: 'blocked', x, y, firstBounce }; }
+      vy = -vy; pts.push([x, y]);
+    }
     for (const o of st.obstacles) {
       if (o.dead) continue;
       if (o.kind === 'portal') {
@@ -879,8 +925,18 @@ export function traceRay(st, angle, sp) {
       }
       if (o.range) continue;                                   // sliding walls: depends on timing
       if (o.kind === 'bumper' && Math.hypot(o.x - x, o.y - y) < o.r + 9) { pts.push([x, y]); return { pts, end: 'bumper', x, y, firstBounce }; }
-      const solid = o.kind === 'wall' || o.kind === 'crate' || o.kind === 'chest' || (o.kind === 'door' && !o.open) || o.kind === 'spikes' || o.kind === 'lava';
-      if (solid && Math.abs(o.x - x) < o.w / 2 + 9 && Math.abs(o.y - y) < o.h / 2 + 9) { pts.push([x, y]); return { pts, end: 'blocked', x, y, firstBounce }; }
+      const solid = o.kind === 'wall' || o.kind === 'bouncer' || o.kind === 'crate' || o.kind === 'chest' || (o.kind === 'door' && !o.open) || o.kind === 'spikes' || o.kind === 'lava';
+      if (solid && Math.abs(o.x - x) < o.w / 2 + 9 && Math.abs(o.y - y) < o.h / 2 + 9) {
+        if (reflect && (o.kind === 'wall' || o.kind === 'bouncer' || o.kind === 'door') && refl < 8) {
+          refl++;
+          const dx = (x - o.x) / (o.w / 2 + 9), dy = (y - o.y) / (o.h / 2 + 9);
+          if (Math.abs(dy) >= Math.abs(dx)) { vy = (dy > 0 ? 1 : -1) * Math.abs(vy); y = o.y + (dy > 0 ? 1 : -1) * (o.h / 2 + 9.5); }
+          else { vx = (dx > 0 ? 1 : -1) * Math.abs(vx); x = o.x + (dx > 0 ? 1 : -1) * (o.w / 2 + 9.5); }
+          pts.push([x, y]); if (!firstBounce && o.kind === 'bouncer') firstBounce = [x, y];
+          break;
+        }
+        pts.push([x, y]); return { pts, end: 'blocked', x, y, firstBounce };
+      }
     }
     for (const t of targets) if (Math.hypot(x - t.x, y - t.y) < t.r + 8.5) { pts.push([x, y]); return { pts, end: 'hit', target: t, x, y, firstBounce }; }
   }
@@ -935,7 +991,7 @@ export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
   const mult = def.type === 'boss' ? (def.floor === 0 ? 0.7 : 0.85) : def.type === 'elite' ? 0.75 : 1;
-  const fortHp = Math.round(60 * Math.pow(d, 2.05) * mult);
+  const fortHp = Math.round(68 * Math.pow(d, 2.05) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -943,7 +999,7 @@ export function newStage(run) {
     shotTimer: 0, shotIdx: 0, spawnAcc: 0, surge: run.activeCharge || 0, events: [], result: null, endT: 0,
     overdriveUntil: 0, twinUntil: 0, goldUntil: 0, superUntil: 0, holes: [], bombs: [],
     blocked: 0, waves: [], columns: [], warn: 0, teslaT: 0, tempestT: 0, snapT: 6, pulseT: 3, kills: 0, coins: 0, midasAcc: 0,
-    enraged: false, rate: 1.25 * Math.pow(d, 1.38) * (def.type === 'elite' ? 0.8 : def.type === 'boss' ? 0.7 : 1), mix: enemyMix(def),
+    enraged: false, rate: 1.45 * Math.pow(d, 1.38) * (def.type === 'elite' ? 0.8 : def.type === 'boss' ? 0.7 : 1), mix: enemyMix(def),
     grid: Array.from({ length: GC * GR }, () => []), dmgTaken: 0, waveId: 0,
     bossAtk: def.boss ? BOSSES[def.boss].phases[0].attacks.map((a) => ({ ...a, t: a.every * 0.55 })) : [],
     phase: 0, shield: null, enemyHaste: 1, stunUntil: 0, stunWarn: 0, pickups: [], pickupTimes: [], shells: [], formT: 3, formRows: 0, formStepT: 0,
@@ -968,7 +1024,7 @@ export function newStage(run) {
   st.pads = makePads(st);
   st.turrets = makeTurrets(st);
   st.gates = makeGates(st);
-  st.obstacles = makeObstacles(st);
+  st.obstacles = keepLaneOpen(st, makeObstacles(st));
   // floating pickups: shoot them to collect (costs the soldiers that hit them)
   const R = st.R;
   const luck = run.luck || 0;
@@ -1562,12 +1618,13 @@ function rebuildArena(st, idx) {
     const x = 80 + R() * 380, y = 330 + R() * 330;
     if (!free(x, y, 80)) continue;
     const q = R();
-    if (q < 0.35) add({ kind: 'wall', style: 'metal', x, y, w: 40 + R() * 30, h: 34 });
+    if (q < 0.35) add(R() < 0.6 ? { kind: 'bouncer', x, y, w: 110, h: 16 } : { kind: 'wall', style: 'metal', x, y, w: 40 + R() * 30, h: 34 });
     else if (q < 0.6) add({ kind: 'bumper', x, y, r: 20 });
     else if (q < 0.8 || idx === 1) add({ kind: 'crate', x, y, w: 62, h: 30, hp: 6 + 3 * f });
     else add({ kind: 'wall', style: 'metal', x: W / 2, y, w: 120, h: 22, bx: W / 2, range: 150, speed: 0.9, phase: R() * 6.28 });
     k++;
   }
+  st.obstacles = keepLaneOpen(st, st.obstacles);
   if (idx === 2 && !st.run.stats.anchor) {
     // a Hex sigil appears on the field
     const slot = Math.floor(R() * 9);
@@ -1596,6 +1653,8 @@ function enterPhase(st, idx) {
   st.transformUntil = st.t + 2.4;
   for (const u of st.players) if (!u.dead) { u.dead = true; ev(st, { t: 'pdie', x: u.x, y: u.y, r: u.r }); }
   st.players = [];
+  for (const e of st.enemies) if (!e.dead) { e.dead = true; ev(st, { t: 'boom', x: e.x, y: e.y, r: e.r + 6, cause: 'clear' }); }
+  st.enemies = [];
   st.waves = []; st.columns = [];
   rebuildArena(st, idx);
   for (const e of ph.enter || []) {
@@ -1841,7 +1900,10 @@ export function step(st, dt, input) {
     if (st.obstacles.length && playerObstacles(st, u, dt)) continue;
     if (u.rev) {
       // turned around by a bumper: marches back and still fights on the way
-      if (u.y > CANNON_Y - 30) { u.dead = true; st.pDeaths.push([u, 'silent']); ev(st, { t: 'returned', x: u.x }); continue; }
+      if (u.y > CANNON_Y - 60) {
+        if (!u.pure && (u.floorB || 0) < s.floorBounces) { u.floorB = (u.floorB || 0) + 1; u.rev = false; u.y = CANNON_Y - 60; ev(st, { t: 'floorBounce', x: u.x, y: u.y }); }
+        else if (u.y > CANNON_Y - 30) { u.dead = true; st.pDeaths.push([u, 'silent']); ev(st, { t: 'returned', x: u.x }); continue; }
+      }
     } else for (const g of st.gates) {
       const bit = 1 << g.id;
       if (u.mask & bit) continue;
@@ -2014,14 +2076,16 @@ export function autoAim(st) {
   if (gapX !== undefined) return Math.atan2(gapX - W / 2, CANNON_Y - 300);
   if (ws > 900) { const ex = xs / ws; return Math.atan2(ex - W / 2, CANNON_Y - 560); }
   const s = st.run.stats;
+  if (st.aimCache && st.t - st.aimCache[0] < 0.5) return st.aimCache[1];
   let best = 0, bv = -1;
   for (let a = -1.2; a <= 1.2; a += 0.05) {
-    const t = traceShot(a, W / 2, st.obstacles, st);
-    const splits = Math.min(t.bounces, s.wallSplits);
-    let v = Math.pow(1 + 1 + s.mulBonus, splits) - 0.2 * Math.max(0, t.bounces - s.wallSplits);
-    if (Math.abs(t.x - st.fort.x) > st.fort.w / 2 - 10) v *= 0.3;
-    if (t.blocked) v *= 0.15;
+    // follow the real bounces (pads, walls, bars, floor) and prefer shots that end on the fort
+    const t = traceRay(st, a);
+    const bounces = t.pts.filter(Boolean).length - 2;
+    let v = 1 + 0.6 * Math.min(Math.max(0, bounces), s.wallSplits + (s.springs ? 2 : 0));
+    if (t.end !== 'top' || Math.abs(t.x - st.fort.x) > st.fort.w / 2 - 10) v *= 0.2;
     if (v > bv) { bv = v; best = a; }
   }
+  st.aimCache = [st.t, best];
   return best;
 }

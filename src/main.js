@@ -375,10 +375,10 @@ function startStage() {
   updateHud(true);
   const def = st.def;
   const kick = def.type === 'boss' ? 'BOSS' : def.type === 'elite' ? 'ELITE' : def.type === 'puzzle' ? 'PUZZLE' : `FLOOR ${def.floor + 1} · ROOM ${def.room + 1}`;
-  if (st.puzzle) banner(kick, st.puzzle.name.toUpperCase(), st.puzzle.tip + ' · drag to aim, release to shoot', 'boss', 2600);
+  if (st.puzzle) { banner(kick, st.puzzle.name.toUpperCase(), st.puzzle.tip + (save.puzzleHint ? '' : ' · drag to aim, release to shoot'), 'boss', 2600); if (!save.puzzleHint) { save.puzzleHint = true; persist(); } }
   else banner(kick, def.name.toUpperCase(), def.boss ? BOSSES[def.boss].tip : def.type === 'elite' ? 'Tougher enemies, bigger reward' : '', def.type);
   hintShown = true; hideHint();
-  if (run.floor === 0 && run.room === 0 && save.runs <= 3) { $('hint').classList.remove('hidden'); hintShown = true; }
+  if (run.floor === 0 && run.room === 0 && !save.hintSeen) { $('hint').classList.remove('hidden'); hintShown = true; save.hintSeen = true; persist(); }
 }
 
 function roomWon() {
@@ -904,6 +904,8 @@ function handleEvents(s, live) {
       case 'chill': if (e.r > 100 || Math.random() < 0.4) fx.ring(e.x, e.y, Math.min(e.r, 260), C.ice, 0.4, 4); break;
       case 'freeze': fx.flash = 0.35; fx.text(W / 2, 520, 'FREEZE!', C.ice, 34); if (live) sfx.zap(); break;
       case 'zap': fx.zap(e.pts); if (live) sfx.zap(); break;
+      case 'barHit': fx.burst(e.x, e.y, '#7CFFD0', 3, 90, 3, 0.25); if (live && Math.random() < 0.3) sfx.gate(); break;
+      case 'floorBounce': fx.burst(e.x, e.y, '#FFFFFF', 2, 60, 2.5, 0.2); break;
       case 'combo': {
         const c = COMBOS.find((q) => q.id === e.id);
         fx.burst(e.x, e.y, c.color, 10, 160, 4, 0.5); fx.ring && fx.ring(e.x, e.y, e.r, c.color);
