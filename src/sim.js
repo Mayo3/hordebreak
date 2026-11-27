@@ -85,7 +85,7 @@ export function makeDoors(run) {
     let roll = R() * tot, type = 'battle';
     for (const k in w) { roll -= w[k]; if (roll <= 0) { type = k; break; } }
     let reward = type === 'battle' ? battleReward() : type === 'treasure' || type === 'locked' ? 'item' : null;
-    if (type === 'elite') reward = R() < 0.4 ? 'item' : R() < 0.5 ? 'key' : 'shard';
+    if (type === 'elite') reward = 'item';
     if (type === 'puzzle') reward = R() < 0.3 ? 'item' : ['coins', 'key', 'shard'][Math.floor(R() * 3)];   // item = Perfect Shot puzzle
     if (doors.some((d) => d.type === type && (type !== 'battle' || d.reward === reward))) continue;
     doors.push({ type, reward });
@@ -625,7 +625,7 @@ function makePuzzleStage(st) {
   const kind = perfect ? 'perfect' : ['crystals', 'gallery', 'sequence'][Math.floor(L() * 3)];
   st.fort.w = 0; st.fort.x = W / 2; st.fort.hp = st.fort.maxHp = 1e9;
   st.rate = 0; st.hexSlots = [];
-  const n = kind === 'gallery' ? 3 + (f >= 2 ? 1 : 0) : 4 + (f >= 2 ? 1 : 0);
+  const n = kind === 'perfect' ? 3 : kind === 'gallery' ? 3 + (f >= 2 ? 1 : 0) : 4 + (f >= 2 ? 1 : 0);
   const targets = [];
   const ys = [215, 300, 386, 470, 560].sort(() => L() - 0.5);
   for (let k = 0; k < n; k++) {
@@ -636,17 +636,61 @@ function makePuzzleStage(st) {
     if (kind === 'gallery') t.y = [220, 300, 386, 470][k];
     targets.push(t);
   }
-  const ammo = kind === 'perfect' ? n : n + 3;
+  const ammo = kind === 'perfect' ? n : n + 5;
   st.puzzle = { kind, name: PUZZLES[kind].name, tip: PUZZLES[kind].tip, targets, next: 1, ammo, maxAmmo: ammo, single: true };
   st.gates = makeGates(st);
-  // cover: something in front of some targets
+  // cover in front of some targets, plus obstacles around the field
   const out = [];
-  for (const t of targets) if (kind !== 'gallery' && L() < 0.5) {
+  for (const t of targets) if (kind !== 'gallery' && L() < 0.35) {
     out.push(L() < 0.5 ? { kind: 'wall', x: t.x, y: t.y + 52, w: 70, h: 18 } : { kind: 'bumper', x: t.x + (L() - 0.5) * 30, y: t.y + 60, r: 18 });
+  }
+  const free = (x, y, pad) => targets.every((t) => Math.hypot(t.x - x, t.y - y) > pad) && out.every((o) => Math.hypot(o.x - x, o.y - y) > pad);
+  const extras = 2 + (f >= 1 ? 1 : 0);
+  for (let k = 0, tries = 0; k < extras && tries < 40; tries++) {
+    const x = 70 + L() * 400, y = 250 + L() * 420;
+    if (!free(x, y, 70)) continue;
+    const q = L();
+    if (q < 0.3) out.push({ kind: 'wall', x, y, w: 30 + L() * 40, h: 30 + L() * 40 });                 // pillar
+    else if (q < 0.55 && kind !== 'perfect') out.push({ kind: 'crate', x, y, w: 60, h: 30, hp: 2 + f });   // breakable (not in Perfect Shot)
+    else if (q < 0.55) out.push({ kind: 'wall', x, y, w: 36, h: 36 });
+    else if (q < 0.75) out.push({ kind: 'boost', x, y, r: 24 });                                      // launches shots
+    else if (q < 0.9 || f < 1) out.push({ kind: 'bumper', x, y, r: 18 });
+    else out.push({ kind: 'wall', x: W / 2, y, w: 110, h: 18, bx: W / 2, range: 150, speed: 0.7 + L() * 0.5, phase: L() * 6.28 });   // sliding wall
+    k++;
   }
   for (const o of out) { o.maxHp = o.hp; o.flash = 0; o.hit = -1; }
   st.obstacles = out;
+  // every crystal must be reachable: remove the obstacle that blocks a crystal until all can be hit
+  if (kind !== 'gallery') for (let guard = 0; guard < 6; guard++) {
+    const stuck = targets.find((t) => !canReach(st, t));
+    if (!stuck) break;
+    let near = null, bd = Infinity;
+    for (const o of st.obstacles) { if (o.range) continue; const d = Math.hypot(o.x - stuck.x, o.y - stuck.y); if (d < bd) { bd = d; near = o; } }
+    if (!near) break;
+    st.obstacles = st.obstacles.filter((o) => o !== near);
+  }
   return st;
+}
+
+// Is there an angle where one shot (straight or banked) reaches this target without touching cover?
+function canReach(st, t) {
+  for (let a = -1.48; a <= 1.48; a += 0.008) {
+    let x = W / 2 + Math.sin(a) * 40, y = CANNON_Y - 6 - Math.cos(a) * 40, vx = Math.sin(a), vy = -Math.cos(a);
+    let ok = null;
+    for (let k = 0; k < 900 && y > FORT_Y - 40 && ok === null; k++) {
+      x += vx * 4; y += vy * 4;
+      if (x < LANE_L + 9) { x = LANE_L + 9; vx = Math.abs(vx); }
+      if (x > LANE_R - 9) { x = LANE_R - 9; vx = -Math.abs(vx); }
+      if (Math.hypot(x - t.x, y - t.y) < t.r + 8) { ok = true; break; }
+      for (const o of st.obstacles) {
+        if (o.range || o.kind === 'boost' || o.kind === 'crate') continue;
+        if (o.kind === 'bumper' && Math.hypot(o.x - x, o.y - y) < o.r + 9) ok = false;
+        if (o.kind === 'wall' && Math.abs(o.x - x) < o.w / 2 + 9 && Math.abs(o.y - y) < o.h / 2 + 9) ok = false;
+      }
+    }
+    if (ok) return true;
+  }
+  return false;
 }
 
 function updatePuzzle(st, dt) {
