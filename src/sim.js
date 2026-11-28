@@ -281,9 +281,10 @@ export function blockBaseHp(def) {
 function pickBlockKind(st, L) {
   const f = st.def.floor;
   const kinds = Object.entries(BLOCKS).filter(([, b]) => b.floor <= f && b.w > 0);
-  let tot = 0; for (const [, b] of kinds) tot += b.w * (b.floor === f && f > 0 ? 1.6 : 1);
+  const wOf = (k, b) => b.w * (b.floor === f && f > 0 ? 1.6 : 1) * (k === 'stone' ? Math.max(0.3, 1 - 0.14 * f) : 1);
+  let tot = 0; for (const [k, b] of kinds) tot += wOf(k, b);
   let roll = L() * tot;
-  for (const [k, b] of kinds) { roll -= b.w * (b.floor === f && f > 0 ? 1.6 : 1); if (roll <= 0) return k; }
+  for (const [k, b] of kinds) { roll -= wOf(k, b); if (roll <= 0) return k; }
   return 'stone';
 }
 export function mkBlock(st, kind, x, y, hp, extra = {}) {
@@ -718,7 +719,7 @@ function makeObstacles(st) {
     out.push(...layoutObstacles(st, pick, ROW_A));
     // a second trap lower down, from the second room on
     if (def.room >= 1 || def.floor >= 1) {
-      const low = ['spinner', 'mover', 'bumpers', ...(def.floor >= 1 ? ['spikes', 'hole'] : [])][Math.floor(R() * (def.floor >= 1 ? 5 : 3))];
+      const low = R() < 0.5 ? 'bars' : 'open';
       for (const o of layoutObstacles(st, low, 680)) if (out.every((q) => Math.hypot(q.x - o.x, q.y - o.y) > 90)) out.push(o);
     }
     // pad mazes: from the second room on, about every other room (every room with Extra Rings)
@@ -791,6 +792,9 @@ function makeObstacles(st) {
     return Math.hypot(o.x - CANNON_X, o.y - CANNON_Y) - half < 190;
   };
   for (let k = out.length - 1; k >= 0; k--) if (near(out[k])) out.splice(k, 1);
+  // no traps: rooms are blocks plus the helpful geometry (bounce bars, pad mazes, boost pads, vaults)
+  const helpful = (o) => ['bouncer', 'deflector', 'ring', 'chest', 'switch', 'door'].includes(o.kind) || o.style === 'vault' || (o.kind === 'crate' && !o.style);
+  for (let k = out.length - 1; k >= 0; k--) if (!helpful(out[k])) out.splice(k, 1);
   for (const o of out) { o.maxHp = o.hp; o.flash = 0; o.hit = -1; }
   return out;
 }
@@ -2049,10 +2053,8 @@ function rebuildArena(st, idx) {
     const x = 80 + R() * 380, y = 330 + R() * 330;
     if (!free(x, y, 80)) continue;
     const q = R();
-    if (q < 0.35) add(R() < 0.6 ? { kind: 'bouncer', x, y, w: 110, h: 16 } : { kind: 'wall', style: 'metal', x, y, w: 40 + R() * 30, h: 34 });
-    else if (q < 0.6) add({ kind: 'bumper', x, y, r: 20 });
-    else if (q < 0.8 || idx === 1) add({ kind: 'crate', x, y, w: 62, h: 30, hp: 6 + 3 * f });
-    else add({ kind: 'wall', style: 'metal', x: W / 2, y, w: 120, h: 22, bx: W / 2, range: 150, speed: 0.9, phase: R() * 6.28 });
+    if (q < 0.55) add({ kind: 'bouncer', x, y, w: 110, h: 16 });
+    else add({ kind: 'crate', x, y, w: 62, h: 30, hp: 6 + 3 * f });
     k++;
   }
   st.obstacles = keepLaneOpen(st, st.obstacles);
