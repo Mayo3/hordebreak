@@ -1,5 +1,5 @@
 // Canvas renderer: arena, units, runes, fort, cannon and all the effects.
-import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, volleySize, INTENTS } from './sim.js';
+import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, INTENTS } from './sim.js';
 import { ITEM_BY_ID, glyphSvg, itemColor } from './items.js';
 
 export const PAL = {
@@ -328,8 +328,8 @@ const RING_COL = { x2: '#FFC83D', x3: '#FF5FA8', fire: '#FF7A2E', ice: '#7FE0FF'
 // ---------- bumper art (drawn once per size, then reused) ----------
 // A rubber bumper rail: glow, outline, glossy mint body, steel end caps, chevrons showing where it sends balls.
 const rails = new Map();
-function railArt(len, dir, hit) {
-  const key = `${Math.round(len)}|${dir}|${hit ? 1 : 0}`;
+function railArt(len, dir, hit, gold) {
+  const key = `${Math.round(len)}|${dir}|${hit ? 1 : 0}|${gold ? 1 : 0}`;
   let c = rails.get(key);
   if (c) return c;
   if (rails.size > 80) rails.clear();
@@ -337,11 +337,11 @@ function railArt(len, dir, hit) {
   c = document.createElement('canvas'); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); c.w = w; c.h = h; c.pad = pad;
   const g = c.getContext('2d'); g.scale(k, k);
   const x = pad, y = pad;
-  g.shadowColor = 'rgba(124,255,208,.55)'; g.shadowBlur = 8;
+  g.shadowColor = gold ? 'rgba(255,200,61,.8)' : 'rgba(124,255,208,.55)'; g.shadowBlur = gold ? 12 : 8;
   g.fillStyle = PAL.navy; roundRect(g, x - 2, y - 2, len + 4, th + 4, (th + 4) / 2); g.fill();
   g.shadowBlur = 0;
   const body = g.createLinearGradient(0, y, 0, y + th);
-  body.addColorStop(0, hit ? '#FFFFFF' : '#B8FFEC'); body.addColorStop(0.45, hit ? '#FFFFFF' : '#5CF0C4'); body.addColorStop(1, hit ? '#DFFFF5' : '#18A883');
+  body.addColorStop(0, hit ? '#FFFFFF' : gold ? '#FFF4C2' : '#B8FFEC'); body.addColorStop(0.45, hit ? '#FFFFFF' : gold ? '#FFC83D' : '#5CF0C4'); body.addColorStop(1, hit ? '#DFFFF5' : gold ? '#C27A00' : '#18A883');
   g.fillStyle = body; roundRect(g, x, y, len, th, th / 2); g.fill();
   g.fillStyle = 'rgba(255,255,255,.55)'; roundRect(g, x + 7, y + 2, len - 14, 3, 1.5); g.fill();
   for (const ex of [x + th / 2, x + len - th / 2]) {
@@ -356,8 +356,8 @@ function railArt(len, dir, hit) {
   return c;
 }
 // draws a rail with its centre at (cx, cy), rotated by ang
-function drawRail(ctx, cx, cy, len, ang, dir, hit) {
-  const img = railArt(len, dir, hit);
+function drawRail(ctx, cx, cy, len, ang, dir, hit, gold) {
+  const img = railArt(len, dir, hit, gold);
   if (!ang) { ctx.drawImage(img, cx - img.w / 2, cy - img.h / 2, img.w, img.h); return; }
   ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.drawImage(img, -img.w / 2, -img.h / 2, img.w, img.h); ctx.restore();
 }
@@ -408,7 +408,7 @@ function ringArt(type, label) {
 
 // pad maze: angled deflector pads and the copy rings between them
 function mazeLocked(st) {
-  return st.mazeAng !== undefined && st.turnMode && st.tphase === 'aim' && Math.abs((st.cannon.ang || 0) - st.mazeAng) < 0.11;
+  return st.mazeAng !== undefined && st.creep && Math.abs((st.cannon.ang || 0) - st.mazeAng) < 0.11;
 }
 function drawDeflector(ctx, o, st, now) {
   const lit = mazeLocked(st);
@@ -426,7 +426,7 @@ function drawDeflector(ctx, o, st, now) {
 }
 function drawRing(ctx, g, now, st) {
   const ms = (st.run && st.run.stats) || {};
-  ctx.globalAlpha = mazeLocked(st) || g.flash > 0.1 || st.tphase !== 'aim' ? 1 : 0.6;
+  ctx.globalAlpha = mazeLocked(st) || g.flash > 0.1 ? 1 : 0.75;
   const mul = 2 + (ms.mazeAll || 0) + (g.first ? ms.mazeFirst || 0 : 0) + (g.type === 'x3' ? 1 : 0);
   const img = ringArt(g.type, g.type === 'gold' ? '$' : '×' + mul), sc = 1 + (g.flash || 0) * 0.3 + 0.04 * Math.sin(now * 5 + g.rid);
   ctx.drawImage(img, g.x - img.w * sc / 2, g.y - img.h * sc / 2, img.w * sc, img.h * sc);
@@ -738,7 +738,7 @@ export function draw(ctx, st, fx, now) {
   const T = THEMES[st.def.theme % THEMES.length];
   ctx.drawImage(background(st.def.theme % THEMES.length), 0, 0, W, H);
   drawObstacles(ctx, st, now);
-  if (st.turnMode) drawDanger(ctx, st, now);
+  if (st.creep) drawDanger(ctx, st, now);
   if (s.iceLine) drawIceLine(ctx, now);
   drawColumns(ctx, st, now);
 
@@ -766,12 +766,12 @@ export function draw(ctx, st, fx, now) {
   drawCannon(ctx, st, now);
   if (st.def.boss && st.intent && !st.result && INTENTS[st.intent]) {
     // the boss's next move, shown before you shoot
-    const it = INTENTS[st.intent], y = FORT_Y + 26, pulse = st.tphase === 'aim' ? 1 + 0.04 * Math.sin(now * 5) : 1;
+    const it = INTENTS[st.intent], y = FORT_Y + 26, soon = st.intentT < 2, pulse = soon ? 1 + 0.06 * Math.sin(now * 12) : 1;
     ctx.save(); ctx.translate(W / 2, y); ctx.scale(pulse, pulse);
     ctx.fillStyle = 'rgba(20,22,70,.88)'; roundRect(ctx, -118, -17, 236, 34, 17); ctx.fill();
     ctx.strokeStyle = it.color; ctx.lineWidth = 3; roundRect(ctx, -118, -17, 236, 34, 17); ctx.stroke();
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.font = '12px Lilita, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillText('NEXT', -104, 1);
+    ctx.font = '13px Lilita, sans-serif'; ctx.fillStyle = soon ? '#FF9AA6' : 'rgba(255,255,255,.75)'; ctx.fillText(Math.max(0, Math.ceil(st.intentT)) + 's', -104, 1);
     ctx.font = '17px Lilita, sans-serif'; ctx.fillStyle = it.color; ctx.fillText(it.label, -70, 1);
     ctx.font = '11px Lilita, sans-serif'; ctx.fillStyle = '#E6EAFF'; ctx.textAlign = 'right'; ctx.fillText(it.desc, 106, 1);
     ctx.textBaseline = 'alphabetic'; ctx.restore();
@@ -1039,8 +1039,7 @@ function drawPads(ctx, st, now) {
     ctx.fillStyle = `rgba(124,255,208,${0.12 + 0.07 * Math.sin(now * 4)})`;
     ctx.fillRect(p.left ? LANE_L : LANE_R - 22, p.y0, 22, h);
     // the rail lies along the wall; its chevrons point into the field
-    drawRail(ctx, p.left ? LANE_L - 5 : LANE_R + 5, (p.y0 + p.y1) / 2, h, p.left ? -Math.PI / 2 : Math.PI / 2, 'down', hit);
-    if (st.turnMode && !st.result) drawGrip(ctx, p.left ? LANE_L + 22 : LANE_R - 22, (p.y0 + p.y1) / 2, true, st.movingPad === p);
+    drawRail(ctx, p.left ? LANE_L - 5 : LANE_R + 5, (p.y0 + p.y1) / 2, h, p.left ? -Math.PI / 2 : Math.PI / 2, 'down', hit, p.gold);
   }
 }
 // a small handle on a pad you can move before the volley
@@ -1175,7 +1174,6 @@ function drawCeiling(ctx, st, now) {
     const hit = st.padFlash && st.padFlash.T > now;
     ctx.fillStyle = `rgba(124,255,208,${0.12 + 0.07 * Math.sin(now * 4)})`; ctx.fillRect(p.x0, FORT_Y, p.x1 - p.x0, 24);
     drawRail(ctx, (p.x0 + p.x1) / 2, FORT_Y - 6, p.x1 - p.x0, 0, 'down', hit);
-    if (st.turnMode && !st.result) drawGrip(ctx, (p.x0 + p.x1) / 2, FORT_Y + 22, false, st.movingPad === p);
   }
 }
 
@@ -1560,7 +1558,7 @@ function drawCannon(ctx, st, now) {
   // aiming guide: follows the real rules (bounces, portals, boost pads) and stops where the shot is stopped
   if (st.aiming && !st.aimCancel) {
     const tr = traceRay(st, c.ang || 0);
-    if (st.turnMode && !st.puzzle && !st.run.stats.sight) {
+    if (st.creep && !st.puzzle && !st.run.stats.sight) {
       // a short line only: reading the bounces is the skill (the Laser Sight shows the whole path)
       let left = 210; const out = [tr.pts[0]];
       for (let i = 1; i < tr.pts.length && left > 0; i++) {

@@ -1,10 +1,9 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
   W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
-  volleySize, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
+  advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
 import { draw, FX, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
-import { padAt, movePad } from './sim.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -53,9 +52,6 @@ stageEl.addEventListener('pointerdown', (e) => {
   const p = toLocal(e);
   // the cannon stays in the middle: hold anywhere to aim at your finger and fire
   drag = { id: e.pointerId, t0: performance.now(), x0: p.x, y0: p.y, moved: 0 };
-  // before a volley you can grab a bounce pad and slide it along its wall
-  const pad = st && padAt(st, p.x, p.y);
-  if (pad) { drag.pad = pad; st.movingPad = pad.p; try { stageEl.setPointerCapture(e.pointerId); } catch { /* ignore */ } hideHint(); return; }
   aimAt(p);
   input.firing = false;
   if (st) st.aiming = true;
@@ -66,7 +62,6 @@ stageEl.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   const p = toLocal(e);
   drag.moved = Math.max(drag.moved, Math.hypot(p.x - drag.x0, p.y - drag.y0));
-  if (drag.pad) { if (st && !st.result) movePad(st, drag.pad, p.x, p.y); return; }
   aimAt(p);
 });
 function aimAt(p) {
@@ -77,8 +72,6 @@ const endDrag = (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   // puzzles: release to fire one aimed shot, but not during the intro and not on a quick accidental tap
   const held = performance.now() - drag.t0;
-  if (drag.pad) { if (st) st.movingPad = null; drag = null; if (st) st.aiming = false; return; }
-  if (drag.cancel) { drag = null; if (st) { st.aimCancel = false; st.aiming = false; } return; }
   if (st && st.puzzle && mode === 'play' && st.t > 1.6 && (held > 180 || drag.moved > 14)) input.shoot = true;
   drag = null; input.firing = false;
   if (st) st.aiming = false;
@@ -100,7 +93,6 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); if (mode === 'play') pause(); });
-$('fireBtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); initAudio(); if (st && st.turnMode && st.tphase === 'aim' && mode === 'play') input.shoot = true; });
 $('surgeBtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); initAudio(); input.surge = true; });
 document.addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) sfx.click(); });
 
@@ -415,17 +407,17 @@ function roomWon() {
   }
   pendingChests = st.chests || 0;
   // leftover time turns into coins
-  const timeCoins = st.timeLimit && !st.turnMode ? Math.floor(Math.max(0, st.timeLeft) / 2) : 0;
+  const timeCoins = st.timeLimit && !st.turnMode && !st.creep ? Math.floor(Math.max(0, st.timeLeft) / 2) : 0;
   if (timeCoins) gainCoins(run, timeCoins);
   const fast = false;
   let fastText = '';
   if (fast) { const n = 6 + 2 * run.floor; gainCoins(run, n); fastText = `FAST CLEAR +${n}`; if (st.timeLeft >= st.timeLimit * 0.66 && Math.random() < 0.35 + 0.05 * (run.luck || 0)) { run.keys = (run.keys || 0) + 1; fastText += ' · +1 KEY'; } }
-  const statLine = st.turnMode ? [`${st.turn} volleys`, st.hurtTurns ? '' : 'NO HEARTS LOST', `${st.maxBalls} balls`, st.bestCombo ? `best combo ×${st.bestCombo}` : ''].filter(Boolean).join(' · ') : '';
+  const statLine = st.creep ? [`${Math.round(st.t)}s`, st.hurtTurns ? '' : 'NO HEARTS LOST', `${st.maxBalls} balls`, st.bestCombo ? `best combo ×${st.bestCombo}` : ''].filter(Boolean).join(' · ') : '';
   const rw = run.cur && run.cur.reward;
   let rwText = '';
   pendingDraft = null;
   if (def.type !== 'boss' && rw) {
-    if (rw === 'coins') { const n = 6 + 2 * run.floor; gainCoins(run, n); rwText = `+${n} COINS`; }
+    if (rw === 'coins') { const n = 4 + 2 * run.floor; gainCoins(run, n); rwText = `+${n} COINS`; }
     else if (rw === 'key') { run.keys = (run.keys || 0) + 1; rwText = '+1 KEY'; }
     else if (rw === 'clover') { run.luck = (run.luck || 0) + 1; rwText = '+1 LUCK'; }
     else if (rw === 'shard') { const k = ['dmg', 'rate'][Math.floor(Math.random() * 2)]; run.bonus[k] += SHARDS[k].add; recalc(run); rwText = SHARDS[k].label; }
@@ -535,9 +527,10 @@ const HEART_EMPTY = '<path d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0
 let lastHearts = -1, lastFireN = -1, lastCore = -1, lastCoins = -1, lastKeys = -1, lastSurgeReady = false, lastActive = null, lastSurge = -1, lastStatsT = 0;
 function updateHud(force) {
   if (!run) return;
-  if (st && !st.turnMode) $('core').classList.remove('turns');
-  if (st && st.turnMode) {
-    const key = run.coreHp * 1000 + run.coreMax * 10 + st.turn;
+  if (st && !st.creep) $('core').classList.remove('turns');
+  if (st && st.creep) {
+    const left = st.enemies.reduce((n, e) => n + (e.block && !e.dead ? 1 : 0), 0);
+    const key = run.coreHp * 1000 + run.coreMax * 10 + left * 100000;
     if (key !== lastCore || force) {
       const core = $('core');
       if (!core.classList.contains('turns')) core.classList.add('turns');
@@ -547,7 +540,7 @@ function updateHud(force) {
         $('heartRow').innerHTML = Array.from({ length: run.coreMax }, (_, i) => `<svg viewBox="0 0 24 24" class="${i < run.coreHp ? '' : 'lost'}${lostNow && i === run.coreHp ? ' pop' : ''}">${i < run.coreHp ? HEART_FULL : HEART_EMPTY}</svg>`).join('');
         lastHearts = hk;
       }
-      $('turnChip').textContent = `TURN ${Math.max(1, st.turn + (st.tphase === 'aim' ? 1 : 0))}`;
+      $('turnChip').textContent = st.def.boss ? 'BOSS' : `${left} LEFT`;
       lastCore = key;
     }
     $('core').classList.toggle('low', run.coreHp <= 1);
@@ -586,12 +579,6 @@ function updateHud(force) {
     const ready = st.surge >= 1;
     if (ready !== lastSurgeReady) { $('surgeBtn').classList.toggle('ready', ready); lastSurgeReady = ready; }
   }
-  if (st) {
-    const fb = $('fireBtn'), ready = st.turnMode && st.tphase === 'aim' && !st.result;
-    const cls = !st.turnMode ? 'gone' : ready ? '' : 'off';
-    if (fb.className !== cls) fb.className = cls;
-    if (ready) { const n = volleySize(st) * run.stats.shots; if (n !== lastFireN) { lastFireN = n; $('fireN').textContent = '×' + n; } }
-  }
   // the stats column changes rarely: a few updates a second are plenty
   const nowT = performance.now();
   if (force || nowT - lastStatsT > 160) { lastStatsT = nowT; renderStats(force); }
@@ -601,7 +588,7 @@ const STAT_ROWS = [
   ['dmg', 'Damage per hit', '<path d="M4 20l6-6M14 4h6v6L9 21l-6-6z" fill="#FF9A7A"/>', (s) => (s.unitHp * s.siege / 1.5 + s.blockDmg).toFixed(1)],
   ['balls', 'Balls on screen', '<circle cx="8" cy="14" r="5" fill="#7CFFD0"/><circle cx="16" cy="9" r="4" fill="#7CFFD0"/><circle cx="17" cy="18" r="3" fill="#7CFFD0"/>', () => String(st && st.players ? st.players.length : 0)],
   ['time', 'Hearts', '<path d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z" fill="#FFB0C8"/>', (s, r) => r.coreHp + '/' + r.coreMax],
-  ['rate', 'Balls per volley', '<path d="M13 2L4 14h7l-2 8 9-12h-7z" fill="#FFE36B"/>', (s) => String(Math.max(3, Math.round(10 * s.fireRate / 4.5 + (s.volleyBonus || 0))) * s.shots)],
+  ['rate', 'Shots per second', '<path d="M13 2L4 14h7l-2 8 9-12h-7z" fill="#FFE36B"/>', (s) => (s.fireRate * s.shots).toFixed(1)],
   ['hp', 'Ball power', '<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="#7FE3FF"/>', (s) => String(s.unitHp)],
   ['mult', 'Splits: wall splits / copies per split', '<path d="M12 22V12M12 12L5 3M12 12l7-9" stroke="#8FB4FF" stroke-width="3" fill="none" stroke-linecap="round"/>', (s) => (s.wallSplits > 50 ? '∞' : s.wallSplits) + '×' + (1 + s.mulBonus)],
   ['luck', 'Luck', '<circle cx="8" cy="8" r="4" fill="#7CF29A"/><circle cx="16" cy="8" r="4" fill="#7CF29A"/><circle cx="8" cy="16" r="4" fill="#7CF29A"/><circle cx="16" cy="16" r="4" fill="#7CF29A"/>', (s, r) => String(r.luck || 0)],
@@ -1134,7 +1121,7 @@ function adaptRes(ms, real) {
   calmFor = ema < 17.5 ? calmFor + real : 0;
   const r = QUALITY.res || 1;
   if (slowFor > 1.2 && r > 0.6) { QUALITY.res = Math.max(0.6, r * 0.85); slowFor = 0; calmFor = 0; layout(); }
-  else if (calmFor > 6 && r < 1 && st && st.tphase === 'aim') { QUALITY.res = Math.min(1, r / 0.85); calmFor = 0; layout(); }
+  else if (calmFor > 6 && r < 1 && st) { QUALITY.res = Math.min(1, r / 0.85); calmFor = 0; layout(); }
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1149,7 +1136,7 @@ function frame(now) {
     d.aim += (autoAim(d.st) - d.aim) * 0.08;
     acc += real;
     let n = 0;
-    while (acc >= DT && n++ < 4) { acc -= DT; step(d.st, DT, { angle: Math.sin(d.st.turn * 1.9 + 0.4) * 0.95, shoot: d.st.tphase === 'aim' && d.st.aimT > 0.8, surge: d.st.surge >= 1 }); handleEvents(d.st, false); }
+    while (acc >= DT && n++ < 4) { acc -= DT; step(d.st, DT, { angle: Math.sin(d.st.t * 0.5) * 0.95, firing: true }); handleEvents(d.st, false); }
     if (n >= 4) acc = 0;
     if (d.st.result && d.st.endT > 1.5) nextDemoRoom();
     fx.update(real);
@@ -1162,14 +1149,11 @@ function frame(now) {
     const kl = keys.has('KeyZ') || keys.has('ArrowLeft') || keys.has('KeyA'), kr = keys.has('KeyX') || keys.has('ArrowRight') || keys.has('KeyD');
     if (kl) input.angle = Math.max(-1.48, (input.angle || 0) - 1.6 * real);
     if (kr) input.angle = Math.min(1.48, (input.angle || 0) + 1.6 * real);
-    st.aiming = !!drag || kl || kr || !!st.puzzle || (st.turnMode && st.tphase === 'aim');
-    if (st.turnMode && st.tphase === 'aim' && kbFire && !keyShot) { input.shoot = true; keyShot = true; }
-    if (!kbFire) keyShot = false;
-    const inp = { aimX: input.aimX, angle: input.angle, firing: false, shoot: input.shoot, surge: input.surge };
-    // long volleys play faster so you are not kept waiting
-    let ff = st.turnMode && st.tphase !== 'aim' ? (st.volleyT > 9 ? 3 : st.volleyT > 4.5 ? 2 : 1) : 1;
-    // every ball left is falling out: no need to watch that at normal speed
-    if (st.turnMode && st.tphase === 'flight' && st.players.length && st.players.every((u) => u.rev || u.dead)) ff = 3;
+    st.aiming = !!drag || kl || kr || !!st.puzzle || !!st.creep;
+    void kbFire;
+    // the cannon fires all the time (after the room intro); you only aim
+    const inp = { aimX: input.aimX, angle: input.angle, firing: !st.puzzle && st.t > 0.9, shoot: input.shoot, surge: false };
+    const ff = 1;
     acc += real * timeScale * ff;
     let n = 0;
     // the simulation gets a time budget per frame: on a slow device a busy volley plays a little
@@ -1213,7 +1197,7 @@ prewarm(FLOORS[0].theme);
 window.__hb = {
   get st() { return st; }, get run() { return run; }, get mode() { return mode; }, save,
   startRun, enterRoom, input,
-  win() { if (st && !st.result) { if (st.puzzle || st.turnMode) { st.fort.hp = 0; st.result = 'win'; } else st.fort.hp = 0; } },
+  win() { if (st && !st.result) { st.fort.hp = 0; st.result = 'win'; } },
   lose() { if (run) run.coreHp = 0; },
   give(id) { addItem(run, id); renderStrip(); },
   quality: QUALITY,
@@ -1253,7 +1237,7 @@ window.__hb = {
     run.stats.siege = 0.001;
     fx = new FX(); mode = 'play'; show(null); hud(true); updateHud(true);
     let k = 0;
-    const drive = setInterval(() => { if (st && st.tphase === 'aim') { const p = st.pads[k++ % st.pads.length]; input.angle = Math.atan2((p.left ? LANE_L : LANE_R) - W / 2, CANNON_Y - (p.y0 + p.y1) / 2); input.shoot = true; } }, 100);
+    const drive = setInterval(() => { if (st && st.pads && st.pads.length) { const p = st.pads[Math.floor(k++ / 20) % st.pads.length]; input.angle = Math.atan2((p.left ? LANE_L : LANE_R) - W / 2, CANNON_Y - (p.y0 + p.y1) / 2); } }, 100);
     return new Promise((res) => {
       const ft = []; let last = performance.now(), maxB = 0; const t0 = last;
       const f = (t) => {

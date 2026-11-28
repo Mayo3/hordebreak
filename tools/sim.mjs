@@ -63,24 +63,24 @@ function playRun(policy, seed, pool) {
     } else {
       const keys0 = run.keys, coins0 = run.coins;
       const st = newStage(run);
-      const input = { angle: 0, shoot: false, surge: false };
+      // continuous fire: the bot re-picks its aim every 1.5 s
+      const input = { angle: 0, firing: true };
       let guard = 0;
-      while (!st.result && st.turn < 60 && guard++ < 60 * 60 * 40) {
-        if (st.tphase === 'aim') { input.angle = botAim(st, R); input.shoot = true; input.surge = st.surge >= 1; }
-        else { input.shoot = false; input.surge = false; }
+      while (!st.result && guard++ < 60 * 240) {
+        if (guard % 90 === 1) input.angle = botAim(st, R);
         step(st, 1 / 60, input);
         st.events.length = 0;
       }
 
       if (st.result === 'win') {
         const k = `${run.floor + 1}${st.def.boss ? 'B' : ''}`;
-        (stats.byFloor[k] = stats.byFloor[k] || []).push(st.turn);
+        (stats.byFloor[k] = stats.byFloor[k] || []).push(Math.round(st.t));
       }
       if (st.result !== 'win') return done({ at: run.floor * STEPS + run.room, items: run.items.length, where: `${run.floor + 1}-${type}${st.def.boss ? ':' + st.def.boss : ''}${st.result ? '' : '(stuck)'}` });
       gainCoins(run, roomReward(run));
       const rw = run.cur && run.cur.reward;
       if (rw === 'key') run.keys++;
-      if (rw === 'coins') gainCoins(run, 6 + 2 * run.floor);
+      if (rw === 'coins') gainCoins(run, 4 + 2 * run.floor);
       if (rw === 'item') { const pick = choose(run, draftOptions(run, 'chest'), policy); if (pick) addItem(run, pick); }
       run.keysSeen = (run.keysSeen || 0) + Math.max(0, run.keys - keys0);
       run.coinsSeen = (run.coinsSeen || 0) + Math.max(0, run.coins - coins0);
@@ -115,7 +115,7 @@ for (const [label, pool] of [['start pool', startPool], ['full pool', fullPool]]
       if (r.at % STEPS === STEPS - 1) bossDeaths++;
     }
     console.log(`${policy.padEnd(8)} wins ${(wins / RUNS * 100).toFixed(0).padStart(3)}%  deaths by floor [${floorDeaths.join(' ')}]  at bosses ${bossDeaths}  items ${(items / RUNS).toFixed(1)}  god runs ${(gods / RUNS * 100).toFixed(0)}%  keys/run ${(keys / RUNS).toFixed(1)}  coins/run ${(coins / RUNS).toFixed(0)}  ${((Date.now() - t0) / RUNS / 1000).toFixed(1)}s/run`);
-    console.log('   volleys per cleared room by floor:', Object.entries(stats.byFloor).sort().map(([k, v]) => `${k}:${(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1)}`).join(' '));
+    console.log('   seconds per cleared room by floor:', Object.entries(stats.byFloor).sort().map(([k, v]) => `${k}:${(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1)}`).join(' '));
     if (process.env.WHERE) console.log('   ', Object.entries(where).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(' · '));
   }
 }
