@@ -764,7 +764,7 @@ export function draw(ctx, st, fx, now) {
 
   drawActives(ctx, st, now);
   drawCannon(ctx, st, now);
-  if (st.def.boss && st.intent && !st.result && INTENTS[st.intent]) {
+  if (false && st.def.boss && st.intent && !st.result && INTENTS[st.intent]) {
     // the boss's next move, shown before you shoot
     const it = INTENTS[st.intent], y = FORT_Y + 26, soon = st.intentT < 2, pulse = soon ? 1 + 0.06 * Math.sin(now * 12) : 1;
     ctx.save(); ctx.translate(W / 2, y); ctx.scale(pulse, pulse);

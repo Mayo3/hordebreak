@@ -169,6 +169,33 @@ ITEMS.push(
   { id: 'pipefit', name: 'Ring Master', rarity: 'common', tags: ['gate'], desc: 'The first ring of every pad maze makes 2 copies instead of 1.', apply: (s) => { s.mazeFirst += 1; } },
   { id: 'pressure', name: 'Pressure Valve', rarity: 'uncommon', tags: ['gate', 'titan'], desc: 'Balls that pass the last ring of a pad maze get 25% faster with +1 damage.', apply: (s) => { s.mazeBoost += 1; } },
   { id: 'plumbing', name: 'Extra Rings', rarity: 'uncommon', tags: ['gate'], desc: 'A pad maze in every room, and pad mazes get 1 more ring.', apply: (s) => { s.extraMaze += 1; s.mazeRings += 1; } },
+  // ---- trade-offs: a clear upside, a real cost ----
+  { id: 'choke', name: 'Shotgun Choke', rarity: 'uncommon', tags: [], desc: '+2 balls per shot.', cons: 'Shots spread much wider', apply: (s) => { s.shots += 2; s.spread *= 2.5; } },
+  { id: 'loosebarrel', name: 'Loose Barrel', rarity: 'common', tags: [], desc: 'Fire rate +50%.', cons: 'Your aim wobbles', apply: (s) => { s.fireRate *= 1.5; s.wobble += 0.12; } },
+  { id: 'hairtrigger', name: 'Hair Trigger', rarity: 'common', tags: [], desc: 'Fire rate +80%.', cons: 'Damage -30%', apply: (s) => { s.fireRate *= 1.8; s.siege *= 0.7; } },
+  { id: 'leadcore', name: 'Lead Core', rarity: 'common', tags: ['titan'], desc: 'Damage +80%.', cons: 'Fire rate -30%', apply: (s) => { s.siege *= 1.8; s.fireRate *= 0.7; } },
+  { id: 'glassballs', name: 'Glass Balls', rarity: 'uncommon', tags: [], desc: 'Damage x2.', cons: 'Balls fade 2 s sooner', apply: (s) => { s.siege *= 2; s.life -= 2; } },
+  { id: 'rubberballs', name: 'Bouncy Rubber', rarity: 'common', tags: [], desc: 'Balls last 4 s longer.', cons: 'Damage -20%', apply: (s) => { s.life += 4; s.siege *= 0.8; } },
+  { id: 'greedy', name: 'Greedy Gloves', rarity: 'common', tags: [], desc: 'Double coins.', cons: 'Blocks creep down 20% faster', apply: (s) => { s.coinMult *= 2; s.stepMul *= 1.2; } },
+  { id: 'ironwill', name: 'Iron Will', rarity: 'uncommon', tags: ['guard'], desc: '+2 max hearts, and heals 2.', cons: 'Fire rate -15%', apply: (s) => { s.fireRate *= 0.85; }, pick: (run) => { run.coreMax += 2; run.coreHp += 2; } },
+  { id: 'bloodmoney', name: 'Blood Money', rarity: 'common', tags: [], desc: 'Shop prices -40%.', cons: '-1 max heart', apply: (s) => { s.discount *= 0.6; }, pick: (run) => { run.coreMax = Math.max(2, run.coreMax - 1); run.coreHp = Math.min(run.coreHp, run.coreMax); } },
+  { id: 'slowtime', name: 'Slow Time', rarity: 'uncommon', tags: ['guard'], desc: 'Blocks creep down 35% slower.', cons: 'Fire rate -20%', apply: (s) => { s.stepMul *= 0.65; s.fireRate *= 0.8; } },
+  { id: 'scattergun', name: 'Scattergun', rarity: 'uncommon', tags: ['swarm'], desc: 'Every shot fires 4 balls in a wide fan.', cons: 'Damage -40%', apply: (s) => { s.shots += 3; s.spread *= 1.8; s.siege *= 0.6; } },
+  { id: 'scope', name: 'Sniper Scope', rarity: 'uncommon', tags: [], desc: 'The full aim line, and damage +30%.', cons: 'Fire rate -25%', apply: (s) => { s.sight += 1; s.siege *= 1.3; s.fireRate *= 0.75; } },
+  { id: 'chaosbarrel', name: 'Chaos Barrel', rarity: 'uncommon', tags: ['fire', 'frost'], desc: '40% of balls are born with fire, ice or lightning.', cons: 'Your aim wobbles a little', apply: (s) => { s.burnChance += 0.14; s.frostChance += 0.13; s.chargedChance += 0.13; s.wobble += 0.07; } },
+  { id: 'volatile', name: 'Volatile Core', rarity: 'rare', tags: ['fire'], desc: 'Every ball explodes when it fades.', cons: 'Damage -25%', apply: (s) => { s.burnChance = 1; s.siege *= 0.75; } },
+  { id: 'floorspring', name: 'Floor Springs', rarity: 'uncommon', tags: ['gate'], desc: 'Balls bounce off the floor twice before they are lost.', cons: 'Balls fade 1 s sooner', apply: (s) => { s.floorBounces += 2; s.life -= 1; } },
+  { id: 'magnetcore', name: 'Magnet Core', rarity: 'uncommon', tags: [], desc: 'Balls curve toward blocks.', cons: 'Fire rate -10%', apply: (s) => { s.homing += 1.5; s.fireRate *= 0.9; } },
+  { id: 'frenzy', name: 'Frenzy', rarity: 'uncommon', tags: [], desc: '+12% fire rate for every heart you have lost (up to +60%).', apply: (s) => { s.frenzy += 1; } },
+  { id: 'lastbreath', name: 'Last Breath', rarity: 'rare', tags: ['guard'], desc: 'Double damage while you are on your last heart.', apply: (s) => { s.lastBreath = true; } },
+  { id: 'gamblersdie', name: "Gambler's Die", rarity: 'uncommon', tags: [], desc: '25% of splits happen twice.', cons: 'Blocks creep down 10% faster', apply: (s) => { s.luckyGate += 0.25; s.stepMul *= 1.1; } },
+  { id: 'wideload', name: 'Wide Load', rarity: 'common', tags: ['titan'], desc: 'Balls are 50% bigger with +1 damage.', cons: 'Fire rate -10%', apply: (s) => { s.bigBall += 1.4; s.fireRate *= 0.9; } },
+  { id: 'peashooter', name: 'Pea Shooter', rarity: 'common', tags: ['swarm'], desc: 'Fire rate +60%.', cons: 'Smaller balls, damage -25%', apply: (s) => { s.fireRate *= 1.6; s.siege *= 0.75; s.bigBall -= 0.4; } },
+  { id: 'pinballwiz', name: 'Pinball Wizard', rarity: 'uncommon', tags: ['gate'], desc: '+2 bounce bars in every room.', cons: 'Wall pads 30% shorter', apply: (s) => { s.extraBars += 2; s.gatePull -= 0.5; } },
+  { id: 'echochamber', name: 'Echo Chamber', rarity: 'uncommon', tags: ['gate'], desc: 'Every split makes 1 more copy.', cons: 'Balls fade 2 s sooner', apply: (s) => { s.mulBonus += 1; s.life -= 2; } },
+  { id: 'hothands', name: 'Hot Hands', rarity: 'uncommon', tags: ['fire'], desc: 'Every ball is a fire ball.', cons: 'Blocks creep down 15% faster', apply: (s) => { s.fireBall = true; s.stepMul *= 1.15; } },
+  { id: 'coldfeet', name: 'Cold Feet', rarity: 'uncommon', tags: ['frost'], desc: 'Every ball is an ice ball.', cons: 'Fire rate -20%', apply: (s) => { s.iceBall = true; s.fireRate *= 0.8; } },
+  { id: 'overvolt', name: 'Overvolt', rarity: 'uncommon', tags: ['storm'], desc: 'Lightning +2 damage, and 30% of balls are charged.', cons: 'Blocks creep down 15% faster', apply: (s) => { s.zapDmg += 2; s.chargedChance += 0.3; s.stepMul *= 1.15; } },
   { id: 'springs', name: 'Spring Coils', rarity: 'uncommon', tags: ['gate'], desc: 'Bounce bars split balls 2 more times.', apply: (s) => { s.springs = true; } },
   { id: 'superball', name: 'Super Ball', rarity: 'rare', tags: ['gate'], desc: 'Balls bounce off the floor 3 times instead of being lost.', apply: (s) => { s.floorBounces += 3; } },
   { id: 'ricochet', name: 'Ricochet Rounds', rarity: 'uncommon', tags: ['gate'], desc: 'Balls split on 1 more wall bounce.', apply: (s) => { s.wallSplits += 1; } },
@@ -236,7 +263,7 @@ export function baseStats() {
     frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
     luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
     zapDmg: 2, floorBounces: 0, springs: false, life: 7, brittle: 1, extraBars: 0, twinPads: false, skyPad: 1, frostPads: false, chargePads: false, boostPads: false, goldPads: false, slideBars: false, growBars: false, freshBounce: 0, perpetual: false, longBarrel: false, scatterEvery: 0, spinUp: false, magazineEvery: 0, hotBarrel: false, cryoBarrel: false, fireBall: false, iceBall: false, stormBall: false, spectral: 0, poisonBall: false, bigBall: 0, barWidth: 1, cluster: false, comet: false, phantom: false, toxic: false, timeBonus: 0, timeMult: 1, crack: 1, blockDmg: 0, wreck: false, shrapnel: false, timeThief: false, overclock: false, recycle: 0, cap: 420, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
-    stepMul: 1, volleyBonus: 0, sight: 0, bonusHearts: 0, graceTurns: 0, mazeFirst: 0, mazeBoost: 0, extraMaze: 0, mazeRings: 0, mazeAll: 0, mazeRuns: 1,
+    stepMul: 1, volleyBonus: 0, sight: 0, wobble: 0, frenzy: 0, lastBreath: false, bonusHearts: 0, graceTurns: 0, mazeFirst: 0, mazeBoost: 0, extraMaze: 0, mazeRings: 0, mazeAll: 0, mazeRuns: 1,
   };
 }
 
@@ -343,12 +370,40 @@ export function computeStats(itemIds, active) {
   for (const id of activeSynergies(itemIds, active)) SYN_BY_ID[id].apply(s);
   s.combos = activeCombos(s);
   s.burnChance = Math.min(1, s.burnChance);
+  s.life = Math.max(2, s.life);
+  s.fireRate = Math.max(0.6, s.fireRate);
   s.splitChance = Math.min(0.95, s.splitChance);
   return s;
 }
 
 // ---- icons: 48x48 SVG drawn in white on a tag-coloured tile ----
 const G = {
+  choke: '<path d="M8 20h14l18-10v28L22 28H8z" fill="#fff"/><circle cx="42" cy="12" r="3" fill="#fff"/><circle cx="44" cy="24" r="3" fill="#fff"/><circle cx="42" cy="36" r="3" fill="#fff"/>',
+  loosebarrel: '<rect x="8" y="18" width="26" height="12" rx="5" fill="#fff" transform="rotate(-10 21 24)"/><path d="M36 14c4 4 4 16 0 20M41 10c6 6 6 22 0 28" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>',
+  hairtrigger: '<path d="M10 30h20l6-10h6" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M20 30c0 8 4 10 8 10" stroke="#fff" stroke-width="3.5" fill="none"/><path d="M30 6l-6 10h6l-4 8" stroke="#fff" stroke-width="3" fill="none"/>',
+  leadcore: '<circle cx="24" cy="24" r="15" fill="#fff"/><circle cx="24" cy="24" r="7" fill="#5A6280"/>',
+  glassballs: '<circle cx="24" cy="24" r="15" fill="none" stroke="#fff" stroke-width="4"/><path d="M16 16l6 6M26 30l6 4M30 14l-4 8" stroke="#fff" stroke-width="2.5"/>',
+  rubberballs: '<circle cx="18" cy="16" r="9" fill="#fff"/><path d="M8 40q10-16 22-2t12-10" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>',
+  greedy: '<path d="M10 22c0-8 6-12 14-12s14 4 14 12v14H10z" fill="#fff"/><circle cx="24" cy="26" r="6" fill="#FFC83D"/>',
+  ironwill: '<path d="M24 42s-15-9-15-20a8.5 8.5 0 0 1 15-5.3A8.5 8.5 0 0 1 39 22c0 11-15 20-15 20z" fill="#fff"/><rect x="18" y="20" width="12" height="10" rx="2" fill="#8E97AA"/>',
+  bloodmoney: '<circle cx="20" cy="24" r="12" fill="#fff"/><path d="M36 10c4 6 6 10 6 13a6 6 0 0 1-12 0c0-3 2-7 6-13z" fill="#fff"/><text x="20" y="29" font-size="14" text-anchor="middle" fill="#C0392B" font-family="sans-serif" font-weight="bold">$</text>',
+  slowtime: '<path d="M12 8h24M12 40h24M15 8c0 10 18 10 18 16s-18 6-18 16M33 8c0 10-18 10-18 16" stroke="#fff" stroke-width="3.5" fill="none"/><path d="M38 30l6 6-6 6" stroke="#fff" stroke-width="3" fill="none"/>',
+  scattergun: '<path d="M8 24h12" stroke="#fff" stroke-width="7" stroke-linecap="round"/><circle cx="34" cy="10" r="4" fill="#fff"/><circle cx="40" cy="20" r="4" fill="#fff"/><circle cx="40" cy="30" r="4" fill="#fff"/><circle cx="34" cy="40" r="4" fill="#fff"/>',
+  scope: '<circle cx="24" cy="24" r="14" fill="none" stroke="#fff" stroke-width="4"/><path d="M24 6v12M24 30v12M6 24h12M30 24h12" stroke="#fff" stroke-width="3"/>',
+  chaosbarrel: '<circle cx="16" cy="16" r="7" fill="#FFB35C"/><circle cx="32" cy="18" r="7" fill="#A8E6FF"/><circle cx="24" cy="32" r="7" fill="#C9B8FF"/><path d="M8 40l32-32" stroke="#fff" stroke-width="2.5" stroke-dasharray="4 3"/>',
+  volatile: '<circle cx="24" cy="26" r="13" fill="#fff"/><path d="M28 13c2-6 8-6 10-2" stroke="#fff" stroke-width="3" fill="none"/><path d="M38 8l2 3 3-1-1 3 3 2-3 1" fill="#FFE16B"/>',
+  floorspring: '<path d="M8 40h32" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M16 38l4-6-4-6 4-6-4-6" stroke="#fff" stroke-width="3" fill="none"/><circle cx="32" cy="14" r="7" fill="#fff"/>',
+  magnetcore: '<path d="M12 10v14a12 12 0 0 0 24 0V10h-8v14a4 4 0 0 1-8 0V10z" fill="#fff"/><rect x="12" y="10" width="8" height="6" fill="#FF6B6B"/><rect x="28" y="10" width="8" height="6" fill="#6BB8FF"/>',
+  frenzy: '<path d="M24 40s-13-8-13-18a7.5 7.5 0 0 1 13-4.7A7.5 7.5 0 0 1 37 22c0 10-13 18-13 18z" fill="#fff"/><path d="M26 14l-7 12h6l-3 10 9-14h-6z" fill="#FF4F6E"/>',
+  lastbreath: '<path d="M24 42s-15-9-15-20a8.5 8.5 0 0 1 15-5.3A8.5 8.5 0 0 1 39 22c0 11-15 20-15 20z" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M14 26h6l3-6 4 12 3-6h4" stroke="#fff" stroke-width="3" fill="none"/>',
+  gamblersdie: '<rect x="10" y="10" width="28" height="28" rx="6" fill="#fff"/><circle cx="18" cy="18" r="3" fill="#5A6280"/><circle cx="30" cy="30" r="3" fill="#5A6280"/><circle cx="24" cy="24" r="3" fill="#5A6280"/>',
+  wideload: '<circle cx="24" cy="24" r="17" fill="#fff"/><path d="M4 24h6M38 24h6" stroke="#fff" stroke-width="3"/>',
+  peashooter: '<rect x="6" y="20" width="22" height="8" rx="4" fill="#fff"/><circle cx="34" cy="24" r="3" fill="#fff"/><circle cx="41" cy="24" r="3" fill="#fff"/>',
+  pinballwiz: '<rect x="6" y="12" width="16" height="6" rx="3" fill="#fff"/><rect x="26" y="22" width="16" height="6" rx="3" fill="#fff"/><rect x="10" y="32" width="16" height="6" rx="3" fill="#fff"/><circle cx="36" cy="10" r="4" fill="#fff"/>',
+  echochamber: '<circle cx="14" cy="24" r="6" fill="#fff"/><circle cx="26" cy="24" r="6" fill="#fff" opacity=".7"/><circle cx="38" cy="24" r="6" fill="#fff" opacity=".4"/>',
+  hothands: '<path d="M24 6c8 9 12 14 12 21a12 12 0 0 1-24 0c0-6 4-9 6-11 0 4 2 6 4 6-1-8 1-12 2-16z" fill="#fff"/>',
+  coldfeet: '<path d="M24 6v36M9 15l30 18M39 15L9 33" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
+  overvolt: '<path d="M27 4L12 27h10l-4 17 17-25H25z" fill="#fff"/><circle cx="38" cy="10" r="4" fill="#FFE16B"/>',
   pipefit: '<path d="M8 36V20a8 8 0 0 1 8-8h16" stroke="#fff" stroke-width="7" fill="none"/><circle cx="34" cy="12" r="7" fill="#fff"/><path d="M28 34l12 0M34 28v12" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
   pressure: '<path d="M6 30h14l6-12 6 12h10" stroke="#fff" stroke-width="5" fill="none" stroke-linejoin="round"/><circle cx="26" cy="12" r="6" fill="#fff"/><path d="M34 38l8-4-8-4" fill="#fff"/>',
   plumbing: '<path d="M10 40V28h28V16H10V6" stroke="#fff" stroke-width="6" fill="none" stroke-linejoin="round"/><circle cx="24" cy="28" r="4" fill="#FFC83D"/><circle cx="24" cy="16" r="4" fill="#FFC83D"/>',

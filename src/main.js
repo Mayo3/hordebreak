@@ -367,7 +367,7 @@ function renderDoors() {
     b.className = 'door' + (noKey ? ' nokey' : '');
     const blind = floorCurses(run).includes('blind') && d.type !== 'boss';
     const name = blind ? '???' : d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : DOOR_INFO[d.type][0];
-    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.cross ? ({ shop: 'Buy items, keys, hearts', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : DOOR_INFO[d.type][1];
+    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.cross ? ({ shop: 'Buy items, keys, hearts', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : DOOR_INFO[d.type][1];
     if (blind) b.classList.add('blind');
     b.innerHTML = `<div class="dbig">${blind ? '<svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18" fill="#fff">?</text></svg>' : NODE_ICON[d.type] || ''}</div>`
       + `<div class="dt ${d.type}">${name}</div>` + (d.reward && !blind ? `<div class="dr">Reward: ${REWARDS[d.reward]}</div>` : '') + (sub && !blind ? `<div class="dr" style="background:rgba(255,255,255,.08);color:#fff">${sub}</div>` : '');
@@ -423,7 +423,7 @@ function startStage() {
   const def = st.def;
   const kick = def.type === 'boss' ? 'BOSS' : def.type === 'elite' ? 'ELITE' : def.type === 'puzzle' ? 'PUZZLE' : `FLOOR ${def.floor + 1} · ROOM ${def.room + 1}`;
   if (st.puzzle) { banner(kick, st.puzzle.name.toUpperCase(), st.puzzle.tip + (save.puzzleHint ? '' : ' · drag to aim, release to shoot'), 'boss', 2600); if (!save.puzzleHint) { save.puzzleHint = true; persist(); } }
-  else banner(kick, def.name.toUpperCase(), def.boss ? BOSSES[def.boss].tip : def.type === 'elite' ? 'Tougher enemies, bigger reward' : '', def.type);
+  else banner(kick, def.name.toUpperCase(), def.type === 'elite' ? 'Tougher blocks, bigger reward' : '', def.type);
   hintShown = true; hideHint();
   if (st.blocksTotal) {
     save.blockTips = save.blockTips || [];
@@ -1061,7 +1061,7 @@ function handleEventList(s, live) {
       case 'newRow': if (live) sfx.row(); break;
       case 'slam': if (live) { fx.addShake(14); sfx.shock(); vibrate(40); } break;
       case 'bossHeal': fx.text(st ? st.fort.x : W / 2, FORT_Y + 40, '+' + e.n, '#5CFF9D', 26, 0.8); if (live) sfx.heal(); break;
-      case 'intent': if (live && e.k !== 'slam') sfx.warn(); break;
+      case 'intent': break;
       case 'turn': if (live && e.step > 0) sfx.block(); break;
       case 'pushBack': fx.text(e.x, e.y - 20, 'PUSH BACK', '#7FE0FF', 18, 0.6); break;
       case 'secondwindX': if (live) { toast('<div class="t-k">SECOND WIND</div><div class="t-t" style="color:#5CFF9D">STILL STANDING!</div>', 2000); sfx.heal(); fx.flash = 0.6; } break;

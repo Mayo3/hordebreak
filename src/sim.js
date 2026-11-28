@@ -241,7 +241,7 @@ export const ENEMY = {
 export const BLOCKS = {
   stone:    { name: 'Stone', floor: 0, hpMul: 1, w: 10, tip: '' },
   coin:     { name: 'Coin Block', floor: 0, hpMul: 0.8, w: 1.2, tip: 'Drops coins when destroyed.' },
-  key:      { name: 'Key Block', floor: 2, hpMul: 1.5, w: 0.1, tip: 'Drops a key when destroyed.' },
+  key:      { name: 'Key Block', floor: 2, hpMul: 1.5, w: 0.035, tip: 'Drops a key when destroyed.' },
   explosive:{ name: 'Explosive', floor: 1, hpMul: 0.7, w: 1.6, tip: 'Blows up and damages the blocks around it.' },
   magma:    { name: 'Magma', floor: 1, hpMul: 1, w: 1.6, tip: 'Sets balls that touch it on fire.' },
   ice:      { name: 'Ice', floor: 2, hpMul: 1, w: 1.8, tip: 'Slippery: balls glance off at odd angles.' },
@@ -290,7 +290,7 @@ function blockCells(name, L) {
 // tuned to volley damage: about x1.6 per floor, a little more each room, elites tougher
 export const HP_GROWTH = 2;
 export function blockBaseHp(def) {
-  return 4.8 * Math.pow(HP_GROWTH, def.floor) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.2 : 1);
+  return 6.2 * Math.pow(HP_GROWTH, def.floor) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.2 : 1);
 }
 function pickBlockKind(st, L) {
   const f = st.def.floor;
@@ -1398,7 +1398,7 @@ export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
   const mult = def.type === 'boss' ? (def.floor === 0 ? 0.9 : def.floor === 1 ? 0.75 : 0.85) : def.type === 'elite' ? 0.75 : 1;
-  const fortHp = Math.round(def.type === 'boss' ? 32 * Math.pow(1.7, def.floor) : 68 * Math.pow(d, 2.05) * mult);
+  const fortHp = Math.round(def.type === 'boss' ? 42 * Math.pow(1.85, def.floor) : 68 * Math.pow(d, 2.05) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -1603,13 +1603,14 @@ function fireRate(st) {
   if (s.overclock && late) r *= 2;
   if (s.spinUp) r *= 1 + Math.min(0.5, 0.01 * (st.shotIdx || 0));
   if (st.t < st.overdriveUntil) r *= 3;
+  if (s.frenzy) r *= 1 + Math.min(0.6, 0.12 * s.frenzy * Math.max(0, run.coreMax - run.coreHp));
   return r;
 }
 
 function volley(st, cx, y, golden = false) {
   const s = st.run.stats, R = st.R;
   for (let k = 0; k < s.shots; k++) {
-    const ang = st.cannon.ang + (k - (s.shots - 1) / 2) * s.spread * 2 + (R() - 0.5) * 0.05;
+    const ang = st.cannon.ang + (k - (s.shots - 1) / 2) * s.spread * 2 + (R() - 0.5) * (0.05 + 2 * s.wobble);
     const hp = s.unitHp + (s.vetChance && R() < s.vetChance ? 2 : 0) + (s.glassGod && st.run.coreHp <= 1 ? 2 : 0);
     mkPlayer(st, cx + (k - (s.shots - 1) / 2) * 10, y, hp, { ang, force: true, golden });
   }
@@ -2725,7 +2726,8 @@ export function blockDamage(st, u, e) {
   if (s.iceLine && e.y > 450) dmg += 1;
   if (s.midasTouch) dmg *= 1 + 0.08 * Math.floor(st.run.coins / 50);
   if (s.bigBall && !u.mini) dmg += s.bigBall;
-  return dmg;
+  if (s.lastBreath && st.run.coreHp <= 1) dmg *= 2;
+  return Math.max(0.2, dmg);
 }
 function updateBlocks(st, dt) {
   const s = st.run.stats, R = st.R;
