@@ -96,13 +96,13 @@ export const CROSS_STEP = 3;   // room index (0-based) where the crossroads appe
 
 export function makeDoors(run) {
   const R = makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${run.side || 0}:doors`));
-  const battleReward = () => { const q = R(); return q < 0.78 ? 'coins' : q < 0.84 ? 'key' : 'clover'; };
+  const battleReward = () => { const q = R(); return q < 0.92 ? 'coins' : 'key'; };
   if (run.room >= STEPS - 1) return [{ type: 'boss', reward: 'item' }];
   if (run.room === 0) return [{ type: 'battle', reward: battleReward() }];
   const used = run.floorUsed || {};
   // the crossroads: in the middle of every floor you pick ONE of shop, treasure or puzzle
   if (run.room === CROSS_STEP && !used.cross) {
-    return [{ type: 'shop', reward: null, cross: true }, { type: 'treasure', reward: 'item', cross: true }, { type: 'puzzle', reward: 'randitem', cross: true }];
+    return [{ type: 'shop', reward: null, cross: true }, { type: 'treasure', reward: 'item', cross: true }];
   }
   const w = { battle: 40, elite: run.room >= 2 && !used.elite ? 20 : 0, locked: used.locked ? 0 : 4 };
   const n = 2 + (R() < 0.45 ? 1 : 0);
@@ -210,7 +210,7 @@ export const SHARDS = {
 
 // item stats + permanent run bonuses (shards)
 export function recalc(run) {
-  const s = computeStats(run.items, run.active);
+  const s = computeStats(run.items, run.active, run.cannon);
   const b = run.bonus || {};
   s.siege *= 1 + (b.dmg || 0);
   s.fireRate += b.rate || 0;
@@ -292,10 +292,19 @@ export const HP_GROWTH = 2;
 export function blockBaseHp(def) {
   return 6.2 * Math.pow(HP_GROWTH, def.floor) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.2 : 1);
 }
+// every floor has a signature: its own kind of block shows up much more often (even before its usual floor)
+export const SIGNATURE = [
+  { kinds: [], name: 'Warm-up', desc: 'Plain stone and coin blocks.' },
+  { kinds: ['magma', 'explosive'], name: 'Fire floor', desc: 'Magma blocks set your balls alight; explosive blocks blow up their neighbours.' },
+  { kinds: ['ice'], name: 'Ice floor', desc: 'Ice blocks everywhere: balls glance off them at odd angles.' },
+  { kinds: ['charged', 'shift'], name: 'Storm floor', desc: 'Charged blocks zap nearby balls; shifting blocks teleport.' },
+  { kinds: ['armor', 'shielded'], name: 'Iron floor', desc: 'Armoured blocks shrug off weak hits; shielded ones ignore hits from below.' },
+  { kinds: ['regrow', 'splitter', 'absorber'], name: 'Living floor', desc: 'Blocks regrow, split in two, or swallow balls.' },
+];
 function pickBlockKind(st, L) {
-  const f = st.def.floor;
-  const kinds = Object.entries(BLOCKS).filter(([, b]) => b.floor <= f && b.w > 0);
-  const wOf = (k, b) => b.w * (b.floor === f && f > 0 ? 1.6 : 1) * (k === 'stone' ? Math.max(0.3, 1 - 0.14 * f) : 1);
+  const f = st.def.floor, sig = (SIGNATURE[f] || SIGNATURE[0]).kinds;
+  const kinds = Object.entries(BLOCKS).filter(([k, b]) => (b.floor <= f || sig.includes(k)) && (b.w > 0));
+  const wOf = (k, b) => b.w * (b.floor === f && f > 0 ? 1.6 : 1) * (k === 'stone' ? Math.max(0.3, 1 - 0.14 * f) : 1) * (sig.includes(k) ? 3.5 : 1);
   let tot = 0; for (const [k, b] of kinds) tot += wOf(k, b);
   let roll = L() * tot;
   for (const [k, b] of kinds) { roll -= wOf(k, b); if (roll <= 0) return k; }

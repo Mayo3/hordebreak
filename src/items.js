@@ -267,16 +267,28 @@ export function baseStats() {
   };
 }
 
+// ---- starting cannons: picked at the start of a run; four are unlocked by playing ----
+export const CANNONS = [
+  { id: 'standard', name: 'Standard Cannon', desc: 'Balanced: no strengths, no weaknesses.', apply: () => {} },
+  { id: 'gatling', name: 'Gatling', desc: 'Fire rate x1.8.', cons: 'Damage -40%, aim wobbles a little', apply: (s) => { s.fireRate *= 1.8; s.siege *= 0.6; s.wobble += 0.04; },
+    unlock: (sv) => (sv.best || 0) >= 2, hint: 'Reach floor 2' },
+  { id: 'shotgun', name: 'Shotgun', desc: 'Every shot fires 3 balls in a fan.', cons: 'Fire rate -40%, damage -15%', apply: (s) => { s.shots += 2; s.spread *= 2.2; s.fireRate *= 0.6; s.siege *= 0.85; },
+    unlock: (sv) => (sv.bosses || 0) >= 1, hint: 'Beat a boss' },
+  { id: 'sniper', name: 'Sniper', desc: 'Damage x2.4, bigger balls and the full aim line.', cons: 'Fire rate -55%', apply: (s) => { s.siege *= 2.4; s.fireRate *= 0.45; s.sight += 1; s.bigBall += 0.6; },
+    unlock: (sv) => (sv.best || 0) >= 3, hint: 'Reach floor 3' },
+  { id: 'splitter', name: 'Splitter', desc: 'Pad bounces split balls one more time, and every split makes 1 more copy.', cons: 'Damage -40%, fire rate -15%', apply: (s) => { s.wallSplits += 1; s.mulBonus += 1; s.siege *= 0.6; s.fireRate *= 0.85; },
+    unlock: (sv) => (sv.best || 0) >= 4, hint: 'Reach floor 4' },
+];
+export const CANNON_BY_ID = Object.fromEntries(CANNONS.map((c) => [c.id, c]));
+
 export function tagCounts(itemIds) {
   const c = {};
   for (const id of new Set(itemIds)) for (const t of ITEM_BY_ID[id].tags) c[t] = (c[t] || 0) + 1;
   return c;
 }
 
-export function activeSets(itemIds) {
-  const c = tagCounts(itemIds);
-  return Object.keys(TAGS).filter((t) => (c[t] || 0) >= 3);
-}
+// sets were merged into named synergies: tags still group items, but three of a tag no longer adds a bonus
+export function activeSets() { return []; }
 
 // ---- named synergies: specific combos that unlock a new effect (some break the game on purpose) ----
 // needs: every group must be satisfied; a group is a list of ids (any one) and an optional copy count n.
@@ -355,8 +367,9 @@ export function activeSynergies(itemIds, active) {
   return SYNERGIES.filter((sy) => sy.needs.every((g) => g.any.reduce((n, id) => n + count(id), 0) >= (g.n || 1))).map((sy) => sy.id);
 }
 
-export function computeStats(itemIds, active) {
+export function computeStats(itemIds, active, cannon) {
   const s = baseStats();
+  if (cannon && CANNON_BY_ID[cannon]) CANNON_BY_ID[cannon].apply(s);
   for (const id of itemIds) ITEM_BY_ID[id].apply(s);
   for (const t of activeSets(itemIds)) {
     if (t === 'gate') { s.prismChance += 0.15; }

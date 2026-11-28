@@ -193,6 +193,10 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .help b { font-family: inherit; color: #fff; }
 .help .blk { display: flex; gap: 8px; align-items: baseline; margin: 0 0 5px; font: 600 14px/1.35 system-ui, sans-serif; }
 .help .blk i { flex: none; width: 12px; height: 12px; border-radius: 3px; border: 2px solid #1D2147; transform: translateY(2px); }
+.card.locked { filter: grayscale(.8); opacity: .6; }
+.cannon-ic svg { width: 64px; height: 64px; }
+.curse.sig { background: rgba(255, 200, 61, .18); }
+#tabSets, #pauseSets, #pauseScreen .sub-h, #draftSets { display: none !important; }
 .codex-detail { min-height: 96px; width: 100%; margin: 16px 0; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .1); font-size: 18px; }
 .codex-detail small { display: block; font: 700 14px system-ui, sans-serif; opacity: .85; margin-top: 4px; }
 

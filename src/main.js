@@ -1,8 +1,8 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
   W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
-  advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
-import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
+  SIGNATURE, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
+import { CANNONS, CANNON_BY_ID, ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
 import { draw, FX, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
 import { initAudio, sfx, setMuted, isMuted, music } from './audio.js';
 
@@ -11,7 +11,7 @@ const stageEl = $('stage'), canvas = $('game'), ctx = canvas.getContext('2d');
 
 // ---------- save / meta ----------
 const SAVE_KEY = 'hordebreak.v2';
-const DEFAULT_SAVE = { synergies: [], best: 0, runs: 0, wins: 0, losses: 0, kills: 0, shopBuys: 0, seen: [], unlocked: [], floorsUnlocked: 3, muted: false, current: null };
+const DEFAULT_SAVE = { synergies: [], bestScore: 0, daily: null, bosses: 0, best: 0, runs: 0, wins: 0, losses: 0, kills: 0, shopBuys: 0, seen: [], unlocked: [], floorsUnlocked: 3, muted: false, current: null };
 const save = (() => {
   try { return Object.assign({}, DEFAULT_SAVE, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); }
   catch { return { ...DEFAULT_SAVE }; }
@@ -106,7 +106,8 @@ function titleScreen() {
   $('frame').style.background = '';
   hud(false);
   const stats = [];
-  if (save.runs) stats.push(`<span>BEST FLOOR ${save.best}</span>`, `<span>WINS ${save.wins}</span>`);
+  if (save.runs) stats.push(`<span>BEST ${(save.bestScore || 0).toLocaleString()}</span>`, `<span>FLOOR ${save.best}</span>`);
+  if (save.daily && save.daily.date === new Date().toISOString().slice(0, 10)) stats.push(`<span>TODAY ${save.daily.score.toLocaleString()}</span>`);
   stats.push(`<span>FLOORS ${save.floorsUnlocked}/${FLOORS.length}</span>`, `<span>ITEMS ${ITEMS.filter((i) => isUnlocked(i.id)).length}/${ITEMS.length}</span>`);
   $('titleStats').innerHTML = stats.join('');
   $('continueBtn').style.display = save.current ? '' : 'none';
@@ -181,17 +182,21 @@ function openHelp(from) {
     ${blocks}
     <h3>Bosses</h3>
     <p>The last room of every floor is a boss. Hit the boss itself to bring its health down. Above the field it shows its <b>next move</b> and a countdown: summoning a row, slamming the blocks down, guarding (half damage), healing, fortifying its blocks or shuffling them. At two thirds and one third of its health it changes form and builds new defences.</p>
+    <h3>Your cannon</h3>
+    <p>Every run starts with a choice of cannon. The <b>Standard Cannon</b> is balanced; the others trade one strength for a weakness: the <b>Gatling</b> fires fast but weak, the <b>Shotgun</b> fires a fan of 3, the <b>Sniper</b> hits hard but slowly, and the <b>Splitter</b> multiplies on every pad. You unlock them by getting further.</p>
     <h3>The run</h3>
     <ul>
-      <li>Between rooms you choose a door. Fights give coins, keys or luck. Elite rooms are tougher with a better reward.</li>
-      <li>Halfway through each floor you pick one of a <b>shop</b> (items, keys, a heart), a <b>treasure room</b> (choose 1 of 3 items) or a <b>puzzle</b> (a random item).</li>
+      <li>Between rooms you choose a door; each door shows its reward. Fights give coins or a key. Elite rooms are tougher with a better reward.</li>
+      <li>Halfway through each floor you pick a <b>shop</b> (items, keys, a heart) or a <b>treasure room</b> (choose 1 of 3 items).</li>
+      <li>Every floor has a <b>signature</b>: one kind of block shows up much more often (fire, ice, storm, iron, living). The floor card tells you which.</li>
       <li><b>Locked vaults</b> need a key and hold better items. Locked chests on the field open when a ball hits them while you carry a key.</li>
       <li>Beating a boss gives an item and restores a heart.</li>
     </ul>
     <h3>Items</h3>
     <p>All your power comes from items: fire rate, damage, more balls per shot, splitting, fire, ice, lightning, poison and more. They last the whole run and stack.</p>
-    <p>Items have tags. Collect <b>3 items with the same tag</b> to complete a set with a bonus. Some exact combinations unlock a named <b>synergy</b>; the strongest are god synergies that can break the game. Every item card shows which sets and synergies it would complete.</p>
-    <p><b>Luck</b> makes better items show up in treasure rooms, shops, vaults and boss rewards.</p>
+    <p>Many items come with a cost, such as a lower fire rate, a wobbly aim or faster blocks. Some exact combinations of items unlock a named <b>synergy</b>; the strongest are god synergies that can break the game. An item card tells you when picking it would complete one.</p>
+    <h3>Score</h3>
+    <p>Every run ends with a score: floors and bosses count most, then blocks broken, synergies, and hearts left if you win. Your best score and today's best daily score show on the title screen.</p>
     <h3>Curses</h3>
     <p>Later floors can carry curses, such as darkness or extra blocks. The floor card shows them before you start.</p>`;
   show('helpScreen');
@@ -288,7 +293,39 @@ function startRun(kind, seed) {
   demo = null;
   save.runs++; persist();
   renderStrip();
-  openDraft('ability');
+  openCannonPick();
+}
+// the starting cannon: shapes the whole run
+function openCannonPick() {
+  mode = 'draft'; draftKind = 'cannon';
+  hud(false);
+  $('draftTitle').textContent = 'CHOOSE YOUR CANNON';
+  $('draftKicker').textContent = 'START OF THE RUN';
+  $('draftKicker').className = 'screen-kicker';
+  $('draftSets').innerHTML = '';
+  const box = $('cards');
+  box.innerHTML = '';
+  CANNONS.forEach((c, i) => {
+    const open = !c.unlock || c.unlock(save) || run.kind !== 'normal';
+    const b = document.createElement('button');
+    b.className = 'card' + (open ? '' : ' locked');
+    b.innerHTML = `<span class="ic cannon-ic">${cannonIcon(c.id)}</span><span class="body"><div class="nm">${c.name}</div><div class="ds">${open ? c.desc : '🔒 ' + c.hint}</div>${open && c.cons ? `<div class="cons">▼ ${c.cons}</div>` : ''}</span>`;
+    b.style.animationDelay = (0.1 + i * 0.08) + 's';
+    b.onclick = () => {
+      if (!open) { restartAnim(b, 'shake'); return; }
+      run.cannon = c.id; recalc(run); saveCurrent();
+      sfx.pick(); openMap();
+    };
+    box.appendChild(b);
+    requestAnimationFrame(() => b.classList.add('in'));
+  });
+  show('draftScreen');
+}
+function cannonIcon(id) {
+  const barrels = id === 'shotgun' ? 3 : id === 'gatling' ? 2 : 1, wide = id === 'sniper' ? 14 : 10, col = { standard: '#35E0B8', gatling: '#FFC83D', shotgun: '#FF8A3A', sniper: '#7FD8FF', splitter: '#A88BFF' }[id];
+  let tubes = '';
+  for (let k = 0; k < barrels; k++) { const x = 24 + (k - (barrels - 1) / 2) * 11; tubes += `<rect x="${x - wide / 2}" y="${id === 'sniper' ? 4 : 9}" width="${wide}" height="${id === 'sniper' ? 26 : 20}" rx="4" fill="${col}" stroke="#1D2147" stroke-width="2.5"/>`; }
+  return `<svg viewBox="0 0 48 48" width="64" height="64">${tubes}<circle cx="24" cy="32" r="11" fill="${col}" stroke="#1D2147" stroke-width="3"/><rect x="11" y="38" width="26" height="7" rx="3" fill="#5561D0" stroke="#1D2147" stroke-width="2.5"/></svg>`;
 }
 
 function saveCurrent() { if (run && mode !== 'over') { save.current = serializeRun(run); persist(); } }
@@ -315,8 +352,8 @@ function openFloorIntro() {
   $('flKicker').textContent = `FLOOR ${run.floor + 1} OF ${run.floorsMax}`;
   $('flTitle').textContent = f.name.toUpperCase();
   $('flSub').textContent = `Boss: ${BOSSES[run.bossOrder[run.floor]].name}`;
-  const cs = floorCurses(run);
-  $('flCurses').innerHTML = cs.length ? cs.map((c) => `<div class="curse"><i>${CURSE_ICON[c]}</i><div><b>${CURSES[c].name}</b><br><span>${CURSES[c].desc}</span></div></div>`).join('') : '<div class="fl-sub">No curses on this floor.</div>';
+  const cs = floorCurses(run), sig = SIGNATURE[run.floor] || SIGNATURE[0];
+  $('flCurses').innerHTML = `<div class="curse sig"><i>★</i><div><b>${sig.name.toUpperCase()}</b><br><span>${sig.desc}</span></div></div>` + (cs.length ? cs.map((c) => `<div class="curse"><i>${CURSE_ICON[c]}</i><div><b>${CURSES[c].name}</b><br><span>${CURSES[c].desc}</span></div></div>`).join('') : '<div class="fl-sub">No curses on this floor.</div>');
   show('floorScreen');
   sfx.set();
   setTimeout(() => { if (run) warmTheme(FLOORS[run.floor].theme); }, 600);
@@ -344,7 +381,7 @@ function openMap(skipIntro) {
   $('mapCoins').textContent = run.coins;
   $('mapKeys').textContent = run.keys || 0;
   $('mapLuck').textContent = run.luck || 0;
-  $('mapLuck').style.display = run.luck ? '' : 'none';
+  $('mapLuck').style.display = 'none';
   renderOwned($('mapItems'), false);
   show('mapScreen');
   setTimeout(() => { if (run && mode === 'map') warmTheme(FLOORS[run.floor].theme); }, 450);
@@ -636,7 +673,6 @@ const STAT_ROWS = [
   ['rate', 'Shots per second', '<path d="M13 2L4 14h7l-2 8 9-12h-7z" fill="#FFE36B"/>', (s) => (s.fireRate * s.shots).toFixed(1)],
   ['hp', 'Ball power', '<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="#7FE3FF"/>', (s) => String(s.unitHp)],
   ['mult', 'Splits: wall splits / copies per split', '<path d="M12 22V12M12 12L5 3M12 12l7-9" stroke="#8FB4FF" stroke-width="3" fill="none" stroke-linecap="round"/>', (s) => (s.wallSplits > 50 ? '∞' : s.wallSplits) + '×' + (1 + s.mulBonus)],
-  ['luck', 'Luck', '<circle cx="8" cy="8" r="4" fill="#7CF29A"/><circle cx="16" cy="8" r="4" fill="#7CF29A"/><circle cx="8" cy="16" r="4" fill="#7CF29A"/><circle cx="16" cy="16" r="4" fill="#7CF29A"/>', (s, r) => String(r.luck || 0)],
 ];
 let lastStats = {};
 function renderStats(force) {
@@ -691,7 +727,8 @@ function renderOwned(el, withDesc) {
 }
 
 // Every set: progress pips, what the bonus does, and which of its items you own.
-function setsPanel(opts = {}) {
+function setsPanel() { return ''; }
+function setsPanelOld(opts = {}) {
   const owned = run ? tagCounts(run.items) : {};
   const hot = opts.hot || [];
   return Object.entries(TAGS).filter(([k]) => !opts.only || opts.only.includes(k)).map(([k, t]) => {
@@ -729,8 +766,8 @@ function cardHtml(it, extra = '') {
   const newSyn = withIt.filter((x) => !nowSyn.includes(x)).map((x) => SYN_BY_ID[x]);
   const synNote = newSyn.length ? `<div class="synnote">✦ Synergy: ${newSyn.map((x) => x.name).join(' & ')}!${newSyn.map((x) => `<small>${x.desc}</small>`).join('')}</div>` : '';
   const repl = it.active && run.active && ITEM_BY_ID[run.active] ? `<div class="replaces">Replaces your ${ITEM_BY_ID[run.active].name}</div>` : '';
-  const chips = (it.rune ? `<span class="chip rune">RUNE${owned ? ' · own ' + owned : ''}</span>` : '') + it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name} ${Math.min(3, (c[t] || 0) + (c[t] && owned ? 0 : 1))}/3</span>`).join('');
-  const completes = it.tags.filter((t) => (c[t] || 0) === 2).map((t) => TAGS[t].set);
+  const chips = (it.rune ? `<span class="chip rune">RUNE${owned ? ' · own ' + owned : ''}</span>` : '') + it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name}</span>`).join('');
+  const completes = [];
   void rar;
   return `<span class="ic">${iconSvg(it, 64)}</span>
     <span class="body"><div class="nm">${it.name}</div><div class="ds">${it.desc}</div>${it.cons ? `<div class="cons">▼ ${it.cons}</div>` : ''}
@@ -918,6 +955,7 @@ function endRun(won, quit = false) {
   if (normal) {
     if (!won && !quit) save.losses++;
     if (won) save.wins++;
+    save.bosses = (save.bosses || 0) + (run.bossesBeaten || []).length;
     save.best = Math.max(save.best, won ? run.floorsMax : run.floor + 1);
     saveKillsLive();
     checkUnlocks(true);
@@ -929,11 +967,18 @@ function endRun(won, quit = false) {
   persist();
   $('overTitle').textContent = won ? 'VICTORY!' : quit ? 'RUN ENDED' : 'DEFEATED';
   $('overTitle').className = 'over-title' + (won ? ' win' : '');
-  const sets = activeSets(run.items).map((t) => TAGS[t].set);
+  const syns = activeSynergies(run.items, run.active).map((id) => SYN_BY_ID[id].name);
   const def = run.floor < FLOORS.length ? roomDef(run) : null;
   $('overSub').textContent = won ? (run.floorsMax < FLOORS.length ? `You cleared all ${run.floorsMax} floors!` : 'The Heart has fallen!')
     : def ? `Out of time on floor ${run.floor + 1}, room ${run.room + 1}` : '';
-  $('overStats').innerHTML = `<div><b>${won ? run.floorsMax : run.floor + 1}</b><span>FLOOR</span></div><div><b>${run.totalKills}</b><span>BLOCKS</span></div><div><b>${sets.length}</b><span>${sets.length ? sets.join(', ').toUpperCase() : 'SETS'}</span></div>`;
+  // score: floors and bosses count most, then blocks, hearts left and synergies
+  const score = (won ? run.floorsMax : run.floor) * 1000 + (run.bossesBeaten || []).length * 1500 + (run.totalKills || 0) * 5 + (won ? run.coreHp * 300 : 0) + syns.length * 400;
+  const today = new Date().toISOString().slice(0, 10);
+  let best = '';
+  if (normal) { if (score > (save.bestScore || 0)) { save.bestScore = score; best = 'NEW BEST!'; } }
+  if (run.daily) { if (!save.daily || save.daily.date !== today || score > save.daily.score) { save.daily = { date: today, score }; best = 'BEST TODAY!'; } }
+  persist();
+  $('overStats').innerHTML = `<div><b>${score.toLocaleString()}</b><span>${best || 'SCORE'}</span></div><div><b>${won ? run.floorsMax : run.floor + 1}</b><span>FLOOR</span></div><div><b>${run.totalKills}</b><span>BLOCKS</span></div><div><b>${syns.length}</b><span>${syns.length ? 'SYNERGIES' : 'SYNERGIES'}</span></div>`;
   renderOwned($('overItems'), false);
   $('overUnlocks').innerHTML = (run.newUnlocks || []).map((u) => u.kind === 'floor'
     ? `<div class="u"><div><div class="k">NEW FLOOR</div><div class="n">${FLOORS[u.floor].name}</div></div></div>`
