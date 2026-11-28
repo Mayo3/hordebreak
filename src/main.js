@@ -1152,7 +1152,7 @@ requestAnimationFrame(frame);
 window.__hb = {
   get st() { return st; }, get run() { return run; }, get mode() { return mode; }, save,
   startRun, enterRoom, input,
-  win() { if (st && !st.result) { if (st.puzzle) { st.result = 'win'; } else st.fort.hp = 0; } },
+  win() { if (st && !st.result) { if (st.puzzle || st.turnMode) { st.fort.hp = 0; st.result = 'win'; } else st.fort.hp = 0; } },
   lose() { if (run) run.coreHp = 0; },
   give(id) { addItem(run, id); renderStrip(); },
   goto(f, r, type = 'battle') { run.floor = f; run.room = r; run.cur = { type, reward: 'coins' }; startStage(); },

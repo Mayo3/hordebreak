@@ -2047,6 +2047,7 @@ export function volleySize(st) {
   return Math.max(3, Math.round(VOLLEY_BASE * r * (st.bigVolley || 1)));
 }
 function aimPhase(st, dt, input) {
+  if (st.run.coreHp <= 0) { st.run.coreHp = 0; st.result = 'lose'; ev(st, { t: 'coreDown' }); return; }
   st.aimT += dt;
   st.cannon.x = CANNON_X;
   if (typeof input.angle === 'number') st.cannon.ang = clamp(input.angle, -1.48, 1.48);
