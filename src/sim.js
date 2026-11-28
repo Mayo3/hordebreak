@@ -568,6 +568,79 @@ function layoutObstacles(st, name, y) {
   return out;
 }
 
+// Multiplier maze: a pipe that balls enter from below. Inside they snake along a fixed track
+// and every ring they pass copies them; the whole bunch sprays out of the top.
+// Each ball can ride a maze only once (copies inherit that), so a maze can't loop forever.
+export function makeMaze(st, x, y, rings, mid) {
+  const bw = 176, rowGap = 30, rows = rings + 1, bh = rowGap * (rows - 1) + 40;
+  const top = y - bh / 2, bot = y + bh / 2, xl = x - bw / 2 + 20, xr = x + bw / 2 - 20;
+  const pts = [[x, bot + 14]];
+  const startLeft = st.L() < 0.5;
+  for (let r = 0; r < rows; r++) {
+    const yy = bot - 20 - r * rowGap;
+    const goLeft = (r % 2 === 0) === startLeft;
+    const from = r === 0 ? x : goLeft ? xr : xl;
+    const to = r === rows - 1 ? x : goLeft ? xl : xr;
+    pts.push([from, yy]);
+    if (to !== from) pts.push([to, yy]);
+  }
+  pts.push([x, top - 14]);
+  const cum = [0];
+  for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+  const o = { kind: 'maze', x, y, w: bw, h: bh, pts, cum, len: cum[cum.length - 1], mid, rings: [], flash: 0 };
+  // a ring in the middle of each horizontal run (from the 2nd row on)
+  for (let k = 1; k < pts.length - 1; k++) {
+    const [ax, ay] = pts[k], [bx, by] = pts[k + 1];
+    if (ay === by && Math.abs(ax - bx) > 30 && o.rings.length < rings) o.rings.push({ s: (cum[k] + cum[k + 1]) / 2, x: (ax + bx) / 2, y: ay, flash: 0 });
+  }
+  // short runs (the last row ends at the middle): fill up with rings on the vertical parts
+  for (let k = 1; k < pts.length - 1 && o.rings.length < rings; k++) {
+    const [ax, ay] = pts[k], [bx, by] = pts[k + 1];
+    if (ax === bx && !o.rings.some((g) => Math.abs(g.s - (cum[k] + cum[k + 1]) / 2) < 20)) o.rings.push({ s: (cum[k] + cum[k + 1]) / 2, x: ax, y: (ay + by) / 2, flash: 0 });
+  }
+  o.rings.sort((a, b) => a.s - b.s);
+  return o;
+}
+export function mazePoint(o, d) {
+  const { pts, cum } = o;
+  let k = 1;
+  while (k < pts.length - 1 && cum[k] < d) k++;
+  const t = clamp((d - cum[k - 1]) / ((cum[k] - cum[k - 1]) || 1), 0, 1);
+  return [pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * t, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * t];
+}
+function mazeRide(st, u, dt) {
+  const z = u.mz, o = z.o, s = st.run.stats;
+  u.born += dt;                                   // no fading inside the pipe
+  const prev = z.d;
+  z.d += Math.max(240, u.sp) * 1.1 * dt;
+  for (let k = 0; k < o.rings.length; k++) {
+    const g = o.rings[k];
+    if (prev < g.s && z.d >= g.s && z.d > 0) {
+      g.flash = 1;
+      const copies = 1 + s.mazeAll + (k === 0 ? s.mazeFirst : 0);
+      let made = 0;
+      for (let c = 0; c < copies; c++) {
+        const b = copySoldier(st, u, u.x, u.y);
+        if (!b) break;
+        made++;
+        b.mz = { o, d: z.d - 11 * (c + 1) }; b.mzN = u.mzN; b.splits = u.splits; b.forked = u.forked; b.golden = u.golden; b.poison = u.poison; b.pierce = u.pierce;
+        b.x = u.x; b.y = u.y; b.py = b.y;
+      }
+      st.mazeMade = (st.mazeMade || 0) + made;
+      if (made) ev(st, { t: 'mazeRing', x: g.x, y: g.y, n: made + 1 });
+    }
+  }
+  const [px, py] = mazePoint(o, Math.max(0, z.d));
+  u.py = u.y; u.x = px; u.y = py;
+  if (z.d >= o.len) {
+    u.mz = null;
+    const a = (st.R() - 0.5) * 1.1;
+    u.vx = u.vx0 = Math.sin(a) * u.sp; u.rev = false; u.slide = undefined;
+    if (s.mazeBoost && !u.mzBoosted) { u.mzBoosted = true; u.sp *= 1 + 0.25 * s.mazeBoost; u.vx = u.vx0 = Math.sin(a) * u.sp; if (!u.champ) { u.hp += s.mazeBoost; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); } }
+    o.flash = 1;
+  }
+}
+
 // A linked pair of portals: what enters one leaves the other, same direction and speed.
 let portalSeq = 0;
 export function portalPair(x1, y1, x2, y2) {
@@ -616,6 +689,22 @@ function makeObstacles(st) {
     const pool = ['bars', 'pinball', 'bumpers', 'bars', ...(def.floor >= 1 ? ['spikes', 'portals'] : []), ...(def.floor >= 2 ? ['spinner', 'spinner'] : []), ...(def.floor >= 3 ? ['hole', 'hole'] : [])];
     const pick = pool[Math.floor(R() * pool.length)];
     out.push(...layoutObstacles(st, R() < 0.15 ? 'open' : pick, ROW_A));
+    // multiplier mazes: from the second room on, about every other room; aim into the mouth at the bottom
+    const s = st.run.stats;
+    let mazes = (def.floor > 0 || def.room >= 1) && R() < 0.5 + 0.05 * def.floor ? 1 : 0;
+    if (mazes) mazes += s.extraMaze; else if (s.extraMaze) mazes = s.extraMaze;
+    mazes = Math.min(2, mazes);
+    if (mazes) {
+      const side = R() < 0.5;
+      const xs = mazes === 2 ? [134, 406] : [side ? 134 : 406];
+      const rings = Math.min(4, 2 + (def.floor >= 2 ? 1 : 0) + s.mazeRings);
+      for (let k = 0; k < xs.length; k++) {
+        const m = makeMaze(st, xs[k], 690, rings, k);
+        // clear whatever the layout put where the maze goes
+        for (let i = out.length - 1; i >= 0; i--) { const q = out[i]; if (Math.abs(q.x - m.x) < m.w / 2 + (q.w ? q.w / 2 : q.r || 20) + 10 && Math.abs(q.y - m.y) < m.h / 2 + 40) out.splice(i, 1); }
+        out.push(m);
+      }
+    }
     // Curse of the Maze: a second row of obstacles
     if (def.curses.includes('maze')) out.push(...layoutObstacles(st, ['bumpers', 'spinner', 'spikes', 'bars'][Math.floor(R() * 4)], 640));
     // a locked chest in a small vault: break the crate door, then bring a key
@@ -718,6 +807,7 @@ function breakCrate(st, o) {
 }
 
 function updateObstacles(st, dt) {
+  for (const o of st.obstacles) if (o.kind === 'maze') { o.flash = Math.max(0, o.flash - dt * 4); for (const g of o.rings) g.flash = Math.max(0, g.flash - dt * 5); }
   for (const o of st.obstacles) {
     if (o.kind === 'spinner') o.ang += o.spd * dt;
     if (o.slideBx !== undefined) o.x = clamp(o.slideBx + Math.sin(st.t * 0.9 + o.slidePh) * 80, LANE_L + o.w / 2, LANE_R - o.w / 2);
@@ -758,6 +848,19 @@ function playerObstacles(st, u, dt) {
         ev(st, { t: 'portal', x: o.x, y: o.y, x2: o.to.x, y2: o.to.y });
         return false;
       }
+      continue;
+    }
+    if (o.kind === 'maze') {
+      const ex = o.pts[0][0], ey = o.y + o.h / 2 + 8;
+      if (!u.rev && u.py >= ey && u.y < ey + 2 && Math.abs(u.x - ex) < 26 && !u.champ && !u.pure && ((u.mzN && u.mzN[o.mid]) || 0) < st.run.stats.mazeRuns) {
+        u.mzN = { ...(u.mzN || {}), [o.mid]: ((u.mzN && u.mzN[o.mid]) || 0) + 1 };
+        u.mz = { o, d: 0 }; o.flash = 1;
+        ev(st, { t: 'mazeIn', x: ex, y: ey });
+        return true;
+      }
+      // the roof is a platform: falling balls bounce on it like on any other
+      const tp = o.y - o.h / 2;
+      if (u.rev && u.py <= tp - u.r && u.y > tp - u.r && Math.abs(u.x - o.x) < o.w / 2) { u.y = tp - u.r - 0.5; u.rev = false; u.vx0 = u.vx; wallBounce(st, u, null); }
       continue;
     }
     if (o.kind === 'switch') {
@@ -879,7 +982,7 @@ function playerObstacles(st, u, dt) {
 
 function enemyObstacles(st, e) {
   for (const o of st.obstacles) {
-    if (o.dead || o.kind === 'bouncer' || o.kind === 'spinner' || o.kind === 'hole' || o.kind === 'lava' || o.kind === 'bumper' || o.kind === 'boost' || o.kind === 'tar' || o.kind === 'spikes' || o.kind === 'portal' || o.kind === 'switch' || (o.kind === 'door' && o.open)) continue;
+    if (o.dead || o.kind === 'maze' || o.kind === 'bouncer' || o.kind === 'spinner' || o.kind === 'hole' || o.kind === 'lava' || o.kind === 'bumper' || o.kind === 'boost' || o.kind === 'tar' || o.kind === 'spikes' || o.kind === 'portal' || o.kind === 'switch' || (o.kind === 'door' && o.open)) continue;
     const h = o.kind === 'pylon' ? circleHit(o, e) : rectHit(o, e);
     if (!h) continue;
     e.x += h[0] * h[2]; e.y += h[1] * h[2];
@@ -1054,7 +1157,7 @@ export function traceRay(st, angle, sp) {
       vy = -vy; pts.push([x, y]);
     }
     for (const o of st.obstacles) {
-      if (o.dead) continue;
+      if (o.dead || o.kind === 'maze') continue;
       if (o.kind === 'portal') {
         if (tp <= 0 && Math.hypot(o.x - x, o.y - y) < o.r) { pts.push([x, y], null); x = o.to.x + vx * (o.to.r + 12); y = o.to.y + vy * (o.to.r + 12); pts.push([x, y]); tp = 21; break; }
         continue;
@@ -2097,6 +2200,7 @@ export function step(st, dt, input) {
   const fort = st.fort;
   for (const u of st.players) {
     if (u.dead) continue;
+    if (u.mz) { mazeRide(st, u, dt); continue; }
     if (!u.pure && st.timeLimit && st.t - u.born > s.life) { u.dead = true; st.pDeaths.push([u, 'expire']); continue; }
     if (false && s.gatePull && !u.champ && !u.bounces && !u.pure) {
       const dir = u.vx === 0 ? (u.x < W / 2 ? -1 : 1) : Math.sign(u.vx);

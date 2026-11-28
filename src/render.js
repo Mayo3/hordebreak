@@ -269,6 +269,46 @@ function ambient(ctx, T, now) {
 }
 
 // ---------- obstacles ----------
+// multiplier maze: a panel with a pipe snaking through it and gold copy rings on the pipe
+function drawMaze(ctx, o, now, st) {
+  const ms = (st.run && st.run.stats) || {};
+  const x = o.x - o.w / 2, y = o.y - o.h / 2;
+  if (!o.cache) {
+    // the static part is drawn once into its own canvas
+    const k = 2, pad = 24, c = document.createElement('canvas');
+    c.width = (o.w + pad * 2) * k; c.height = (o.h + pad * 2 + 28) * k;
+    const g = c.getContext('2d'); g.scale(k, k); g.translate(pad - x, pad - y);
+    g.fillStyle = 'rgba(30,25,90,.25)'; roundRect(g, x + 4, y + 8, o.w, o.h, 16); g.fill();
+    g.fillStyle = PAL.navy; roundRect(g, x - 4, y - 4, o.w + 8, o.h + 8, 18); g.fill();
+    g.fillStyle = '#2A2F6E'; roundRect(g, x, y, o.w, o.h, 14); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1;
+    for (let gx = x + 12; gx < x + o.w; gx += 16) { g.beginPath(); g.moveTo(gx, y + 4); g.lineTo(gx, y + o.h - 4); g.stroke(); }
+    const path = () => { g.beginPath(); g.moveTo(o.pts[0][0], o.pts[0][1]); for (const p of o.pts.slice(1)) g.lineTo(p[0], p[1]); };
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    path(); g.strokeStyle = PAL.navy; g.lineWidth = 24; g.stroke();
+    path(); g.strokeStyle = '#5ED6FF'; g.lineWidth = 18; g.stroke();
+    path(); g.strokeStyle = '#17204F'; g.lineWidth = 12; g.stroke();
+    // mouth at the bottom
+    const [mx, my] = o.pts[0];
+    g.fillStyle = PAL.navy; g.beginPath(); g.moveTo(mx - 30, my + 12); g.lineTo(mx + 30, my + 12); g.lineTo(mx + 12, my - 6); g.lineTo(mx - 12, my - 6); g.closePath(); g.fill();
+    g.fillStyle = '#FFC83D'; g.beginPath(); g.moveTo(mx - 25, my + 9); g.lineTo(mx + 25, my + 9); g.lineTo(mx + 10, my - 3); g.lineTo(mx - 10, my - 3); g.closePath(); g.fill();
+    o.cache = c; o.cacheX = x - pad; o.cacheY = y - pad;
+  }
+  ctx.drawImage(o.cache, o.cacheX, o.cacheY, o.cache.width / 2, o.cache.height / 2);
+  // mouth glow pulses to invite shots
+  const [mx, my] = o.pts[0];
+  const pulse = 0.35 + 0.25 * Math.sin(now * 5) + (o.flash || 0) * 0.4;
+  ctx.fillStyle = `rgba(255,220,110,${pulse})`; ctx.beginPath(); ctx.arc(mx, my + 18, 14, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(mx, my + 10); ctx.lineTo(mx - 6, my + 20); ctx.lineTo(mx + 6, my + 20); ctx.closePath(); ctx.fill();
+  o.rings.forEach((g, k) => {
+    const r = 11 + g.flash * 5;
+    const mul = 2 + (ms.mazeAll || 0) + (k === 0 ? ms.mazeFirst || 0 : 0);
+    ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(g.x, g.y, r + 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = g.flash > 0.3 ? '#FFFFFF' : '#FFC83D'; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PAL.navy; ctx.font = '13px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('×' + mul, g.x, g.y + 1);
+  });
+}
+
 function drawObstacles(ctx, st, now) {
   const T = THEMES[st.def.theme] || THEMES[0];
   for (const o of st.obstacles || []) {
@@ -387,6 +427,7 @@ function drawObstacles(ctx, st, now) {
       ctx.fillStyle = '#0A0018'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.6, 0, Math.PI * 2); ctx.fill();
       continue;
     }
+    if (o.kind === 'maze') { drawMaze(ctx, o, now, st); continue; }
     if (o.kind === 'bouncer') {
       const fl = o.flash || 0;
       ctx.fillStyle = PAL.navy; roundRect(ctx, o.x - o.w / 2 - 3, o.y - o.h / 2 - 3, o.w + 6, o.h + 6, (o.h + 6) / 2); ctx.fill();

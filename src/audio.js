@@ -63,6 +63,7 @@ export const sfx = {
     const f = 600 * Math.pow(2, (gateStep++ % 12) / 12);
     tone({ type: 'sine', f0: f, f1: f * 1.5, dur: 0.08, vol: 0.06 });
   },
+  ring(k = 0) { if (ok('ring', 0.045)) tone({ type: 'triangle', f0: 660 * Math.pow(1.122, k % 8), f1: 900 * Math.pow(1.122, k % 8), dur: 0.09, vol: 0.06 }); },
   pop() { if (ok('pop', 0.035)) tone({ type: 'square', f0: 900 + Math.random() * 300, f1: 300, dur: 0.05, vol: 0.035 }); },
   clash() { if (ok('clash', 0.03)) noise({ dur: 0.05, vol: 0.09, f: 2600, type: 'bandpass', q: 1.2 }); },
   fortHit(big) {

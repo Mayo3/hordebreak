@@ -908,9 +908,14 @@ function synHtml(sy, on, known = true) {
 
 // ---------- events → juice ----------
 const C = { mint: '#35E0B8', coral: '#FF6A4D', gold: '#FFC83D', fire: '#FF8A2E', white: '#FFFFFF', storm: '#B57CFF', blue: '#8FB4FF', green: '#22C97E', ice: '#9BE3FF' };
+// one broken effect must never stop the queue from clearing (that piled events up until the app died)
 function handleEvents(s, live) {
+  try { handleEventList(s, live); } catch (err) { if (!handleEvents.warned) { handleEvents.warned = true; console.error('effect error', err); } }
+  s.events.length = 0;
+}
+function handleEventList(s, live) {
   for (const e of s.events) {
-    switch (e.t) {
+    try { switch (e.t) {
       case 'shot': if (live) sfx.shot(); fx.burst(e.x, e.y - 10, C.mint, 2, 80, 3, 0.25); break;
       case 'gate': if (live) sfx.gate(); if (Math.random() < 0.35) fx.burst(e.x, e.y, e.div ? C.coral : C.blue, 2, 90, 3, 0.3); break;
       case 'pdie': fx.burst(e.x, e.y, e.burn ? C.fire : e.frost ? C.ice : C.mint, 4, 110, 3.5, 0.4); if (live) sfx.pop(); break;
@@ -925,7 +930,7 @@ function handleEvents(s, live) {
       case 'freeze': fx.flash = 0.35; fx.text(W / 2, 520, 'FREEZE!', C.ice, 34); if (live) sfx.zap(); break;
       case 'zap': fx.zap(e.pts); if (live) sfx.zap(); break;
       case 'dmgNum': if (!QUALITY.low || Math.random() < 0.4) fx.text(e.x + (Math.random() - 0.5) * 14, e.y, String(e.n), e.n >= 8 ? '#FF7AD9' : '#FFE16B', 14 + Math.min(10, e.n), 0.5); break;
-      case 'comboMile': if (live) { fx.text(LANE_R - 60, 260, `×${e.n}!`, '#FF7AD9', 30, 0.8); if (e.n % 100 === 0) sfx.coin(); } break;
+      case 'comboMile': if (live) { fx.text(W - 86, 260, `×${e.n}!`, '#FF7AD9', 30, 0.8); if (e.n % 100 === 0) sfx.coin(); } break;
       case 'timePlus': fx.text(e.x || 270, (e.y || 500) - 10, `+${e.n}s`, '#FFB0C8', 22); break;
       case 'timeUp': if (live) banner('TIME', "TIME'S UP!", 'The run is over', 'boss', 1600); break;
       case 'blockHit': if (live && Math.random() < 0.35) sfx.pop(); break;
@@ -935,6 +940,8 @@ function handleEvents(s, live) {
       case 'absorbed': fx.burst(e.x, e.y, '#3A2A5A', 3, 60, 3, 0.25); break;
       case 'pop': fx.burst(e.x, e.y, '#FF6B6B', 3, 80, 2.5, 0.2); break;
       case 'ceil': break;
+      case 'mazeRing': if (!QUALITY.low || Math.random() < 0.4) fx.text(e.x, e.y - 14, '×' + e.n, '#FFE16B', 15, 0.4); if (Math.random() < 0.4) fx.burst(e.x, e.y, '#FFC83D', 3, 80, 3, 0.25); if (live) sfx.ring(st ? (st.mazeMade || 0) >> 2 : 0); break;
+      case 'mazeIn': if (Math.random() < 0.5) fx.ring(e.x, e.y, 22, '#FFC83D', 0.2, 3); break;
       case 'barHit': fx.burst(e.x, e.y, '#7CFFD0', 3, 90, 3, 0.25); if (live && Math.random() < 0.3) sfx.gate(); break;
       case 'floorBounce': fx.burst(e.x, e.y, '#FFFFFF', 2, 60, 2.5, 0.2); break;
       case 'combo': {
@@ -1039,15 +1046,14 @@ function handleEvents(s, live) {
       case 'pod': fx.ring(e.x, e.y, 46, C.green, 0.35, 5); fx.burst(e.x, e.y, C.green, 8, 160, 4, 0.4); break;
       case 'heal': fx.text(70, LEAK_Y + 6, '+1', '#5CFF9D', 24); if (live) sfx.heal(); break;
       case 'enrage': if (live) toast('<div class="t-k">THE FORT IS</div><div class="t-t" style="color:#FF6A4D">ENRAGED</div><div class="t-d">More enemies every second. Break it fast!</div>', 2200); break;
-    }
+    } } catch (err) { if (!handleEvents.warned) { handleEvents.warned = true; console.error('effect error', e.t, err); } }
   }
-  s.events.length = 0;
 }
 function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch { /* ignore */ } }
 
 // ---------- loop ----------
 const DT = 1 / 60;
-let acc = 0, lastT = performance.now();
+let acc = 0, lastT = performance.now(), menuT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const real = Math.min(0.1, (now - lastT) / 1000);
@@ -1096,8 +1102,14 @@ function frame(now) {
     }
     updateHud();
   }
-  fx.update(real * (mode === 'play' ? timeScale : 1));
-  if (st && mode !== 'title') draw(ctx, st, fx, tsec);
+  // menus sit on top of a still picture of the room: after a short settle we stop redrawing it,
+  // so the tablet only has to composite the menu (this was the menu and transition lag)
+  const live = mode === 'play' || mode === 'cleared';
+  menuT = live ? 0 : menuT + real;
+  if (live || menuT < 0.45) {
+    fx.update(real * (mode === 'play' ? timeScale : 1));
+    if (st && mode !== 'title') draw(ctx, st, fx, tsec);
+  }
 }
 
 titleScreen();

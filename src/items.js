@@ -166,6 +166,9 @@ ITEMS.push(
   { id: 'sharp', name: 'Sharpened Steel', rarity: 'uncommon', tags: [], desc: 'Balls +1 damage.', apply: (s) => { s.unitHp += 1; } },
   { id: 'quickload', name: 'Quick Loader', rarity: 'common', tags: [], desc: 'Fire rate +15%.', apply: (s) => { s.fireRate *= 1.15; } },
   { id: 'padext', name: 'Pad Extender', rarity: 'uncommon', tags: ['gate'], desc: 'Wall bounce pads are twice as long.', apply: (s) => { s.gatePull += 1.7; } },
+  { id: 'pipefit', name: 'Pipe Fitter', rarity: 'common', tags: ['gate'], desc: 'The first ring in every maze makes 2 copies instead of 1.', apply: (s) => { s.mazeFirst += 1; } },
+  { id: 'pressure', name: 'Pressure Valve', rarity: 'uncommon', tags: ['gate', 'titan'], desc: 'Balls leave mazes 25% faster with +1 damage.', apply: (s) => { s.mazeBoost += 1; } },
+  { id: 'plumbing', name: 'Extra Plumbing', rarity: 'uncommon', tags: ['gate'], desc: '+1 multiplier maze in every room, and mazes get 1 more ring.', apply: (s) => { s.extraMaze += 1; s.mazeRings += 1; } },
   { id: 'springs', name: 'Spring Coils', rarity: 'uncommon', tags: ['gate'], desc: 'Bounce bars split balls 2 more times.', apply: (s) => { s.springs = true; } },
   { id: 'superball', name: 'Super Ball', rarity: 'rare', tags: ['gate'], desc: 'Balls bounce off the floor 3 times instead of being lost.', apply: (s) => { s.floorBounces += 3; } },
   { id: 'ricochet', name: 'Ricochet Rounds', rarity: 'uncommon', tags: ['gate'], desc: 'Balls split on 1 more wall bounce.', apply: (s) => { s.wallSplits += 1; } },
@@ -219,6 +222,7 @@ export function baseStats() {
     frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
     luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
     zapDmg: 2, floorBounces: 0, springs: false, life: 7, brittle: 1, extraBars: 0, twinPads: false, skyPad: 1, frostPads: false, chargePads: false, boostPads: false, goldPads: false, slideBars: false, growBars: false, freshBounce: 0, perpetual: false, longBarrel: false, scatterEvery: 0, spinUp: false, magazineEvery: 0, hotBarrel: false, cryoBarrel: false, fireBall: false, iceBall: false, stormBall: false, spectral: 0, poisonBall: false, bigBall: 0, barWidth: 1, cluster: false, comet: false, phantom: false, toxic: false, timeBonus: 0, timeMult: 1, crack: 1, blockDmg: 0, wreck: false, shrapnel: false, timeThief: false, overclock: false, recycle: 0, cap: 420, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
+    mazeFirst: 0, mazeBoost: 0, extraMaze: 0, mazeRings: 0, mazeAll: 0, mazeRuns: 1,
   };
 }
 
@@ -236,6 +240,8 @@ export function activeSets(itemIds) {
 // ---- named synergies: specific combos that unlock a new effect (some break the game on purpose) ----
 // needs: every group must be satisfied; a group is a list of ids (any one) and an optional copy count n.
 export const SYNERGIES = [
+  { id: 'waterworks', name: 'Waterworks', god: true, needs: [{ any: ['pipefit'] }, { any: ['pressure'] }, { any: ['plumbing'] }],
+    desc: 'Every maze ring makes 2 copies, and balls can run each maze twice. GOD SYNERGY', apply: (s) => { s.mazeAll += 1; s.mazeRuns = 2; } },
   { id: 'palace', name: 'Pinball Palace', needs: [{ any: ['scaffold'] }, { any: ['slidebars', 'growbars', 'widebars'] }],
     desc: '+2 more bounce bars in every room, and bars split balls 1 more time.', apply: (s) => { s.extraBars += 2; s.wallSplits += 1; } },
   { id: 'prismpads', name: 'Prism Pads', needs: [{ any: ['frostpads'] }, { any: ['chargepads'] }, { any: ['firewall'] }],
@@ -329,6 +335,9 @@ export function computeStats(itemIds, active) {
 
 // ---- icons: 48x48 SVG drawn in white on a tag-coloured tile ----
 const G = {
+  pipefit: '<path d="M8 36V20a8 8 0 0 1 8-8h16" stroke="#fff" stroke-width="7" fill="none"/><circle cx="34" cy="12" r="7" fill="#fff"/><path d="M28 34l12 0M34 28v12" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
+  pressure: '<path d="M6 30h14l6-12 6 12h10" stroke="#fff" stroke-width="5" fill="none" stroke-linejoin="round"/><circle cx="26" cy="12" r="6" fill="#fff"/><path d="M34 38l8-4-8-4" fill="#fff"/>',
+  plumbing: '<path d="M10 40V28h28V16H10V6" stroke="#fff" stroke-width="6" fill="none" stroke-linejoin="round"/><circle cx="24" cy="28" r="4" fill="#FFC83D"/><circle cx="24" cy="16" r="4" fill="#FFC83D"/>',
   scaffold: '<rect x="6" y="30" width="36" height="8" rx="4" fill="#fff"/><path d="M12 30V14M36 30V14M12 14h24M12 22h24" stroke="#fff" stroke-width="3"/>',
   twinpads: '<rect x="4" y="6" width="7" height="14" rx="3" fill="#fff"/><rect x="4" y="28" width="7" height="14" rx="3" fill="#fff"/><rect x="37" y="6" width="7" height="14" rx="3" fill="#fff"/><rect x="37" y="28" width="7" height="14" rx="3" fill="#fff"/>',
   skypad: '<rect x="4" y="6" width="40" height="8" rx="4" fill="#fff"/><path d="M14 20l10 10 10-10" stroke="#fff" stroke-width="4" fill="none"/><circle cx="24" cy="38" r="5" fill="#fff"/>',
