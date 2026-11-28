@@ -1,5 +1,5 @@
 // Canvas renderer: arena, units, runes, fort, cannon and all the effects.
-import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, gateMult, traceRay } from './sim.js';
+import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, volleySize } from './sim.js';
 import { ITEM_BY_ID, glyphSvg, itemColor } from './items.js';
 
 export const PAL = {
@@ -546,6 +546,16 @@ function jag(pts) {
   return out;
 }
 
+function drawDanger(ctx, st, now) {
+  let low = 0;
+  for (const e of st.enemies) if (e.block && !e.dead && !e.orbit) low = Math.max(low, e.y + e.r);
+  const gap = DANGER_Y - low, near = gap < 50 ? 1 - Math.max(0, gap) / 50 : 0;
+  const a = 0.35 + near * (0.4 + 0.25 * Math.sin(now * 8));
+  ctx.strokeStyle = `rgba(255,70,90,${a})`; ctx.lineWidth = 3; ctx.setLineDash([12, 9]);
+  ctx.beginPath(); ctx.moveTo(LANE_L, DANGER_Y); ctx.lineTo(LANE_R, DANGER_Y); ctx.stroke(); ctx.setLineDash([]);
+  if (near > 0) { ctx.fillStyle = `rgba(255,70,90,${near * 0.12})`; ctx.fillRect(LANE_L, DANGER_Y - 40, LANE_R - LANE_L, 40); }
+}
+
 // ---------- main draw ----------
 export function draw(ctx, st, fx, now) {
   const s = st.run.stats;
@@ -554,6 +564,7 @@ export function draw(ctx, st, fx, now) {
   const T = THEMES[st.def.theme % THEMES.length];
   ctx.drawImage(background(st.def.theme % THEMES.length), 0, 0, W, H);
   drawObstacles(ctx, st, now);
+  if (st.turnMode) drawDanger(ctx, st, now);
   if (s.iceLine) drawIceLine(ctx, now);
   drawColumns(ctx, st, now);
 
@@ -577,6 +588,11 @@ export function draw(ctx, st, fx, now) {
 
   drawActives(ctx, st, now);
   drawCannon(ctx, st, now);
+  if (st.turnMode && st.phase === 'aim' && !st.result) {
+    const n = volleySize(st);
+    ctx.font = '22px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = PAL.navy;
+    ctx.strokeText('×' + n, st.cannon.x + 74, CANNON_Y + 12); ctx.fillStyle = '#FFE16B'; ctx.fillText('×' + n, st.cannon.x + 74, CANNON_Y + 12);
+  }
   if (st.t < st.twinUntil) { ctx.save(); ctx.globalAlpha = 0.6; const cx = st.cannon.x; st.cannon.x = W - cx; drawCannon(ctx, st, now); st.cannon.x = cx; ctx.restore(); }
   drawFx(ctx, fx);
   if (now) ambient(ctx, T, now);
@@ -1205,6 +1221,14 @@ function drawCannon(ctx, st, now) {
   // aiming guide: follows the real rules (bounces, portals, boost pads) and stops where the shot is stopped
   if (st.aiming) {
     const tr = traceRay(st, c.ang || 0);
+    if (st.turnMode && !st.puzzle) {
+      const keep = 2 + (st.run.stats.sight || 0);
+      let stub = 70;
+      if (tr.pts.length > keep) {
+        const a = tr.pts[keep - 1], b = tr.pts[keep];
+        if (a && b) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = Math.min(1, stub / L); tr.pts = tr.pts.slice(0, keep).concat([[a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]]); tr.end = 'open'; }
+      }
+    }
     ctx.fillStyle = 'rgba(255,255,255,.8)';
     let d = 0;
     for (let i = 1; i < tr.pts.length; i++) {

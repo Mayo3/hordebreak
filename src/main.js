@@ -1,6 +1,6 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
-  W, CANNON_Y, LEAK_Y, FORT_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
+  W, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
   advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
 import { draw, FX, THEMES, drawPreview, QUALITY } from './render.js';
@@ -52,7 +52,7 @@ stageEl.addEventListener('pointerdown', (e) => {
   // the cannon stays in the middle: hold anywhere to aim at your finger and fire
   drag = { id: e.pointerId, t0: performance.now(), x0: p.x, y0: p.y, moved: 0 };
   aimAt(p);
-  input.firing = true;
+  input.firing = false;
   if (st) st.aiming = true;
   try { stageEl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
   hideHint();
@@ -72,6 +72,7 @@ const endDrag = (e) => {
   // puzzles: release to fire one aimed shot, but not during the intro and not on a quick accidental tap
   const held = performance.now() - drag.t0;
   if (st && st.puzzle && mode === 'play' && st.t > 1.6 && (held > 180 || drag.moved > 14)) input.shoot = true;
+  else if (st && st.turnMode && st.phase === 'aim' && mode === 'play' && (held > 120 || drag.moved > 10)) input.shoot = true;
   drag = null; input.firing = false;
   if (st) st.aiming = false;
 };
@@ -294,7 +295,7 @@ function openMap(skipIntro) {
   $('mapSteps').innerHTML = Array.from({ length: STEPS }, (_, i) => `<i class="${i === STEPS - 1 ? 'boss ' : ''}${i < run.room ? 'done' : i === run.room ? 'cur' : ''}">${i < run.room ? '✓' : i === STEPS - 1 ? '♛' : i + 1}</i>`).join('');
   if (selDoor >= (run.doors || []).length) selDoor = 0;
   renderDoors();
-  $('mapCore').textContent = `+${Math.round((run.stats.timeBonus || 0) + (run.floorTime || 0))}s`;
+  $('mapCore').textContent = `${run.coreHp}/${run.coreMax}`;
   $('mapCoins').textContent = run.coins;
   $('mapKeys').textContent = run.keys || 0;
   $('mapLuck').textContent = run.luck || 0;
@@ -403,12 +404,12 @@ function roomWon() {
   }
   pendingChests = st.chests || 0;
   // leftover time turns into coins
-  const timeCoins = st.timeLimit ? Math.floor(Math.max(0, st.timeLeft) / 2) : 0;
+  const timeCoins = st.timeLimit && !st.turnMode ? Math.floor(Math.max(0, st.timeLeft) / 2) : 0;
   if (timeCoins) gainCoins(run, timeCoins);
-  const fast = st.timeLimit && st.timeLeft >= st.timeLimit * 0.5;
+  const fast = false;
   let fastText = '';
   if (fast) { const n = 6 + 2 * run.floor; gainCoins(run, n); fastText = `FAST CLEAR +${n}`; if (st.timeLeft >= st.timeLimit * 0.66 && Math.random() < 0.35 + 0.05 * (run.luck || 0)) { run.keys = (run.keys || 0) + 1; fastText += ' · +1 KEY'; } }
-  const statLine = st.timeLimit ? [fastText, `${Math.ceil(Math.max(0, st.timeLeft))}s left (+${timeCoins})`, `${st.maxBalls} balls`, st.bestCombo ? `best combo ×${st.bestCombo}` : ''].filter(Boolean).join(' · ') : '';
+  const statLine = st.turnMode ? [`${st.turn} volleys`, st.hurtTurns ? '' : 'NO HEARTS LOST', `${st.maxBalls} balls`, st.bestCombo ? `best combo ×${st.bestCombo}` : ''].filter(Boolean).join(' · ') : '';
   const rw = run.cur && run.cur.reward;
   let rwText = '';
   pendingDraft = null;
@@ -528,7 +529,16 @@ function saveKillsLive() {
 let lastCore = -1, lastCoins = -1, lastKeys = -1, lastSurgeReady = false, lastActive = null;
 function updateHud(force) {
   if (!run) return;
-  if (st && st.timeLimit) {
+  if (st && st.turnMode) {
+    const pct = Math.max(0, Math.min(100, (run.coreHp / run.coreMax) * 100));
+    $('coreFill').style.width = pct + '%'; $('coreLag').style.width = pct + '%';
+    const key = run.coreHp * 1000 + run.coreMax * 10 + st.turn;
+    if (key !== lastCore || force) {
+      $('coreTxt').textContent = `${run.coreHp}/${run.coreMax} · TURN ${Math.max(1, st.turn + (st.phase === 'aim' ? 1 : 0))}`;
+      lastCore = key;
+    }
+    $('core').classList.toggle('low', run.coreHp <= 1);
+  } else if (st && st.timeLimit) {
     // the room timer
     const left = Math.max(0, st.timeLeft), pct = Math.min(100, (left / st.timeLimit) * 100);
     $('coreFill').style.width = pct + '%';
@@ -568,7 +578,7 @@ function updateHud(force) {
 const STAT_ROWS = [
   ['dmg', 'Damage per hit', '<path d="M4 20l6-6M14 4h6v6L9 21l-6-6z" fill="#FF9A7A"/>', (s) => (s.unitHp * s.siege / 1.5 + s.blockDmg).toFixed(1)],
   ['balls', 'Balls on screen', '<circle cx="8" cy="14" r="5" fill="#7CFFD0"/><circle cx="16" cy="9" r="4" fill="#7CFFD0"/><circle cx="17" cy="18" r="3" fill="#7CFFD0"/>', () => String(st && st.players ? st.players.length : 0)],
-  ['time', 'Bonus time per room', '<circle cx="12" cy="13" r="8" fill="none" stroke="#FFB0C8" stroke-width="2.5"/><path d="M12 13V8M9 2h6" stroke="#FFB0C8" stroke-width="2.5"/>', (s, r) => '+' + Math.round((s.timeBonus || 0) + (r.floorTime || 0)) + 's'],
+  ['time', 'Hearts', '<path d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z" fill="#FFB0C8"/>', (s, r) => r.coreHp + '/' + r.coreMax],
   ['rate', 'Fire rate', '<path d="M13 2L4 14h7l-2 8 9-12h-7z" fill="#FFE36B"/>', (s) => (s.fireRate * s.shots).toFixed(1)],
   ['hp', 'Ball power', '<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="#7FE3FF"/>', (s) => String(s.unitHp)],
   ['spd', 'Speed', '<path d="M3 17l6-5-6-5M11 17l6-5-6-5" stroke="#8FE8FF" stroke-width="3" fill="none"/>', (s) => (s.speed / 215).toFixed(2)],
@@ -972,7 +982,12 @@ function handleEventList(s, live) {
       case 'column': fx.addShake(7); fx.burst(e.x, 600, C.storm, 14, 260, 5, 0.5); if (live) { sfx.zap(); sfx.boom(); vibrate(30); } break;
       case 'burst': fx.addShake(4); break;
       case 'lucky': fx.text(e.x, e.y - 24, 'LUCKY!', '#5CFF9D', 22); break;
-      case 'secondwind': if (live) banner('SECOND WIND', '+10 SECONDS', 'Saved once per run', 'boss', 1400); break;
+      case 'secondwind': if (live) banner('SECOND WIND', 'STILL STANDING', 'Saved once per run', 'boss', 1400); break;
+      case 'breach': fx.burst(e.x, DANGER_Y, '#FF5A6A', 12, 200, 5, 0.5); fx.ring(e.x, DANGER_Y, 40, '#FF5A6A', 0.35, 5); break;
+      case 'heartLost': if (live) { fx.addShake(10); sfx.leak(); vibrate(60); fx.text(W / 2, DANGER_Y - 30, `-${e.n} HEART${e.n > 1 ? 'S' : ''}`, '#FF5A6A', 30, 0.9); restartAnim($('core'), 'hit'); } break;
+      case 'volley': if (live) sfx.shot(); break;
+      case 'turn': if (live && e.step > 0) sfx.block(); break;
+      case 'pushBack': fx.text(e.x, e.y - 20, 'PUSH BACK', '#7FE0FF', 18, 0.6); break;
       case 'secondwindX': if (live) { toast('<div class="t-k">SECOND WIND</div><div class="t-t" style="color:#5CFF9D">STILL STANDING!</div>', 2000); sfx.heal(); fx.flash = 0.6; } break;
       case 'fortHit':
         fx.burst(e.x, FORT_Y, C.white, e.big ? 12 : 2, e.big ? 220 : 120, 4, 0.35);
@@ -1067,7 +1082,7 @@ function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch {
 
 // ---------- loop ----------
 const DT = 1 / 60;
-let acc = 0, lastT = performance.now(), menuT = 0;
+let acc = 0, lastT = performance.now(), menuT = 0, keyShot = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const real = Math.min(0.1, (now - lastT) / 1000);
@@ -1080,7 +1095,7 @@ function frame(now) {
     d.aim += (autoAim(d.st) - d.aim) * 0.08;
     acc += real;
     let n = 0;
-    while (acc >= DT && n++ < 4) { acc -= DT; step(d.st, DT, { aimX: d.aim, firing: true, surge: d.st.surge >= 1 }); handleEvents(d.st, false); }
+    while (acc >= DT && n++ < 4) { acc -= DT; step(d.st, DT, { angle: Math.sin(d.st.turn * 1.9 + 0.4) * 0.95, shoot: d.st.phase === 'aim' && d.st.aimT > 0.8, surge: d.st.surge >= 1 }); handleEvents(d.st, false); }
     if (n >= 4) acc = 0;
     if (d.st.result && d.st.endT > 1.5) nextDemoRoom();
     fx.update(real);
@@ -1093,17 +1108,21 @@ function frame(now) {
     const kl = keys.has('KeyZ') || keys.has('ArrowLeft') || keys.has('KeyA'), kr = keys.has('KeyX') || keys.has('ArrowRight') || keys.has('KeyD');
     if (kl) input.angle = Math.max(-1.48, (input.angle || 0) - 1.6 * real);
     if (kr) input.angle = Math.min(1.48, (input.angle || 0) + 1.6 * real);
-    st.aiming = !!drag || kl || kr || !!st.puzzle;
-    const inp = { aimX: input.aimX, angle: input.angle, firing: !st.puzzle, shoot: input.shoot, surge: input.surge };
-    acc += real * timeScale;
+    st.aiming = !!drag || kl || kr || !!st.puzzle || (st.turnMode && st.phase === 'aim');
+    if (st.turnMode && st.phase === 'aim' && kbFire && !keyShot) { input.shoot = true; keyShot = true; }
+    if (!kbFire) keyShot = false;
+    const inp = { aimX: input.aimX, angle: input.angle, firing: false, shoot: input.shoot, surge: input.surge };
+    // long volleys play faster so you are not kept waiting
+    const ff = st.turnMode && st.phase !== 'aim' ? (st.volleyT > 9 ? 3 : st.volleyT > 4.5 ? 2 : 1) : 1;
+    acc += real * timeScale * ff;
     let n = 0;
-    while (acc >= DT && n++ < 5) {
+    while (acc >= DT && n++ < 5 * ff) {
       acc -= DT;
       step(st, DT, inp);
       inp.surge = false; input.surge = false; inp.shoot = false; input.shoot = false;
       handleEvents(st, true);
     }
-    if (n >= 5) acc = 0;
+    if (n >= 5 * ff) acc = 0;
     if (st.result && !endTimer) endTimer = 0.0001;
     if (endTimer && mode === 'play') {
       endTimer += real;

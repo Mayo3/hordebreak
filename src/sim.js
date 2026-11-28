@@ -7,6 +7,13 @@ export const W = 540, H = 960;
 export const LANE_L = 26, LANE_R = 514;
 export const FORT_Y = 168;      // bottom edge of the fort: soldiers that reach it hit it
 export const CANNON_Y = 856;
+// turn-based rooms: aim with no rush, release a volley, then the blocks step down
+export const DANGER_Y = 612;     // a block that reaches this line costs a heart
+export const TURN_STEP = 22;     // how far blocks move down after each volley
+export const ROW_H = 44;         // vertical spacing of block rows
+const VOLLEY_RATE = 12;          // shots per second inside a volley
+const VOLLEY_BASE = 10;          // shots per volley at the base fire rate
+const VOLLEY_CAP = 16;           // a volley never lasts longer than this (sim seconds)
 export const LEAK_Y = 902;      // enemies past this line hurt the Core
 export const ICE_Y = 700;       // Ice Wall line
 
@@ -293,8 +300,9 @@ function makeBlockField(st) {
   const base = blockBaseHp(def) * (s.crack || 1) * (tutorial ? 0.6 : def.floor === 0 ? 0.85 : 1);
   st.blockPattern = pat;
   let heart = def.floor >= 5 && L() < 0.6;
+  cells = cells.filter(([, r]) => r <= 5);
   for (const [c, r] of cells) {
-    const x = BX0 + c * BCELL, y = BY0 + r * BCELL;
+    const x = BX0 + c * BCELL, y = BY0 + r * ROW_H;
     if (st.obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < (o.w ? Math.max(o.w, o.h) / 2 : o.r || 20) + 26)) continue;
     let kind = pickBlockKind(st, L);
     if (heart) { kind = 'heart'; heart = false; }
@@ -323,7 +331,7 @@ function createRun(seed, opts) {
     seed, rand: makeRng(seed), floor: 0, room: 0, floorsMax, pool,
     bossOrder: FLOORS.map((f) => f.bosses[Math.floor(bossR() * f.bosses.length)]),
     curses: rollCurses(seed), side: 0,
-    coreHp: 12, coreMax: 12, coins: 0, coinFrac: 0,
+    coreHp: 5, coreMax: 5, coins: 0, coinFrac: 0,
     items: [], board: [null, null, null, null, null, null, null, null, null],
     stats: computeStats([]), totalKills: 0, vampAcc: 0, shopRerolls: 0,
     luck: 0, keys: 0, bonus: { dmg: 0, rate: 0, spd: 0 }, active: 'a_banner', activeCharge: 0.5, secondWindUsed: false, floorLeaks: 0, setsDone: [], synergies: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
@@ -1295,6 +1303,7 @@ export function newStage(run) {
   for (const o of st.obstacles) if (o.kind === 'bouncer') { o.w = Math.min(260, o.w * (run.stats.barWidth || 1)); if (run.stats.slideBars) { o.slideBx = o.x; o.slidePh = st.L() * 6.28; } }
   st.timeLimit = st.timeLeft = roomTime(def, run.stats) + (run.floorTime || 0);
   st.maxBalls = 0; st.blocksBroken = 0;
+  st.turnMode = true; st.phase = 'aim'; st.turn = 0; st.aimT = 0; st.volleyT = 0; st.advanced = 0; st.hurtTurns = 0;
   if (def.type === 'boss') { applyDefenses(st, BOSSES[def.boss].phases[0].enter || []); st.blocksTotal = 0; }
   else {
     st.noFort = true; st.fort.w = 0; st.fort.hp = st.fort.maxHp = 1e9; st.topPad = makeTopPad(st);
@@ -1392,14 +1401,14 @@ function useActive(st) {
     ev(st, { t: 'meteor', x, y });
   } else if (id === 'a_timestop') {
     for (const o of st.enemies) o.freezeUntil = st.t + 5;
-    st.timeFreezeUntil = st.t + 5;
+    st.timeFreezeUntil = st.t + 5; st.skipAdvance = true;
     ev(st, { t: 'freeze' });
-  } else if (id === 'a_overdrive') st.overdriveUntil = st.t + 4;
+  } else if (id === 'a_overdrive') { if (st.turnMode && st.phase === 'aim') st.bigVolley = 3; else st.overdriveUntil = st.t + 4; }
   else if (id === 'a_blackhole') { const e = densest(st); st.holes.push({ x: e ? e.x : W / 2, y: e ? Math.min(e.y, 650) : 450, t: 3, tick: 0 }); }
   else if (id === 'a_runesurge') st.superUntil = st.t + 5;
   else if (id === 'a_barrage') for (let k = 0; k < 7; k++) st.bombs.push({ x: LANE_L + 40 + k * 68, y: 600 + (k % 2) * 140, t: 0.5 + k * 0.08 });
   else if (id === 'a_twin') st.twinUntil = st.t + 6;
-  else if (id === 'a_repair') { st.timeLeft += 6; ev(st, { t: 'timePlus', n: 6, x: W / 2, y: 500 }); }
+  else if (id === 'a_repair') { const run = st.run; if (run.coreHp < run.coreMax) run.coreHp++; ev(st, { t: 'heal' }); }
   else if (id === 'a_goldrush') st.goldUntil = st.t + 6;
 }
 
@@ -1430,7 +1439,7 @@ function fireRate(st) {
   const s = st.run.stats, run = st.run;
   let r = s.fireRate;
   if (s.bloodlust) r *= 1 + Math.min(s.bloodCap, 0.02 * st.kills * s.bloodlust);
-  const late = st.timeLimit && st.timeLeft <= 10;
+  const late = st.turnMode ? run.coreHp <= 1 : st.timeLimit && st.timeLeft <= 10;
   if (s.glassGod && late) r *= 3;
   if (s.lastStand && late) r *= 1.5;
   if (s.overclock && late) r *= 2;
@@ -1443,7 +1452,7 @@ function volley(st, cx, y, golden = false) {
   const s = st.run.stats, R = st.R;
   for (let k = 0; k < s.shots; k++) {
     const ang = st.cannon.ang + (k - (s.shots - 1) / 2) * s.spread * 2 + (R() - 0.5) * 0.05;
-    const hp = s.unitHp + (s.vetChance && R() < s.vetChance ? 2 : 0) + (s.glassGod && st.timeLimit && st.timeLeft <= 10 ? 2 : 0);
+    const hp = s.unitHp + (s.vetChance && R() < s.vetChance ? 2 : 0) + (s.glassGod && st.run.coreHp <= 1 ? 2 : 0);
     mkPlayer(st, cx + (k - (s.shots - 1) / 2) * 10, y, hp, { ang, force: true, golden });
   }
 }
@@ -2028,7 +2037,75 @@ function collectPickup(st, p) {
 }
 
 // ---------------- step ----------------
+// ---------------- turns ----------------
+export function volleySize(st) {
+  const s = st.run.stats, run = st.run;
+  let r = fireRate(st) / 4.5;
+  if (s.overclock && st.turn % 3 === 2) r *= 2;
+  if (s.lastStand && run.coreHp <= 1) r *= 1.5;
+  if (s.glassGod && run.coreHp <= 1) r *= 3;
+  return Math.max(3, Math.round(VOLLEY_BASE * r * (st.bigVolley || 1)));
+}
+function aimPhase(st, dt, input) {
+  st.aimT += dt;
+  st.cannon.x = CANNON_X;
+  if (typeof input.angle === 'number') st.cannon.ang = clamp(input.angle, -1.48, 1.48);
+  st.cannon.recoil = Math.max(0, st.cannon.recoil - dt * 9);
+  st.fort.flash = Math.max(0, st.fort.flash - dt * 6);
+  if (input.surge && st.surge >= 1) { st.surge = 0; useActive(st); }
+  if (input.shoot) st.queuedShot = true;
+  if (st.queuedShot && st.aimT > 0.2) { st.queuedShot = false; startVolley(st); }
+}
+function startVolley(st) {
+  st.phase = 'fire'; st.turn++;
+  st.volleyAng = st.cannon.ang;
+  st.toFire = volleySize(st); st.bigVolley = 1;
+  st.volleyT = 0; st.shotTimer = 0;
+  ev(st, { t: 'volley', n: st.toFire });
+}
+// all balls are gone: the blocks step down; anything that reaches the line costs a heart
+function endVolley(st) {
+  const run = st.run, s = run.stats;
+  st.phase = 'aim'; st.aimT = 0;
+  const grace = s.graceTurns + (st.def.floor === 0 && st.def.room === 0 ? 1 : 0);
+  const stepY = st.skipAdvance || st.turn <= grace ? 0 : TURN_STEP * s.stepMul * (st.stepBoost || 1);
+  st.skipAdvance = false; st.stepBoost = 1;
+  st.advanced += stepY;
+  let breached = 0;
+  for (const e of st.enemies) {
+    if (e.dead || !e.block || e.orbit) continue;
+    e.y += stepY; if (e.by !== undefined) e.by += stepY;
+    if (e.block === 'regrow' && st.t - (e.hit || -9) > 1) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.25);
+    if (e.block === 'shift') {
+      const nx = BX0 + Math.floor(st.R() * BCOLS) * BCELL, ny = BY0 + st.advanced + Math.floor(st.R() * 6) * ROW_H;
+      if (ny + e.r < DANGER_Y - 30 && !st.enemies.some((o) => o !== e && !o.dead && Math.hypot(o.x - nx, o.y - ny) < 40)) { ev(st, { t: 'blink', x: e.x, y: e.y, x2: nx, y2: ny }); e.x = nx; e.y = ny; }
+    }
+    if (e.y + e.r >= DANGER_Y) { e.dead = true; breached++; ev(st, { t: 'breach', x: e.x, y: e.y }); }
+  }
+  if (breached) {
+    st.enemies = st.enemies.filter((e) => !e.dead);
+    const lost = breached >= 5 ? 2 : 1;
+    run.coreHp -= lost; run.floorLeaks++; st.hurtTurns++; st.dmgTaken += lost;
+    ev(st, { t: 'heartLost', n: lost });
+    if (run.coreHp <= 0 && s.secondWind && !run.secondWindUsed) { run.secondWindUsed = true; run.coreHp = 1; ev(st, { t: 'secondwind' }); }
+  }
+  if (run.coreHp <= 0) { run.coreHp = 0; st.result = 'lose'; ev(st, { t: 'coreDown' }); return; }
+  if (st.noFort && !st.enemies.some((e) => e.block && !e.dead)) { st.fort.hp = 0; st.result = 'win'; ev(st, { t: 'fortDown' }); return; }
+  if (st.def.boss) bossTurn(st);
+  ev(st, { t: 'turn', n: st.turn, step: stepY });
+}
+// pushes every block back up (Vampire Fang, Time Thief)
+function pushBack(st, dy) {
+  for (const e of st.enemies) if (!e.dead && e.block && !e.orbit) { e.y = Math.max(BY0 - 10, e.y - dy); if (e.by !== undefined) e.by = e.y; }
+  st.advanced = Math.max(0, st.advanced - dy);
+}
+function bossTurn(st) { void st; }
+
 export function step(st, dt, input) {
+  if (st.turnMode && !st.result && st.phase === 'aim') {
+    aimPhase(st, dt, input);
+    if (st.phase === 'aim') return;
+  }
   st.t += dt;
   const run = st.run, s = run.stats, R = st.R;
   for (const g of st.gates) { g.flash = Math.max(0, g.flash - dt * 4); g.pulse = Math.max(0, g.pulse - dt * 6); }
@@ -2047,8 +2124,16 @@ export function step(st, dt, input) {
   st.cannon.x = CANNON_X;
   const want = typeof input.angle === 'number' ? input.angle : Math.atan2((input.aimX ?? CANNON_X) - CANNON_X, CANNON_Y - (st.aimY || 300));
   const ta = clamp(want, -1.48, 1.48);
-  st.cannon.ang += clamp(ta - st.cannon.ang, -5 * dt, 5 * dt);
-  if (st.puzzle) { if (input.shoot && !st.result) { st.cannon.ang = ta; fire(st); } }
+  if (!st.turnMode) st.cannon.ang += clamp(ta - st.cannon.ang, -5 * dt, 5 * dt);
+  if (st.turnMode) {
+    st.volleyT += dt;
+    if (st.phase === 'fire') {
+      st.shotTimer -= dt;
+      let guard = 0;
+      while (st.shotTimer <= 0 && st.toFire > 0 && guard++ < 4) { st.cannon.ang = st.volleyAng; fire(st); st.toFire--; st.shotTimer += 1 / VOLLEY_RATE; }
+      if (st.toFire <= 0) st.phase = 'flight';
+    }
+  } else if (st.puzzle) { if (input.shoot && !st.result) { st.cannon.ang = ta; fire(st); } }
   else if (input.firing && st.t >= st.stunUntil && !(st.t < (st.transformUntil || 0))) {
     st.shotTimer -= dt;
     let guard = 0;
@@ -2149,7 +2234,7 @@ export function step(st, dt, input) {
   if (!st.puzzle && st.timeLimit) {
     updateBlocks(st, dt);
     const frozen = st.t < (st.transformUntil || 0) || st.t < (st.timeFreezeUntil || 0) || st.t < 1;
-    if (!frozen) st.timeLeft -= dt;
+    if (!frozen && !st.turnMode) st.timeLeft -= dt;
     st.maxBalls = Math.max(st.maxBalls, st.players.length);
     if (st.timeLeft <= 0 && !st.result) {
       if (s.secondWind && !run.secondWindUsed) { run.secondWindUsed = true; st.timeLeft += 10; ev(st, { t: 'secondwind' }); }
@@ -2364,6 +2449,10 @@ export function step(st, dt, input) {
   if (st.enemies.some((e) => e.dead)) st.enemies = st.enemies.filter((e) => !e.dead);
 
   if (st.noFort && st.blocksTotal && !st.result && !st.enemies.some((e) => e.block && !e.dead)) fort.hp = 0;
+  if (st.turnMode && st.phase === 'flight' && fort.hp > 0 && run.coreHp > 0) {
+    if (st.volleyT > VOLLEY_CAP) { for (const u of st.players) if (!u.dead) { u.dead = true; ev(st, { t: 'pop', x: u.x, y: u.y }); } st.players = []; }
+    if (!st.players.length && !st.holes.length && !st.bombs.length) endVolley(st);
+  }
   if (fort.hp <= 0) {
     st.result = 'win';
     for (const e of st.enemies) ev(st, { t: 'edie', x: e.x, y: e.y, r: e.r, type: e.type, cause: 'end' });
@@ -2450,7 +2539,7 @@ function updateBlocks(st, dt) {
     if (e.dead || !e.block) continue;
     e.hitFlash = Math.max(0, (e.hitFlash || 0) - dt);
     if ((e.block === 'regrow' || heart || e.regen || st.regenAll) && st.t - (e.hit || 0) > 2.5 && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * (e.block === 'regrow' || e.regen ? 0.12 : 0.04) * dt);
-    if (e.block === 'shift') {
+    if (e.block === 'shift' && !st.turnMode) {
       e.shiftT = (e.shiftT === undefined ? 3 + R() * 2 : e.shiftT) - dt;
       if (e.shiftT <= 0) {
         e.shiftT = 4;
@@ -2486,8 +2575,8 @@ function blockDied(st, e, cause) {
   if (e.block === 'explosive') explode(st, e.x, e.y, 75, Math.max(4, e.maxHp * 0.6), 'blast');
   if (e.block === 'splitter' && !e.small) for (const k of [-1, 1]) mkBlock(st, 'stone', e.x + k * 13, e.y, e.maxHp * 0.35, { r: 13, small: true });
   if (s.shrapnel) for (let k = 0; k < 3; k++) mkPlayer(st, e.x, e.y, 1, { mini: true, depth: 9, sp: s.speed * 1.2, ang: Math.PI + (k - 1) * 0.6 });
-  if (s.timeThief) { st.thiefAcc = (st.thiefAcc || 0) + 1; if (st.thiefAcc >= 10) { st.thiefAcc = 0; st.timeLeft += 1; ev(st, { t: 'timePlus', n: 1, x: e.x, y: e.y }); } }
-  if (s.vampire) { run.vampAcc = (run.vampAcc || 0) + s.vampire; if (run.vampAcc >= 30) { run.vampAcc -= 30; st.timeLeft += 1; ev(st, { t: 'timePlus', n: 1, x: e.x, y: e.y }); } }
+  if (s.timeThief) { st.thiefAcc = (st.thiefAcc || 0) + 1; if (st.thiefAcc >= 15) { st.thiefAcc = 0; pushBack(st, 8); ev(st, { t: 'pushBack', x: e.x, y: e.y }); } }
+  if (s.vampire) { run.vampAcc = (run.vampAcc || 0) + s.vampire; if (run.vampAcc >= 30) { run.vampAcc -= 30; pushBack(st, TURN_STEP); ev(st, { t: 'pushBack', x: e.x, y: e.y }); } }
   if (s.wildfire && cause === 'fire') explode(st, e.x, e.y, s.burnRadius * 0.8, s.burnDmg * 2, 'fire2');
   void cause;
 }
