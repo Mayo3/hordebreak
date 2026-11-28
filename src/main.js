@@ -4,7 +4,7 @@ import {
   advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
 import { draw, FX, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
-import { initAudio, sfx, setMuted, isMuted } from './audio.js';
+import { initAudio, sfx, setMuted, isMuted, music } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const stageEl = $('stage'), canvas = $('game'), ctx = canvas.getContext('2d');
@@ -102,6 +102,7 @@ function hud(on) { $('hud').classList.toggle('hidden', !on); $('bottomHud').clas
 
 function titleScreen() {
   mode = 'title';
+  music.play('title');
   $('frame').style.background = '';
   hud(false);
   const stats = [];
@@ -367,6 +368,7 @@ function finishRoom() {
 // ---------- combat ----------
 function startStage() {
   st = newStage(run);
+  music.play(st.def.boss ? 'boss' : 'floor', { seed: run.floor + 1 });
   fx = new FX();
   input.aimX = W / 2; input.angle = 0; input.firing = false; input.surge = false; drag = null;
   timeScale = 1; slowT = 0; endTimer = 0; loseSlowDone = false;
@@ -867,6 +869,7 @@ $('leaveShopBtn').onclick = () => { renderStrip(); finishRoom(); };
 
 // ---------- end ----------
 function endRun(won, quit = false) {
+  music.play('menu');
   const normal = run.kind === 'normal';
   const reachedFloor = Math.min(run.floorsMax, run.floor + (won ? 0 : 1));
   if (normal) {
@@ -967,7 +970,7 @@ function handleEventList(s, live) {
       case 'shot': if (live) sfx.shot(); fx.burst(e.x, e.y - 10, C.mint, 2, 80, 3, 0.25); break;
       case 'gate': if (live) sfx.gate(); if (Math.random() < 0.35) fx.burst(e.x, e.y, e.div ? C.coral : C.blue, 2, 90, 3, 0.3); break;
       case 'pdie': fx.burst(e.x, e.y, e.burn ? C.fire : e.frost ? C.ice : C.mint, 4, 110, 3.5, 0.4); if (live) sfx.pop(); break;
-      case 'edie': if (e.block) { const [b1, b2] = blockColors(e.block); fx.chunks(e.x, e.y, b1, b2, e.cause === 'end' ? 5 : 7); fx.burst(e.x, e.y, '#FFFFFF', 3, 140, 3, 0.25); if (live) sfx.pop(); break; }
+      case 'edie': if (e.block) { const [b1, b2] = blockColors(e.block); fx.chunks(e.x, e.y, b1, b2, e.cause === 'end' ? 5 : 7); fx.burst(e.x, e.y, '#FFFFFF', 3, 140, 3, 0.25); if (live) sfx.pop(e.block); break; }
         fx.burst(e.x, e.y, e.type === 'warded' ? C.storm : C.coral, e.cause === 'end' ? 8 : 5, e.cause === 'end' ? 240 : 120, 4, 0.45); if (live) sfx.pop(); break;
       case 'clash': if (live) sfx.clash(); break;
       case 'boom': {
@@ -982,7 +985,7 @@ function handleEventList(s, live) {
       case 'comboMile': if (live) { fx.text(W - 86, 260, `×${e.n}!`, '#FF7AD9', 30, 0.8); if (e.n % 100 === 0) sfx.coin(); } break;
       case 'timePlus': fx.text(e.x || 270, (e.y || 500) - 10, `+${e.n}s`, '#FFB0C8', 22); break;
       case 'timeUp': if (live) banner('TIME', "TIME'S UP!", 'The run is over', 'boss', 1600); break;
-      case 'blockHit': if (live && Math.random() < 0.35) sfx.pop(); break;
+      case 'blockHit': if (live) sfx.hit(e.mat); break;
       case 'ping': fx.burst(e.x, e.y, '#E6EAFF', 2, 80, 2, 0.15); break;
       case 'blink': fx.burst(e.x, e.y, '#C98CFF', 6, 90, 3, 0.3); fx.burst(e.x2, e.y2, '#C98CFF', 6, 90, 3, 0.3); break;
       case 'swallow': fx.burst(e.x, e.y, '#9A5CFF', 4, 60, 3, 0.3); break;
@@ -991,7 +994,7 @@ function handleEventList(s, live) {
       case 'ceil': break;
       case 'mazeRing': if (!QUALITY.low || Math.random() < 0.4) fx.text(e.x, e.y - 14, '×' + e.n, '#FFE16B', 15, 0.4); if (Math.random() < 0.4) fx.burst(e.x, e.y, '#FFC83D', 3, 80, 3, 0.25); if (live) sfx.ring(st ? (st.mazeMade || 0) >> 2 : 0); break;
       case 'mazeIn': if (Math.random() < 0.5) fx.ring(e.x, e.y, 22, '#FFC83D', 0.2, 3); break;
-      case 'barHit': fx.burst(e.x, e.y, '#7CFFD0', 3, 90, 3, 0.25); if (live && Math.random() < 0.3) sfx.gate(); break;
+      case 'barHit': fx.burst(e.x, e.y, '#7CFFD0', 3, 90, 3, 0.25); if (live) sfx.pad(); break;
       case 'floorBounce': fx.burst(e.x, e.y, '#FFFFFF', 2, 60, 2.5, 0.2); break;
       case 'combo': {
         const c = COMBOS.find((q) => q.id === e.id);
@@ -1011,7 +1014,8 @@ function handleEventList(s, live) {
       case 'breach': fx.burst(e.x, DANGER_Y, '#FF5A6A', 12, 200, 5, 0.5); fx.ring(e.x, DANGER_Y, 40, '#FF5A6A', 0.35, 5); break;
       case 'heartLost': if (live) { fx.addShake(10); sfx.leak(); vibrate(60); fx.text(W / 2, DANGER_Y - 30, `-${e.n} HEART${e.n > 1 ? 'S' : ''}`, '#FF5A6A', 30, 0.9); restartAnim($('core'), 'hit'); } break;
       case 'volley': if (live) sfx.shot(); break;
-      case 'fieldClear': if (live) { fx.text(W / 2, 470, 'FIELD CLEAR!', '#FFE16B', 34, 1.2); fx.text(W / 2, 512, `+${e.n} COINS`, '#FFC83D', 22, 1.2); fx.confettiBurst && e.k === 1 && fx.confettiBurst(); sfx.set(); vibrate(25); } break;
+      case 'fieldClear': if (live) { fx.text(W / 2, 470, 'FIELD CLEAR!', '#FFE16B', 34, 1.2); fx.text(W / 2, 512, `+${e.n} COINS`, '#FFC83D', 22, 1.2); fx.confettiBurst && e.k === 1 && fx.confettiBurst(); sfx.fieldClear(); vibrate(25); } break;
+      case 'newRow': if (live) sfx.row(); break;
       case 'slam': if (live) { fx.addShake(14); sfx.shock(); vibrate(40); } break;
       case 'bossHeal': fx.text(st ? st.fort.x : W / 2, FORT_Y + 40, '+' + e.n, '#5CFF9D', 26, 0.8); if (live) sfx.heal(); break;
       case 'intent': if (live && e.k !== 'slam') sfx.warn(); break;
@@ -1087,7 +1091,7 @@ function handleEventList(s, live) {
       case 'portal': fx.ring(e.x, e.y, 34, '#7FD0FF', 0.25, 4); fx.ring(e.x2, e.y2, 34, '#FFB347', 0.25, 4); if (live && Math.random() < 0.3) sfx.zap(); break;
       case 'switch': fx.ring(e.x, e.y, 60, '#35E0B8', 0.4, 6); fx.text(e.x, e.y - 26, 'DOOR OPEN!', '#35E0B8', 20); if (live) { sfx.block(); sfx.coin(); } break;
       case 'absorb': fx.burst(e.x, e.y, '#8E97AA', 3, 60, 2.5, 0.3); break;
-      case 'padHit': st && (st.padFlash = st.padFlash || {}, st.padFlash[e.top ? 'T' : e.left ? 'L' : 'R'] = performance.now() / 1000 + 0.12); if (live && Math.random() < 0.3) sfx.gate(); break;
+      case 'padHit': st && (st.padFlash = st.padFlash || {}, st.padFlash[e.top ? 'T' : e.left ? 'L' : 'R'] = performance.now() / 1000 + 0.12); if (live) sfx.pad(); break;
       case 'arena': fx.flash = 0.6; fx.addShake(14); if (live) sfx.shock(); break;
       case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
       case 'crate': {
@@ -1111,7 +1115,7 @@ function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch {
 
 // ---------- loop ----------
 const DT = 1 / 60;
-let acc = 0, lastT = performance.now(), menuT = 0, keyShot = false;
+let acc = 0, lastT = performance.now(), menuT = 0, keyShot = false, musicT = 0;
 // adaptive resolution: if frames run long for a while the canvas renders a bit smaller;
 // it climbs back only while aiming, after a calm stretch, so it never jumps mid-volley
 let ema = 16.7, slowFor = 0, calmFor = 0;
@@ -1179,6 +1183,11 @@ function frame(now) {
       }
     }
     updateHud();
+    if (st.creep && (musicT += real) > 0.5) {
+      musicT = 0;
+      let low = 0; for (const e of st.enemies) if (e.block && !e.dead) low = Math.max(low, e.y);
+      music.setIntensity(Math.min(1, st.players.length / 160 + (low > DANGER_Y - 140 ? 0.5 : 0) + (st.def.boss ? 0.3 : 0)));
+    }
   }
   // menus sit on top of a still picture of the room: after a short settle we stop redrawing it,
   // so the tablet only has to composite the menu (this was the menu and transition lag)

@@ -2714,7 +2714,7 @@ function blockHit(st, u, e, c) {
   st.combo = st.t - (st.comboT || -9) < 1.2 ? (st.combo || 0) + 1 : 1; st.comboT = st.t;
   if (st.combo > (st.bestCombo || 0)) st.bestCombo = st.combo;
   if (st.combo % 50 === 0) ev(st, { t: 'comboMile', n: st.combo });
-  if (st.blockHits % 3 === 0) ev(st, { t: 'blockHit', x: e.x, y: e.y });
+  if (st.blockHits % 3 === 0) ev(st, { t: 'blockHit', x: e.x, y: e.y, mat: e.block });
   return false;
 }
 export function blockDamage(st, u, e) {
