@@ -599,6 +599,14 @@ export function makeMaze(st, x, y, rings, mid) {
     if (ax === bx && !o.rings.some((g) => Math.abs(g.s - (cum[k] + cum[k + 1]) / 2) < 20)) o.rings.push({ s: (cum[k] + cum[k + 1]) / 2, x: ax, y: (ay + by) / 2, flash: 0 });
   }
   o.rings.sort((a, b) => a.s - b.s);
+  // later floors: some rings do more than copy (fire, ice, lightning, gold), and now and then one triples
+  const f = st.def.floor;
+  for (const g of o.rings) {
+    g.type = 'x2';
+    const q = st.L();
+    if (f >= 1 && q < 0.12 + 0.04 * f) g.type = ['fire', 'ice', 'storm', 'gold'][Math.floor(st.L() * 4)];
+    else if (f >= 2 && q > 0.93) g.type = 'x3';
+  }
   return o;
 }
 export function mazePoint(o, d) {
@@ -617,7 +625,11 @@ function mazeRide(st, u, dt) {
     const g = o.rings[k];
     if (prev < g.s && z.d >= g.s && z.d > 0) {
       g.flash = 1;
-      const copies = 1 + s.mazeAll + (k === 0 ? s.mazeFirst : 0);
+      if (g.type === 'fire') u.burn = true;
+      else if (g.type === 'ice') u.frost = true;
+      else if (g.type === 'storm') u.charged = true;
+      else if (g.type === 'gold') { st.mazeGold = (st.mazeGold || 0) + 1; if (st.mazeGold % 25 === 0 && (st.mazeCoins || 0) < 6) { st.mazeCoins = (st.mazeCoins || 0) + 1; st.coins += gainCoins(st.run, 1); ev(st, { t: 'coin', x: g.x, y: g.y, n: 1 }); } }
+      const copies = 1 + s.mazeAll + (k === 0 ? s.mazeFirst : 0) + (g.type === 'x3' ? 1 : 0);
       let made = 0;
       for (let c = 0; c < copies; c++) {
         const b = copySoldier(st, u, u.x, u.y);

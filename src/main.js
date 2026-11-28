@@ -380,9 +380,15 @@ function startStage() {
   if (st.blocksTotal) {
     save.blockTips = save.blockTips || [];
     const kinds = [...new Set(st.enemies.filter((e) => e.block).map((e) => e.block))].filter((k) => BLOCKS[k].tip && !save.blockTips.includes(k));
-    if (kinds.length) {
-      save.blockTips.push(...kinds); persist();
-      setTimeout(() => { if (mode === 'play') toast(kinds.map((k) => `<div class="t-k">NEW BLOCK</div><div class="t-t">${BLOCKS[k].name.toUpperCase()}</div><div class="t-d">${BLOCKS[k].tip}</div>`).join('<br>'), 3200); }, 1600);
+    // mazes and their special rings get the same first-time card
+    const mazeKinds = [];
+    for (const o of st.obstacles) if (o.kind === 'maze') { mazeKinds.push('maze'); for (const g of o.rings) mazeKinds.push('ring_' + g.type); }
+    const newMaze = [...new Set(mazeKinds)].filter((k) => MAZE_TIPS[k] && !save.blockTips.includes(k));
+    if (kinds.length || newMaze.length) {
+      save.blockTips.push(...kinds, ...newMaze); persist();
+      const cards = [...kinds.map((k) => `<div class="t-k">NEW BLOCK</div><div class="t-t">${BLOCKS[k].name.toUpperCase()}</div><div class="t-d">${BLOCKS[k].tip}</div>`),
+        ...newMaze.map((k) => `<div class="t-k">NEW</div><div class="t-t">${MAZE_TIPS[k][0]}</div><div class="t-d">${MAZE_TIPS[k][1]}</div>`)];
+      setTimeout(() => { if (mode === 'play') toast(cards.join('<br>'), 3200 + 600 * Math.max(0, cards.length - 2)); }, 1600);
     }
   }
   if (run.floor === 0 && run.room === 0 && !save.hintSeen) { $('hint').classList.remove('hidden'); hintShown = true; save.hintSeen = true; persist(); }
@@ -908,6 +914,14 @@ function synHtml(sy, on, known = true) {
 
 // ---------- events → juice ----------
 const C = { mint: '#35E0B8', coral: '#FF6A4D', gold: '#FFC83D', fire: '#FF8A2E', white: '#FFFFFF', storm: '#B57CFF', blue: '#8FB4FF', green: '#22C97E', ice: '#9BE3FF' };
+const MAZE_TIPS = {
+  maze: ['MULTIPLIER MAZE', 'Shoot into the gold mouth: every ring a ball passes copies it.'],
+  ring_x3: ['TRIPLE RING', 'Makes 2 copies instead of 1.'],
+  ring_fire: ['FIRE RING', 'Copies, and sets the balls on fire.'],
+  ring_ice: ['ICE RING', 'Copies, and gives the balls frost.'],
+  ring_storm: ['STORM RING', 'Copies, and charges the balls with lightning.'],
+  ring_gold: ['GOLD RING', 'Copies like a ×2 ring, and pays coins as balls pass (up to 6 per room).'],
+};
 // one broken effect must never stop the queue from clearing (that piled events up until the app died)
 function handleEvents(s, live) {
   try { handleEventList(s, live); } catch (err) { if (!handleEvents.warned) { handleEvents.warned = true; console.error('effect error', err); } }

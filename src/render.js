@@ -269,6 +269,7 @@ function ambient(ctx, T, now) {
 }
 
 // ---------- obstacles ----------
+const RING_COL = { x2: '#FFC83D', x3: '#FF5FA8', fire: '#FF7A2E', ice: '#7FE0FF', storm: '#A866FF', gold: '#9BE85A' };
 // multiplier maze: a panel with a pipe snaking through it and gold copy rings on the pipe
 function drawMaze(ctx, o, now, st) {
   const ms = (st.run && st.run.stats) || {};
@@ -302,10 +303,12 @@ function drawMaze(ctx, o, now, st) {
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(mx, my + 10); ctx.lineTo(mx - 6, my + 20); ctx.lineTo(mx + 6, my + 20); ctx.closePath(); ctx.fill();
   o.rings.forEach((g, k) => {
     const r = 11 + g.flash * 5;
-    const mul = 2 + (ms.mazeAll || 0) + (k === 0 ? ms.mazeFirst || 0 : 0);
+    const mul = 2 + (ms.mazeAll || 0) + (k === 0 ? ms.mazeFirst || 0 : 0) + (g.type === 'x3' ? 1 : 0);
+    const col = RING_COL[g.type] || RING_COL.x2;
     ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(g.x, g.y, r + 3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = g.flash > 0.3 ? '#FFFFFF' : '#FFC83D'; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = PAL.navy; ctx.font = '13px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('×' + mul, g.x, g.y + 1);
+    if (g.type !== 'x2') { ctx.strokeStyle = col; ctx.globalAlpha = 0.5 + 0.3 * Math.sin(now * 6 + k); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(g.x, g.y, r + 7, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
+    ctx.fillStyle = g.flash > 0.3 ? '#FFFFFF' : col; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = g.type === 'storm' || g.type === 'x3' ? '#FFFFFF' : PAL.navy; ctx.font = '13px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(g.type === 'gold' ? '$' : '×' + mul, g.x, g.y + 1);
   });
 }
 
