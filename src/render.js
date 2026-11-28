@@ -154,6 +154,16 @@ function unitSprite(u) {
 // ---------- background ----------
 const bgs = new Map();
 export function warmTheme(theme) { background(theme % THEMES.length); }
+// Builds the cached pieces a room needs before the first room starts, a little at a time,
+// so the first room after launch does not freeze while they are made.
+export function prewarm(theme) {
+  const jobs = [() => background(theme % THEMES.length), () => { cannonPart('base'); cannonPart('barrel'); },
+    () => textImage('FLOOR 1', 62, { stroke: 6, drop: 6, shadow: true })];
+  for (const kind of Object.keys(BLOCK_COL)) jobs.push(() => { for (const c of [1, 0.5, 0.2]) for (const hit of [false, true]) blockBody({ block: kind, r: 20, hp: c, maxHp: 1 }, hit); });
+  for (let n = 1; n <= 60; n += 6) jobs.push(() => { for (let k = n; k < n + 6; k++) { labelSprite(String(k), 16); labelSprite(String(k), 12); } });
+  const next = () => { const j = jobs.shift(); if (!j) return; try { j(); } catch { /* ignore */ } setTimeout(next, 30); };
+  setTimeout(next, 400);
+}
 function background(theme) {
   const kk = Math.max(1, Math.min(2, Math.round((QUALITY.k || 2) * 4) / 4));
   const key = theme + '|' + kk;
@@ -525,6 +535,51 @@ export const QUALITY = { low: false, res: 1, batch: 120 };
 let frameRT = 0;
 
 // ---------- effects ----------
+// ---------- room banner, drawn in the canvas ----------
+// The text (with outline and shadow) is rendered once into three small images; the entrance animation
+// only scales and fades them. The old HTML banner re-rendered big blurred text every frame on tablets.
+let bannerState = null;
+const KICK_COL = { '': '#1D2147', battle: '#1D2147', elite: '#B8322A', boss: '#6C4FD6', puzzle: '#1D2147' };
+function textImage(text, fs, opts = {}) {
+  const k = Math.max(1, Math.min(2, QUALITY.k || 2)), padX = 24, padY = 18;
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  g.font = `${fs}px Lilita, sans-serif`;
+  const w = Math.ceil(g.measureText(text).width + padX * 2 + (opts.pill ? 36 : 0)), h = Math.ceil(fs * 1.3 + padY * 2);
+  c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); c.w = w; c.h = h;
+  g.scale(k, k); g.font = `${fs}px Lilita, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const cx = w / 2, cy = h / 2;
+  if (opts.pill) { g.fillStyle = opts.pill; roundRect(g, padX - 4, cy - fs * 0.85, w - padX * 2 + 8, fs * 1.7, 14); g.fill(); g.fillStyle = '#fff'; g.fillText(text, cx, cy + 1); return c; }
+  if (opts.shadow) { g.fillStyle = 'rgba(0,0,0,.3)'; g.filter = 'blur(8px)'; g.fillText(text, cx, cy + 12); g.filter = 'none'; }
+  g.strokeStyle = PAL.navy; g.lineWidth = opts.stroke || 6;
+  if (opts.drop) { g.fillStyle = PAL.navy; g.strokeText(text, cx, cy + opts.drop); g.fillText(text, cx, cy + opts.drop); }
+  g.strokeText(text, cx, cy); g.fillStyle = opts.color || '#fff'; g.fillText(text, cx, cy);
+  return c;
+}
+export function showBanner(kicker, title, sub, type, ms, win) {
+  bannerState = {
+    t0: performance.now() / 1000, ms: ms / 1000,
+    kick: kicker ? textImage(kicker, 18, { pill: KICK_COL[type || ''] || KICK_COL[''] }) : null,
+    title: title ? textImage(title, title.length > 14 ? 46 : 62, { color: win ? '#FFC83D' : '#fff', stroke: 6, drop: 6, shadow: true }) : null,
+    sub: sub ? textImage(sub, 20, { stroke: 4, drop: 2 }) : null,
+  };
+}
+export function drawBanner(ctx) {
+  const b = bannerState;
+  if (!b) return;
+  const t = performance.now() / 1000 - b.t0;
+  const out = t > b.ms ? Math.min(1, (t - b.ms) / 0.35) : 0;
+  if (out >= 1) { bannerState = null; return; }
+  const fade = 1 - out, top = 330;
+  const draw = (img, y, a, sc) => { if (!img || a <= 0) return; ctx.globalAlpha = a * fade; const w = img.w * sc, h = img.h * sc; ctx.drawImage(img, W / 2 - w / 2, y - h / 2, w, h); };
+  const ka = Math.min(1, t / 0.4);
+  draw(b.kick, top + 22 + (1 - easeOut(ka)) * 16, ka, 1);
+  const ta = Math.min(1, t / 0.6);
+  draw(b.title, top + 86, Math.min(1, ta * 2), 2.2 - 1.2 * easeOutBack(ta));
+  const sa = Math.max(0, Math.min(1, (t - 0.15) / 0.5));
+  draw(b.sub, top + 150 + (1 - easeOut(sa)) * 16, sa, 1);
+  ctx.globalAlpha = 1;
+}
+
 export class FX {
   constructor() { this.parts = []; this.rings = []; this.zaps = []; this.texts = []; this.shake = 0; this.flash = 0; this.vignette = 0; this.slow = 1; this.slowT = 0; this.confetti = []; }
   burst(x, y, color, n, speed = 140, size = 4, life = 0.5, grav = 0) {

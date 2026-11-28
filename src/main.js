@@ -3,7 +3,7 @@ import {
   W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
   volleySize, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
-import { draw, FX, THEMES, drawPreview, QUALITY, warmTheme } from './render.js';
+import { draw, FX, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm } from './render.js';
 import { padAt, movePad } from './sim.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 
@@ -454,15 +454,8 @@ function roomWon() {
 
 let bannerTimer = 0;
 function banner(kicker, title, sub = '', type = '', ms = 1500, win = false) {
-  const b = $('banner');
-  $('bannerKicker').textContent = kicker;
-  $('bannerKicker').className = 'banner-kicker ' + (type || '');
-  $('bannerTitle').textContent = title;
-  $('bannerTitle').className = 'banner-title' + (win ? ' win' : '');
-  $('bannerSub').textContent = sub;
-  b.classList.add('hidden'); void b.offsetWidth; b.classList.remove('hidden');
-  clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => b.classList.add('hidden'), ms);
+  showBanner(kicker, title, sub, type, ms, win);
+  void bannerTimer;
 }
 
 let toastTimer = 0;
@@ -639,7 +632,14 @@ function restartAnim(el, cls) {
   requestAnimationFrame(() => el.classList.add(cls));
 }
 
-function renderStrip() { $('itemStrip').innerHTML = run.items.filter((id) => !ITEM_BY_ID[id].rune).slice(-9).map((id) => iconSvg(ITEM_BY_ID[id], 26)).join(''); }
+let stripKey = '';
+function renderStrip() {
+  const ids = run.items.filter((id) => !ITEM_BY_ID[id].rune).slice(-9), key = ids.join(',');
+  if (key === stripKey) return;
+  const old = new Set(stripKey ? stripKey.split(',') : []);
+  stripKey = key;
+  $('itemStrip').innerHTML = ids.map((id) => iconSvg(ITEM_BY_ID[id], 26).replace('<svg', old.has(id) || !old.size && ids.length > 1 ? '<svg' : '<svg class="new"')).join('');
+}
 
 function renderOwned(el, withDesc) {
   if (!run || !run.items.length) { el.innerHTML = '<div class="empty">No items yet</div>'; return; }
@@ -1191,12 +1191,13 @@ function frame(now) {
   menuT = live ? 0 : menuT + real;
   if (live || menuT < 0.45) {
     fx.update(real * (mode === 'play' ? timeScale : 1));
-    if (st && mode !== 'title') draw(ctx, st, fx, tsec);
+    if (st && mode !== 'title') { draw(ctx, st, fx, tsec); drawBanner(ctx); }
   }
 }
 
 titleScreen();
 requestAnimationFrame(frame);
+prewarm(FLOORS[0].theme);
 
 // hooks for automated tests and screenshots
 window.__hb = {
