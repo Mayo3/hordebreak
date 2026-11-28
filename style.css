@@ -46,6 +46,16 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .core-fill::after { content: ''; position: absolute; left: 14px; right: 4px; top: 3px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .35); }
 #coreTxt { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; text-shadow: 0 2px 0 rgba(0, 0, 0, .35); padding-left: 8px; }
 #core.hit { animation: shakeX .4s; }
+/* turn rooms: hearts instead of a bar */
+#heartRow, #turnChip { display: none; }
+#core.turns .core-ico, #core.turns .core-bar { display: none; }
+#core.turns #heartRow { display: flex; gap: 2px; padding: 6px 10px 6px 8px; border-radius: 18px; background: rgba(20, 22, 70, .78); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .25), 0 3px 8px rgba(0, 0, 0, .25); }
+#heartRow svg { width: 24px; height: 24px; }
+#heartRow svg.lost { opacity: .35; }
+#heartRow svg.pop { animation: bump .45s var(--ease-back); }
+#core.turns #turnChip { display: block; margin-left: 6px; padding: 5px 11px; border-radius: 13px; background: rgba(20, 22, 70, .78); font-size: 15px; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .25); }
+#core.turns.low #heartRow { box-shadow: 0 0 0 3px rgba(255, 70, 90, .7), inset 0 -3px 0 rgba(0, 0, 0, .25); }
+#core.turns.low { animation: none; }
 #core.heal .core-ico { animation: bump .4s var(--ease-back); }
 
 /* fire: aim by dragging, then shoot with this */

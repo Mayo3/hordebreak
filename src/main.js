@@ -530,15 +530,24 @@ function saveKillsLive() {
 }
 
 // ---------- HUD ----------
-let lastFireN = -1, lastCore = -1, lastCoins = -1, lastKeys = -1, lastSurgeReady = false, lastActive = null, lastSurge = -1, lastStatsT = 0;
+const HEART_FULL = '<path d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z" fill="#FF4F6E" stroke="#1D2147" stroke-width="2"/><path d="M7.5 8.5a2.2 2.2 0 0 1 2.8-1.2" stroke="#FFC2CC" stroke-width="2" stroke-linecap="round" fill="none"/>';
+const HEART_EMPTY = '<path d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z" fill="#3A3F7A" stroke="#1D2147" stroke-width="2"/>';
+let lastHearts = -1, lastFireN = -1, lastCore = -1, lastCoins = -1, lastKeys = -1, lastSurgeReady = false, lastActive = null, lastSurge = -1, lastStatsT = 0;
 function updateHud(force) {
   if (!run) return;
+  if (st && !st.turnMode) $('core').classList.remove('turns');
   if (st && st.turnMode) {
     const key = run.coreHp * 1000 + run.coreMax * 10 + st.turn;
     if (key !== lastCore || force) {
-      const pct = Math.max(0, Math.min(100, (run.coreHp / run.coreMax) * 100));
-      $('coreFill').style.width = pct + '%'; $('coreLag').style.width = pct + '%';
-      $('coreTxt').textContent = `${run.coreHp}/${run.coreMax} · TURN ${Math.max(1, st.turn + (st.tphase === 'aim' ? 1 : 0))}`;
+      const core = $('core');
+      if (!core.classList.contains('turns')) core.classList.add('turns');
+      const hk = run.coreHp * 100 + run.coreMax;
+      if (hk !== lastHearts || force) {
+        const lostNow = lastHearts > 0 && run.coreHp < Math.floor(lastHearts / 100);
+        $('heartRow').innerHTML = Array.from({ length: run.coreMax }, (_, i) => `<svg viewBox="0 0 24 24" class="${i < run.coreHp ? '' : 'lost'}${lostNow && i === run.coreHp ? ' pop' : ''}">${i < run.coreHp ? HEART_FULL : HEART_EMPTY}</svg>`).join('');
+        lastHearts = hk;
+      }
+      $('turnChip').textContent = `TURN ${Math.max(1, st.turn + (st.tphase === 'aim' ? 1 : 0))}`;
       lastCore = key;
     }
     $('core').classList.toggle('low', run.coreHp <= 1);

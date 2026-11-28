@@ -324,21 +324,98 @@ function ambient(ctx, T, now) {
 
 // ---------- obstacles ----------
 const RING_COL = { x2: '#FFC83D', x3: '#FF5FA8', fire: '#FF7A2E', ice: '#7FE0FF', storm: '#A866FF', gold: '#9BE85A' };
+
+// ---------- bumper art (drawn once per size, then reused) ----------
+// A rubber bumper rail: glow, outline, glossy mint body, steel end caps, chevrons showing where it sends balls.
+const rails = new Map();
+function railArt(len, dir, hit) {
+  const key = `${Math.round(len)}|${dir}|${hit ? 1 : 0}`;
+  let c = rails.get(key);
+  if (c) return c;
+  if (rails.size > 80) rails.clear();
+  const th = 14, pad = 8, k = 2.5, w = len + pad * 2, h = th + pad * 2;
+  c = document.createElement('canvas'); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); c.w = w; c.h = h; c.pad = pad;
+  const g = c.getContext('2d'); g.scale(k, k);
+  const x = pad, y = pad;
+  g.shadowColor = 'rgba(124,255,208,.55)'; g.shadowBlur = 8;
+  g.fillStyle = PAL.navy; roundRect(g, x - 2, y - 2, len + 4, th + 4, (th + 4) / 2); g.fill();
+  g.shadowBlur = 0;
+  const body = g.createLinearGradient(0, y, 0, y + th);
+  body.addColorStop(0, hit ? '#FFFFFF' : '#B8FFEC'); body.addColorStop(0.45, hit ? '#FFFFFF' : '#5CF0C4'); body.addColorStop(1, hit ? '#DFFFF5' : '#18A883');
+  g.fillStyle = body; roundRect(g, x, y, len, th, th / 2); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.55)'; roundRect(g, x + 7, y + 2, len - 14, 3, 1.5); g.fill();
+  for (const ex of [x + th / 2, x + len - th / 2]) {
+    g.fillStyle = '#3A4152'; g.beginPath(); g.arc(ex, y + th / 2, th / 2 - 1, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#C9D0DC'; g.beginPath(); g.arc(ex, y + th / 2, th / 2 - 3, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#7D8799'; g.fillRect(ex - 2.5, y + th / 2 - 0.8, 5, 1.6);
+  }
+  g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 2; g.lineCap = 'round'; g.lineJoin = 'round';
+  const d = dir === 'down' ? 1 : -1;
+  for (let cx = x + th + 6; cx < x + len - th - 2; cx += 16) { g.beginPath(); g.moveTo(cx - 4, y + th / 2 - d * 2); g.lineTo(cx, y + th / 2 + d * 2); g.lineTo(cx + 4, y + th / 2 - d * 2); g.stroke(); }
+  rails.set(key, c);
+  return c;
+}
+// draws a rail with its centre at (cx, cy), rotated by ang
+function drawRail(ctx, cx, cy, len, ang, dir, hit) {
+  const img = railArt(len, dir, hit);
+  if (!ang) { ctx.drawImage(img, cx - img.w / 2, cy - img.h / 2, img.w, img.h); return; }
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.drawImage(img, -img.w / 2, -img.h / 2, img.w, img.h); ctx.restore();
+}
+// maze pad: a gold flipper with bolts
+const flippers = new Map();
+function flipperArt(len, lit) {
+  const key = `${Math.round(len)}|${lit ? 1 : 0}`;
+  let c = flippers.get(key);
+  if (c) return c;
+  const th = 13, pad = 10, k = 2.5, w = len + pad * 2, h = th + pad * 2;
+  c = document.createElement('canvas'); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); c.w = w; c.h = h;
+  const g = c.getContext('2d'); g.scale(k, k);
+  const x = pad, y = pad;
+  g.shadowColor = lit ? 'rgba(255,220,110,.9)' : 'rgba(20,16,50,.35)'; g.shadowBlur = lit ? 12 : 4; g.shadowOffsetY = lit ? 0 : 3;
+  g.fillStyle = PAL.navy; roundRect(g, x - 2, y - 2, len + 4, th + 4, 7); g.fill();
+  g.shadowBlur = 0; g.shadowOffsetY = 0;
+  const body = g.createLinearGradient(0, y, 0, y + th);
+  body.addColorStop(0, '#FFF1B8'); body.addColorStop(0.5, '#FFC83D'); body.addColorStop(1, '#C27A00');
+  g.fillStyle = body; roundRect(g, x, y, len, th, 6); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.6)'; roundRect(g, x + 5, y + 2, len - 10, 2.5, 1.2); g.fill();
+  for (const ex of [x + 6, x + len - 6]) { g.fillStyle = '#8A5200'; g.beginPath(); g.arc(ex, y + th / 2 + 1, 2.4, 0, Math.PI * 2); g.fill(); }
+  flippers.set(key, c);
+  return c;
+}
+// copy ring: gold hoop with a dark centre and its multiplier
+const ringArts = new Map();
+function ringArt(type, label) {
+  const key = type + '|' + label;
+  let c = ringArts.get(key);
+  if (c) return c;
+  const col = RING_COL[type] || RING_COL.x2, r = 15, pad = 8, k = 2.5, w = (r + pad) * 2;
+  c = document.createElement('canvas'); c.width = c.height = Math.ceil(w * k); c.w = c.h = w;
+  const g = c.getContext('2d'); g.scale(k, k);
+  const cx = w / 2, cy = w / 2;
+  g.shadowColor = col; g.shadowBlur = 8;
+  g.strokeStyle = PAL.navy; g.lineWidth = 9; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+  g.shadowBlur = 0;
+  g.fillStyle = 'rgba(20,22,70,.75)'; g.beginPath(); g.arc(cx, cy, r - 3, 0, Math.PI * 2); g.fill();
+  const ring = g.createLinearGradient(0, cy - r, 0, cy + r);
+  ring.addColorStop(0, shade(col.startsWith('#') ? col : '#FFC83D', 0.45)); ring.addColorStop(1, col);
+  g.strokeStyle = ring; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.6; g.beginPath(); g.arc(cx, cy, r + 1, Math.PI * 1.1, Math.PI * 1.6); g.stroke();
+  g.font = '14px Lilita, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#FFFFFF';
+  g.fillText(label, cx, cy + 1);
+  ringArts.set(key, c);
+  return c;
+}
+
 // pad maze: angled deflector pads and the copy rings between them
 function mazeLocked(st) {
   return st.mazeAng !== undefined && st.turnMode && st.tphase === 'aim' && Math.abs((st.cannon.ang || 0) - st.mazeAng) < 0.11;
 }
 function drawDeflector(ctx, o, st, now) {
   const lit = mazeLocked(st);
-  ctx.globalAlpha = lit || o.flash > 0.1 ? 1 : 0.5;
-  if (lit) { ctx.strokeStyle = `rgba(255,220,110,${0.35 + 0.25 * Math.sin(now * 8)})`; ctx.lineWidth = 26; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(o.x - o.tx * o.half, o.y - o.ty * o.half); ctx.lineTo(o.x + o.tx * o.half, o.y + o.ty * o.half); ctx.stroke(); }
-  const ax = o.x - o.tx * o.half, ay = o.y - o.ty * o.half, bx = o.x + o.tx * o.half, by = o.y + o.ty * o.half;
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(30,25,90,.25)'; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(ax + 3, ay + 6); ctx.lineTo(bx + 3, by + 6); ctx.stroke();
-  ctx.strokeStyle = PAL.navy; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-  ctx.strokeStyle = o.flash > 0.2 ? '#FFFFFF' : '#FFB347'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ax + o.nx * 2, ay + o.ny * 2); ctx.lineTo(bx + o.nx * 2, by + o.ny * 2); ctx.stroke();
-  for (const sd of [-1, 1]) { ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(o.x + o.tx * o.half * sd, o.y + o.ty * o.half * sd, 5, 0, Math.PI * 2); ctx.fill(); }
+  ctx.globalAlpha = lit || o.flash > 0.1 ? 1 : 0.55;
+  if (lit) { ctx.strokeStyle = `rgba(255,220,110,${0.25 + 0.2 * Math.sin(now * 8)})`; ctx.lineWidth = 24; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(o.x - o.tx * o.half, o.y - o.ty * o.half); ctx.lineTo(o.x + o.tx * o.half, o.y + o.ty * o.half); ctx.stroke(); }
+  const img = flipperArt(o.half * 2, lit || o.flash > 0.2);
+  ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(Math.atan2(o.ty, o.tx)); ctx.drawImage(img, -img.w / 2, -img.h / 2, img.w, img.h); ctx.restore();
   if (o.flash > 0) o.flash = Math.max(0, o.flash - 0.08);
   ctx.globalAlpha = 1;
   if (lit && o.idx === 1) {
@@ -350,16 +427,9 @@ function drawDeflector(ctx, o, st, now) {
 function drawRing(ctx, g, now, st) {
   const ms = (st.run && st.run.stats) || {};
   ctx.globalAlpha = mazeLocked(st) || g.flash > 0.1 || st.tphase !== 'aim' ? 1 : 0.6;
-  const r = g.r + (g.flash || 0) * 5;
   const mul = 2 + (ms.mazeAll || 0) + (g.first ? ms.mazeFirst || 0 : 0) + (g.type === 'x3' ? 1 : 0);
-  const col = RING_COL[g.type] || RING_COL.x2;
-  ctx.strokeStyle = col; ctx.globalAlpha = 0.35 + 0.25 * Math.sin(now * 5 + g.rid); ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(g.x, g.y, r + 7, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
-  ctx.strokeStyle = PAL.navy; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = g.flash > 0.3 ? '#FFFFFF' : col; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, Math.PI * 2); ctx.stroke();
-  ctx.font = '14px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.strokeStyle = PAL.navy;
-  const t = g.type === 'gold' ? '$' : '×' + mul;
-  ctx.strokeText(t, g.x, g.y + 1); ctx.fillStyle = '#FFFFFF'; ctx.fillText(t, g.x, g.y + 1);
+  const img = ringArt(g.type, g.type === 'gold' ? '$' : '×' + mul), sc = 1 + (g.flash || 0) * 0.3 + 0.04 * Math.sin(now * 5 + g.rid);
+  ctx.drawImage(img, g.x - img.w * sc / 2, g.y - img.h * sc / 2, img.w * sc, img.h * sc);
   ctx.textBaseline = 'alphabetic'; ctx.globalAlpha = 1;
   if (g.flash > 0) g.flash = Math.max(0, g.flash - 0.07);
 }
@@ -486,11 +556,7 @@ function drawObstacles(ctx, st, now) {
     if (o.kind === 'ring') { drawRing(ctx, o, now, st); continue; }
     if (o.kind === 'bouncer') {
       const fl = o.flash || 0;
-      ctx.fillStyle = PAL.navy; roundRect(ctx, o.x - o.w / 2 - 3, o.y - o.h / 2 - 3, o.w + 6, o.h + 6, (o.h + 6) / 2); ctx.fill();
-      ctx.fillStyle = fl > 0.2 ? '#FFFFFF' : '#7CFFD0'; roundRect(ctx, o.x - o.w / 2, o.y - o.h / 2, o.w, o.h, o.h / 2); ctx.fill();
-      ctx.fillStyle = '#1FC49A'; roundRect(ctx, o.x - o.w / 2, o.y, o.w, o.h / 2, o.h / 4); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2;
-      for (let x = o.x - o.w / 2 + 14; x < o.x + o.w / 2 - 8; x += 20) { ctx.beginPath(); ctx.moveTo(x - 5, o.y + 2); ctx.lineTo(x, o.y - 3); ctx.lineTo(x + 5, o.y + 2); ctx.stroke(); }
+      drawRail(ctx, o.x, o.y, o.w, 0, 'up', fl > 0.2);
       if (fl > 0) o.flash = Math.max(0, fl - 0.08);
       continue;
     }
@@ -969,18 +1035,11 @@ function drawPads(ctx, st, now) {
   ctx.fillStyle = 'rgba(20,16,50,.45)';
   ctx.fillRect(LANE_L - 14, FORT_Y, 14, CANNON_Y - FORT_Y); ctx.fillRect(LANE_R, FORT_Y, 14, CANNON_Y - FORT_Y);
   for (const p of st.pads) {
-    const x = p.left ? LANE_L - 12 : LANE_R + 2, h = p.y1 - p.y0, hit = st.padFlash && st.padFlash[p.left ? 'L' : 'R'] > now;
-    const g = ctx.createLinearGradient(x, 0, x + 10, 0);
-    g.addColorStop(0, hit ? '#FFFFFF' : '#7CFFD0'); g.addColorStop(1, hit ? '#B8FFEC' : '#1FC49A');
-    ctx.fillStyle = PAL.navy; roundRect(ctx, x - 2, p.y0 - 2, 14, h + 4, 6); ctx.fill();
-    ctx.fillStyle = g; roundRect(ctx, x, p.y0, 10, h, 5); ctx.fill();
-    ctx.fillStyle = `rgba(124,255,208,${0.18 + 0.1 * Math.sin(now * 4)})`;
-    ctx.fillRect(p.left ? LANE_L : LANE_R - 26, p.y0, 26, h);
-    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2;
-    for (let y = p.y0 + 14; y < p.y1 - 6; y += 22) {
-      const cx = p.left ? LANE_L + 8 : LANE_R - 8, dir = p.left ? 1 : -1;
-      ctx.beginPath(); ctx.moveTo(cx, y - 6); ctx.lineTo(cx + dir * 6, y); ctx.lineTo(cx, y + 6); ctx.stroke();
-    }
+    const h = p.y1 - p.y0, hit = st.padFlash && st.padFlash[p.left ? 'L' : 'R'] > now;
+    ctx.fillStyle = `rgba(124,255,208,${0.12 + 0.07 * Math.sin(now * 4)})`;
+    ctx.fillRect(p.left ? LANE_L : LANE_R - 22, p.y0, 22, h);
+    // the rail lies along the wall; its chevrons point into the field
+    drawRail(ctx, p.left ? LANE_L - 5 : LANE_R + 5, (p.y0 + p.y1) / 2, h, p.left ? -Math.PI / 2 : Math.PI / 2, 'down', hit);
     if (st.turnMode && !st.result) drawGrip(ctx, p.left ? LANE_L + 22 : LANE_R - 22, (p.y0 + p.y1) / 2, true, st.movingPad === p);
   }
 }
@@ -1114,11 +1173,8 @@ function drawCeiling(ctx, st, now) {
   if (p) {
     // the only bouncy part of the ceiling
     const hit = st.padFlash && st.padFlash.T > now;
-    ctx.fillStyle = PAL.navy; roundRect(ctx, p.x0 - 2, FORT_Y - 14, p.x1 - p.x0 + 4, 16, 6); ctx.fill();
-    ctx.fillStyle = hit ? '#FFFFFF' : '#7CFFD0'; roundRect(ctx, p.x0, FORT_Y - 12, p.x1 - p.x0, 12, 5); ctx.fill();
-    ctx.fillStyle = `rgba(124,255,208,${0.16 + 0.08 * Math.sin(now * 4)})`; ctx.fillRect(p.x0, FORT_Y, p.x1 - p.x0, 26);
-    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2;
-    for (let x = p.x0 + 14; x < p.x1 - 6; x += 22) { ctx.beginPath(); ctx.moveTo(x - 6, FORT_Y + 2); ctx.lineTo(x, FORT_Y + 8); ctx.lineTo(x + 6, FORT_Y + 2); ctx.stroke(); }
+    ctx.fillStyle = `rgba(124,255,208,${0.12 + 0.07 * Math.sin(now * 4)})`; ctx.fillRect(p.x0, FORT_Y, p.x1 - p.x0, 24);
+    drawRail(ctx, (p.x0 + p.x1) / 2, FORT_Y - 6, p.x1 - p.x0, 0, 'down', hit);
     if (st.turnMode && !st.result) drawGrip(ctx, (p.x0 + p.x1) / 2, FORT_Y + 22, false, st.movingPad === p);
   }
 }
@@ -1428,18 +1484,24 @@ function cannonPart(which) {
   const g = c.getContext('2d');
   if (which === 'base') {
     c.width = 100 * k; c.height = 50 * k; g.scale(k, k); g.translate(50, 2);   // origin = cannon centre, y = CANNON_Y
-    g.fillStyle = 'rgba(30,25,90,.25)'; g.beginPath(); g.ellipse(0, 30, 46, 13, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = PAL.navy; roundRect(g, -42, 4, 84, 30, 14); g.fill();
-    const bg = g.createLinearGradient(0, 4, 0, 30); bg.addColorStop(0, '#5B66D6'); bg.addColorStop(1, '#3A4199');
-    g.fillStyle = bg; roundRect(g, -38, 6, 76, 24, 12); g.fill();
+    g.fillStyle = 'rgba(30,25,90,.25)'; g.beginPath(); g.ellipse(0, 32, 48, 12, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = PAL.navy; roundRect(g, -44, 4, 88, 31, 15); g.fill();
+    const bg = g.createLinearGradient(0, 4, 0, 32); bg.addColorStop(0, '#7480F0'); bg.addColorStop(0.5, '#5561D0'); bg.addColorStop(1, '#343B92');
+    g.fillStyle = bg; roundRect(g, -40, 6, 80, 26, 13); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.3)'; roundRect(g, -32, 8, 64, 4, 2); g.fill();
+    for (const wx of [-26, -9, 9, 26]) { g.fillStyle = PAL.navy; g.beginPath(); g.arc(wx, 24, 6, 0, Math.PI * 2); g.fill(); g.fillStyle = '#B8C0D0'; g.beginPath(); g.arc(wx, 24, 4, 0, Math.PI * 2); g.fill(); g.fillStyle = '#5E687D'; g.beginPath(); g.arc(wx, 24, 1.6, 0, Math.PI * 2); g.fill(); }
   } else {
     c.width = 60 * k; c.height = 64 * k; g.scale(k, k); g.translate(30, 56);   // origin = barrel pivot
     g.fillStyle = PAL.navy; roundRect(g, -17, -46, 34, 52, 13); g.fill();
     const brl = g.createLinearGradient(-15, 0, 15, 0);
     brl.addColorStop(0, '#B8FFEC'); brl.addColorStop(0.45, PAL.mint); brl.addColorStop(1, PAL.mintDark);
     g.fillStyle = brl; roundRect(g, -14, -43, 28, 46, 11); g.fill();
+    g.fillStyle = 'rgba(20,16,50,.35)'; g.fillRect(-14, -30, 28, 4); g.fillRect(-14, -16, 28, 4);
+    g.fillStyle = 'rgba(255,255,255,.4)'; roundRect(g, -10, -40, 4, 34, 2); g.fill();
     g.fillStyle = PAL.navy; roundRect(g, -19, -50, 38, 12, 6); g.fill();
-    g.fillStyle = '#7FF5D8'; roundRect(g, -16, -48, 32, 7, 4); g.fill();
+    const mz = g.createLinearGradient(0, -48, 0, -41); mz.addColorStop(0, '#E6FFF8'); mz.addColorStop(1, '#2FC79F');
+    g.fillStyle = mz; roundRect(g, -16, -48, 32, 7, 4); g.fill();
+    g.fillStyle = '#123'; roundRect(g, -8, -49, 16, 3, 1.5); g.fill();
     g.fillStyle = PAL.navy; g.beginPath(); g.arc(0, 2, 26, Math.PI, 0); g.fill();
     const dg = g.createRadialGradient(-8, -8, 2, 0, 0, 26);
     dg.addColorStop(0, '#E6FFF8'); dg.addColorStop(0.4, PAL.mint); dg.addColorStop(1, PAL.mintDark);
