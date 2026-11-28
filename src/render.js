@@ -24,6 +24,31 @@ function sprite(key, size, draw) {
   return c;
 }
 
+// numbers with an outline, rendered once and reused (strokeText every frame is slow on tablets)
+const labels = new Map();
+// the font can arrive after the first labels were drawn: redraw them once it has loaded
+if (typeof document !== 'undefined' && document.fonts) document.fonts.addEventListener('loadingdone', () => { labels.clear(); blockBodies && blockBodies.clear(); });
+function labelSprite(text, fs) {
+  const key = fs + '|' + text;
+  let c = labels.get(key);
+  if (!c) {
+    if (labels.size > 900) labels.clear();
+    c = document.createElement('canvas');
+    const k = 2, w = Math.ceil((text.length * fs * 0.62 + 10)), h = Math.ceil(fs * 1.5);
+    c.width = w * k; c.height = h * k; c.w = w; c.h = h;
+    const g = c.getContext('2d'); g.scale(k, k);
+    g.font = `${fs}px Lilita, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 3.5; g.lineJoin = 'round'; g.strokeStyle = PAL.navy; g.fillStyle = '#fff';
+    g.strokeText(text, w / 2, h / 2); g.fillText(text, w / 2, h / 2);
+    labels.set(key, c);
+  }
+  return c;
+}
+function drawLabel(ctx, text, fs, x, y) {
+  const c = labelSprite(text, fs);
+  ctx.drawImage(c, x - c.w / 2, y - c.h / 2, c.w, c.h);
+}
+
 // soldier body: a chunky bean with a visor
 function drawBall(g, S, body, dark, light) {
   const cx = S / 2, cy = S / 2, r = S * 0.36;
@@ -102,7 +127,7 @@ function roundRect(g, x, y, w, h, r) {
 function unitSprite(u) {
   if (u.team === 0) {
     const kind = u.champ ? 'champ' : u.golden ? (u.burn ? 'molten' : 'gold') : u.titan ? 'titan' : u.pierce > 0 ? 'spectral' : u.poison && !u.burn && !u.frost ? 'poison' : u.burn && u.frost ? 'steam' : u.burn && u.charged ? 'plasma' : u.frost && u.charged ? 'cryo' : u.burn ? 'burn' : u.frost ? 'frost' : 'p';
-    return sprite('b' + kind, 64, (g, S) => {
+    return sprite('b' + kind, kind === 'champ' || kind === 'titan' ? 64 : 34, (g, S) => {
       const C = { champ: ['#FFD24D', '#C27A00', '#FFF4C2'], titan: ['#7FE3FF', '#2C7FBF', '#E2F9FF'], burn: ['#FFB35C', '#C8571E', '#FFE7C2'],
         frost: ['#A8E6FF', '#3D8FC7', '#F0FBFF'], gold: ['#FFD84D', '#C27A00', '#FFF6C2'], molten: ['#FFB21F', '#C2410C', '#FFF0B0'],
         steam: ['#E8F6FF', '#8FA9C8', '#FFFFFF'], spectral: ['#D9C8FF', '#7A5CC8', '#FFFFFF'], poison: ['#9CF27A', '#2E8A3A', '#E8FFD9'], plasma: ['#FF5CD6', '#9B1F86', '#FFD3F4'], cryo: ['#7FD8FF', '#3B4FD9', '#E6FAFF'], p: [PAL.mint, PAL.mintDark, PAL.mintLight] }[kind] || [PAL.mint, PAL.mintDark, PAL.mintLight];
@@ -492,7 +517,8 @@ function drawObstacles(ctx, st, now) {
 
 // ---------- quality ----------
 // LOW: fewer particles, no ambient weather, cheaper shadows. Set from main.js.
-export const QUALITY = { low: false };
+export const QUALITY = { low: false, res: 1, batch: 120 };
+let frameRT = 0;
 
 // ---------- effects ----------
 export class FX {
@@ -582,8 +608,10 @@ export function draw(ctx, st, fx, now) {
     ctx.fill();
   }
 
+  frameRT = performance.now() / 1000;
   for (const u of st.enemies) drawUnit(ctx, u, st.t);
-  for (const u of st.players) drawUnit(ctx, u, st.t);
+  if (st.players.length >= QUALITY.batch) drawBallsBatched(ctx, st.players, st.t);
+  else for (const u of st.players) drawUnit(ctx, u, st.t);
 
   drawActives(ctx, st, now);
   drawCannon(ctx, st, now);
@@ -657,46 +685,111 @@ const BLOCK_COL = {
   heart: ['#FF4F7A', '#A01840'], absorber: ['#3A2A5A', '#120A24'],
 };
 const BLOCK_GLYPH = { coin: '$', key: 'K', explosive: '!', heart: '♥', absorber: '●' };
-function drawBlock(ctx, u, t, theme) {
+// the static part of a block (shadow, body, cracks, armour) is drawn once per look and reused
+const blockBodies = new Map();
+function blockBody(u, hit) {
+  const ratio = u.hp / u.maxHp, crack = ratio < 0.33 ? 2 : ratio < 0.66 ? 1 : 0;
+  const key = `${u.block}|${u.r}|${hit ? 1 : 0}|${crack}|${u.regen ? 1 : 0}`;
+  let c = blockBodies.get(key);
+  if (c) return c;
+  if (blockBodies.size > 400) blockBodies.clear();
   const [c1, c2] = BLOCK_COL[u.block] || BLOCK_COL.stone;
+  const pad = 6, s = u.r * 2, k = 2.5;
+  c = document.createElement('canvas');
+  c.width = Math.ceil((s + pad * 2 + 4) * k); c.height = Math.ceil((s + pad * 2 + 6) * k); c.pad = pad; c.w = c.width / k; c.h = c.height / k;
+  const g = c.getContext('2d'); g.scale(k, k);
+  const x = pad, y = pad;
+  g.fillStyle = 'rgba(20,16,50,.35)'; roundRect(g, x + 2, y + 5, s, s, 9); g.fill();
+  g.fillStyle = PAL.navy; roundRect(g, x - 2, y - 2, s + 4, s + 4, 10); g.fill();
+  g.fillStyle = hit ? '#FFFFFF' : c2; roundRect(g, x, y, s, s, 8); g.fill();
+  g.fillStyle = hit ? '#FFFFFF' : c1; roundRect(g, x, y, s, s - 6, 8); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.28)'; roundRect(g, x + 4, y + 3, s - 8, 6, 3); g.fill();
+  if (crack >= 1) { g.strokeStyle = 'rgba(20,16,50,.55)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + s * 0.3, y + 2); g.lineTo(x + s * 0.45, y + s * 0.4); g.lineTo(x + s * 0.3, y + s * 0.6); g.stroke(); }
+  if (crack >= 2) { g.beginPath(); g.moveTo(x + s - 2, y + s * 0.5); g.lineTo(x + s * 0.6, y + s * 0.6); g.lineTo(x + s * 0.7, y + s - 4); g.stroke(); }
+  if (u.block === 'armor') { g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2; roundRect(g, x + 3, y + 3, s - 6, s - 9, 6); g.stroke(); }
+  if (u.block === 'shielded') { g.fillStyle = '#E8F6FF'; roundRect(g, x - 1, y + s - 7, s + 2, 7, 3); g.fill(); }
+  if (u.block === 'regrow' || u.regen) { g.fillStyle = '#7CF29A'; g.font = '11px Lilita, sans-serif'; g.textAlign = 'center'; g.fillText('+', x + s - 6, y + 11); }
+  blockBodies.set(key, c);
+  return c;
+}
+function drawBlock(ctx, u, t, theme) {
+  void theme;
   const s = u.r * 2, x = u.x - u.r, y = u.y - u.r;
   const hit = u.hit && t - u.hit < 0.07;
   // pop-in on real time: game time stands still while you aim
-  const rt = performance.now() / 1000;
+  const rt = frameRT;
   if (u.popT === undefined) u.popT = rt;
   const age = rt - u.popT, sc = age < 0.25 ? 0.4 + 0.6 * (age / 0.25) : 1;
-  ctx.save();
-  if (sc !== 1) { ctx.translate(u.x, u.y); ctx.scale(sc, sc); ctx.translate(-u.x, -u.y); }
-  if (u.block === 'shift') ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 6 + u.phase);
-  ctx.fillStyle = 'rgba(20,16,50,.35)'; roundRect(ctx, x + 2, y + 5, s, s, 9); ctx.fill();
-  ctx.fillStyle = PAL.navy; roundRect(ctx, x - 2, y - 2, s + 4, s + 4, 10); ctx.fill();
-  ctx.fillStyle = hit ? '#FFFFFF' : c2; roundRect(ctx, x, y, s, s, 8); ctx.fill();
-  ctx.fillStyle = hit ? '#FFFFFF' : c1; roundRect(ctx, x, y, s, s - 6, 8); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.28)'; roundRect(ctx, x + 4, y + 3, s - 8, 6, 3); ctx.fill();
-  if (theme && theme.blockTint && u.block === 'stone') { ctx.fillStyle = theme.blockTint; roundRect(ctx, x, y, s, s, 8); ctx.fill(); }
-  // damage cracks
-  const ratio = u.hp / u.maxHp;
-  if (ratio < 0.66) { ctx.strokeStyle = 'rgba(20,16,50,.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + s * 0.3, y + 2); ctx.lineTo(x + s * 0.45, y + s * 0.4); ctx.lineTo(x + s * 0.3, y + s * 0.6); ctx.stroke(); }
-  if (ratio < 0.33) { ctx.beginPath(); ctx.moveTo(x + s - 2, y + s * 0.5); ctx.lineTo(x + s * 0.6, y + s * 0.6); ctx.lineTo(x + s * 0.7, y + s - 4); ctx.stroke(); }
-  if (u.block === 'armor') { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; roundRect(ctx, x + 3, y + 3, s - 6, s - 9, 6); ctx.stroke(); }
-  if (u.block === 'shielded') { ctx.fillStyle = '#E8F6FF'; roundRect(ctx, x - 1, y + s - 7, s + 2, 7, 3); ctx.fill(); }
+  const body = blockBody(u, hit);
+  const alpha = u.block === 'shift' ? 0.75 + 0.25 * Math.sin(t * 6 + u.phase) : 1;
+  if (alpha !== 1) ctx.globalAlpha = alpha;
+  const bw = body.w * sc, bh = body.h * sc;
+  ctx.drawImage(body, u.x - (u.r + body.pad) * sc, u.y - (u.r + body.pad) * sc, bw, bh);
+  if (alpha !== 1) ctx.globalAlpha = 1;
   if (u.block === 'charged' && Math.sin(t * 9 + u.phase) > 0.6) { ctx.strokeStyle = '#E6EAFF'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + s / 2); ctx.lineTo(x - 6, y + s / 2 - 5); ctx.moveTo(x + s, y + s / 2); ctx.lineTo(x + s + 6, y + s / 2 + 5); ctx.stroke(); }
   if (u.block === 'magma') { ctx.fillStyle = `rgba(255,220,90,${0.4 + 0.3 * Math.sin(t * 5 + u.phase)})`; ctx.beginPath(); ctx.arc(u.x - 5, u.y + 3, 4, 0, Math.PI * 2); ctx.arc(u.x + 6, u.y - 4, 3, 0, Math.PI * 2); ctx.fill(); }
-  if (u.block === 'regrow' || u.regen) { ctx.fillStyle = '#7CF29A'; ctx.font = '11px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('+', x + s - 6, y + 11); }
-  ctx.restore();
   if (t < u.slowUntil || t < (u.freezeUntil || 0)) { ctx.fillStyle = 'rgba(190,235,255,.45)'; roundRect(ctx, x, y, s, s, 8); ctx.fill(); }
   if (u.poison) { ctx.fillStyle = `rgba(80,220,90,${0.15 + 0.03 * u.poison})`; roundRect(ctx, x, y, s, s, 8); ctx.fill(); }
   if (u.burnT > 0) { ctx.fillStyle = `rgba(255,150,50,${0.5 + 0.3 * Math.sin(t * 14)})`; ctx.beginPath(); ctx.arc(u.x + Math.sin(t * 11 + u.phase) * 6, y + 2, 5, 0, Math.PI * 2); ctx.fill(); }
-  const fs = Math.round(u.r >= 18 ? 16 : 12);
-  ctx.font = `${fs}px Lilita, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = 3.5; ctx.strokeStyle = PAL.navy; ctx.fillStyle = '#fff';
+  const fs = u.r >= 18 ? 16 : 12;
   const label = BLOCK_GLYPH[u.block] && u.r >= 18 ? `${BLOCK_GLYPH[u.block]}${Math.ceil(u.hp)}` : String(Math.ceil(u.hp));
-  ctx.strokeText(label, u.x, u.y - 2); ctx.fillText(label, u.x, u.y - 2);
-  ctx.textBaseline = 'alphabetic';
+  drawLabel(ctx, label, fs, u.x, u.y - 2);
+}
+
+// Many balls: each colour is drawn as three shapes (outline, body, shine) instead of one image per ball.
+// Special balls (champions, titans, pods, hit flashes, labels) still go through drawUnit.
+const BALL_FILL = { p: ['#35E0B8', '#1FA383'], burn: ['#FFB35C', '#C8571E'], frost: ['#A8E6FF', '#3D8FC7'], gold: ['#FFD84D', '#C27A00'],
+  molten: ['#FFB21F', '#C2410C'], steam: ['#E8F6FF', '#8FA9C8'], spectral: ['#D9C8FF', '#7A5CC8'], poison: ['#9CF27A', '#2E8A3A'], plasma: ['#FF5CD6', '#9B1F86'], cryo: ['#7FD8FF', '#3B4FD9'] };
+function ballKind(u) {
+  return u.golden ? (u.burn ? 'molten' : 'gold') : u.pierce > 0 ? 'spectral' : u.poison && !u.burn && !u.frost ? 'poison' : u.burn && u.frost ? 'steam' : u.burn && u.charged ? 'plasma' : u.frost && u.charged ? 'cryo' : u.burn ? 'burn' : u.frost ? 'frost' : 'p';
+}
+const batchGroups = new Map();
+function drawBallsBatched(ctx, list, t) {
+  for (const g of batchGroups.values()) g.length = 0;
+  for (const u of list) {
+    if (u.dead) continue;
+    if (u.champ || u.titan || u.pod || u.hp >= 3 || (u.hit && t - u.hit < 0.08) || t - u.born < 0.18) { drawUnit(ctx, u, t); continue; }
+    const k = ballKind(u);
+    let g = batchGroups.get(k); if (!g) { g = []; batchGroups.set(k, g); }
+    g.push(u);
+  }
+  const TAU = Math.PI * 2;
+  ctx.fillStyle = PAL.navy; ctx.beginPath();
+  for (const g of batchGroups.values()) for (const u of g) { const r = u.r * 0.94 + 2.4 * u.r / 12; ctx.moveTo(u.x + r, u.y + 1); ctx.arc(u.x, u.y + 1, r, 0, TAU); }
+  ctx.fill();
+  for (const [k, g] of batchGroups) {
+    if (!g.length) continue;
+    const [body, dark] = BALL_FILL[k] || BALL_FILL.p;
+    ctx.fillStyle = dark; ctx.beginPath();
+    for (const u of g) { const r = u.r * 0.94; ctx.moveTo(u.x + r, u.y); ctx.arc(u.x, u.y, r, 0, TAU); }
+    ctx.fill();
+    ctx.fillStyle = body; ctx.beginPath();
+    for (const u of g) { const r = u.r * 0.78; ctx.moveTo(u.x - r * 0.12 + r, u.y - r * 0.16); ctx.arc(u.x - r * 0.12, u.y - r * 0.16, r, 0, TAU); }
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath();
+  for (const g of batchGroups.values()) for (const u of g) { const r = u.r * 0.24; ctx.moveTo(u.x - u.r * 0.34 + r, u.y - u.r * 0.38); ctx.arc(u.x - u.r * 0.34, u.y - u.r * 0.38, r, 0, TAU); }
+  ctx.fill();
 }
 
 function drawUnit(ctx, u, t) {
   if (u.block) return drawBlock(ctx, u, t, null);
+  if (u.team === 0) {
+    const age = t - u.born, sc = age < 0.18 ? easeOutBack(age / 0.18) : 1;
+    const size = u.r * 2.6 * sc, img = unitSprite(u);
+    const ga = u.pierce > 0;
+    if (ga) ctx.globalAlpha = 0.7;
+    ctx.drawImage(img, u.x - size / 2, u.y - size / 2, size, size);
+    if (u.hit && t - u.hit < 0.08) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; ctx.drawImage(img, u.x - size / 2, u.y - size / 2, size, size); ctx.globalCompositeOperation = 'source-over'; }
+    if (ga || u.hit) ctx.globalAlpha = 1;
+    if (u.burn && !QUALITY.low && Math.random() < 0.25) {
+      ctx.fillStyle = 'rgba(255,160,60,.8)';
+      ctx.beginPath(); ctx.arc(u.x + (Math.random() - 0.5) * u.r, u.y + u.r * 0.6, 1.8 + Math.random() * 2, 0, Math.PI * 2); ctx.fill();
+    }
+    if (u.hp >= 3 || u.champ) drawLabel(ctx, String(Math.ceil(u.hp)), Math.round(10 + u.r * 0.35), u.x, u.y - u.r * 1.35 - 4);
+    if (u.pod) { ctx.strokeStyle = 'rgba(34,201,126,.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(u.x, u.y, u.r + 6 + Math.sin(t * 20) * 2, 0, Math.PI * 2); ctx.stroke(); }
+    return;
+  }
   const age = t - u.born;
   let sc = age < 0.18 ? easeOutBack(age / 0.18) : 1;
   const bob = u.team ? Math.sin(t * 11 + u.phase) : 0;

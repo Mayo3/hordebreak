@@ -1,6 +1,6 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
-  W, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
+  W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
   advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
 import { draw, FX, THEMES, drawPreview, QUALITY } from './render.js';
@@ -29,7 +29,7 @@ function layout() {
   scale = Math.min(vw / W, vh / 960);
   stageEl.style.transform = `translate(-50%, -50%) scale(${scale})`;
   // low quality renders at a lower resolution (the biggest win on tablets)
-  const k = Math.min(QUALITY.low ? 1.25 : 2.5, scale * (window.devicePixelRatio || 1));
+  const k = Math.min(QUALITY.low ? 1.25 : 2.5, scale * (window.devicePixelRatio || 1)) * (QUALITY.res || 1);
   canvas.width = Math.round(W * k); canvas.height = Math.round(960 * k);
   ctx.setTransform(k, 0, 0, k, 0, 0);
 }
@@ -533,14 +533,14 @@ function saveKillsLive() {
 }
 
 // ---------- HUD ----------
-let lastCore = -1, lastCoins = -1, lastKeys = -1, lastSurgeReady = false, lastActive = null;
+let lastCore = -1, lastCoins = -1, lastKeys = -1, lastSurgeReady = false, lastActive = null, lastSurge = -1, lastStatsT = 0;
 function updateHud(force) {
   if (!run) return;
   if (st && st.turnMode) {
-    const pct = Math.max(0, Math.min(100, (run.coreHp / run.coreMax) * 100));
-    $('coreFill').style.width = pct + '%'; $('coreLag').style.width = pct + '%';
     const key = run.coreHp * 1000 + run.coreMax * 10 + st.turn;
     if (key !== lastCore || force) {
+      const pct = Math.max(0, Math.min(100, (run.coreHp / run.coreMax) * 100));
+      $('coreFill').style.width = pct + '%'; $('coreLag').style.width = pct + '%';
       $('coreTxt').textContent = `${run.coreHp}/${run.coreMax} · TURN ${Math.max(1, st.turn + (st.tphase === 'aim' ? 1 : 0))}`;
       lastCore = key;
     }
@@ -574,12 +574,15 @@ function updateHud(force) {
     $('activeIco').innerHTML = a ? iconSvg(a, 46) : '';
     $('activeLbl').textContent = a ? a.name.toUpperCase() : '';
   }
-  if (st) {
+  if (st && Math.abs(st.surge - lastSurge) > 0.004) {
+    lastSurge = st.surge;
     $('surgeRing').style.strokeDashoffset = 276.5 * (1 - st.surge);
     const ready = st.surge >= 1;
     if (ready !== lastSurgeReady) { $('surgeBtn').classList.toggle('ready', ready); lastSurgeReady = ready; }
   }
-  renderStats();
+  // the stats column changes rarely: a few updates a second are plenty
+  const nowT = performance.now();
+  if (force || nowT - lastStatsT > 160) { lastStatsT = nowT; renderStats(force); }
 }
 // ---------- stats column (like Isaac): updates and flashes when a stat changes ----------
 const STAT_ROWS = [
@@ -604,7 +607,7 @@ function renderStats(force) {
     if (b.textContent !== v) {
       const old = parseFloat(lastStats[k]), nv = parseFloat(v);
       b.textContent = v;
-      if (!force && lastStats[k] !== undefined && !isNaN(old) && nv !== old) {
+      if (!force && k !== 'balls' && lastStats[k] !== undefined && !isNaN(old) && nv !== old) {
         row.querySelector('i')?.remove();
         const d = nv - old;
         row.insertAdjacentHTML('beforeend', `<i class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${Math.abs(d) < 1 ? d.toFixed(2) : d.toFixed(d % 1 ? 1 : 0)}</i>`);
@@ -617,7 +620,15 @@ function renderStats(force) {
   }
 }
 
-function restartAnim(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+// restart a CSS animation without forcing a layout (reading offsetWidth stalls the tablet)
+const animT = new WeakMap();
+function restartAnim(el, cls) {
+  const now = performance.now();
+  if (now - (animT.get(el) || 0) < 220) return;   // at most a few restarts per second
+  animT.set(el, now);
+  el.classList.remove(cls);
+  requestAnimationFrame(() => el.classList.add(cls));
+}
 
 function renderStrip() { $('itemStrip').innerHTML = run.items.filter((id) => !ITEM_BY_ID[id].rune).slice(-9).map((id) => iconSvg(ITEM_BY_ID[id], 26)).join(''); }
 
@@ -1094,9 +1105,22 @@ function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch {
 // ---------- loop ----------
 const DT = 1 / 60;
 let acc = 0, lastT = performance.now(), menuT = 0, keyShot = false;
+// adaptive resolution: if frames run long for a while the canvas renders a bit smaller;
+// it climbs back only while aiming, after a calm stretch, so it never jumps mid-volley
+let ema = 16.7, slowFor = 0, calmFor = 0;
+function adaptRes(ms, real) {
+  if (document.hidden || mode !== 'play') return;
+  ema += (Math.min(ms, 100) - ema) * 0.08;
+  slowFor = ema > 21 ? slowFor + real : 0;
+  calmFor = ema < 17.5 ? calmFor + real : 0;
+  const r = QUALITY.res || 1;
+  if (slowFor > 1.2 && r > 0.6) { QUALITY.res = Math.max(0.6, r * 0.85); slowFor = 0; calmFor = 0; layout(); }
+  else if (calmFor > 6 && r < 1 && st && st.tphase === 'aim') { QUALITY.res = Math.min(1, r / 0.85); calmFor = 0; layout(); }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const real = Math.min(0.1, (now - lastT) / 1000);
+  adaptRes(now - lastT, real);
   lastT = now;
   const tsec = now / 1000;
   if (slowT > 0) { slowT -= real; if (slowT <= 0) timeScale = 1; }
@@ -1127,11 +1151,15 @@ function frame(now) {
     const ff = st.turnMode && st.tphase !== 'aim' ? (st.volleyT > 9 ? 3 : st.volleyT > 4.5 ? 2 : 1) : 1;
     acc += real * timeScale * ff;
     let n = 0;
+    // the simulation gets a time budget per frame: on a slow device a busy volley plays a little
+    // slower instead of stuttering while it tries to catch up
+    const budget = performance.now() + 9;
     while (acc >= DT && n++ < 5 * ff) {
       acc -= DT;
       step(st, DT, inp);
       inp.surge = false; input.surge = false; inp.shoot = false; input.shoot = false;
       handleEvents(st, true);
+      if (performance.now() > budget) { acc = Math.min(acc, DT); break; }
     }
     if (n >= 5 * ff) acc = 0;
     if (st.result && !endTimer) endTimer = 0.0001;
@@ -1166,6 +1194,37 @@ window.__hb = {
   win() { if (st && !st.result) { if (st.puzzle || st.turnMode) { st.fort.hp = 0; st.result = 'win'; } else st.fort.hp = 0; } },
   lose() { if (run) run.coreHp = 0; },
   give(id) { addItem(run, id); renderStrip(); },
+  quality: QUALITY,
+  // Performance benchmark from the title screen: a throwaway run (never saved) fires busy volleys
+  // at the wall pads for `sec` seconds and reports frame times. Restores the title screen after.
+  bench(sec = 8, items = ['hotglass', 'multiball', 'twin', 'ember', 'staticrounds', 'superball', 'twinpads', 'padext', 'longlife', 'springs']) {
+    if (mode !== 'title') return Promise.resolve({ error: 'open the title screen first' });
+    const keep = { demo };
+    demo = null;
+    run = newRun(12345, { floorsMax: 3 });
+    for (const id of items) addItem(run, id);
+    run.coreHp = run.coreMax = 99; run.floor = 2; run.room = 2;
+    st = newStage(run);
+    for (const e of st.enemies) { e.hp = e.maxHp = 600; }
+    run.stats.siege = 0.001;
+    fx = new FX(); mode = 'play'; show(null); hud(true); updateHud(true);
+    let k = 0;
+    const drive = setInterval(() => { if (st && st.tphase === 'aim') { const p = st.pads[k++ % st.pads.length]; input.angle = Math.atan2((p.left ? LANE_L : LANE_R) - W / 2, CANNON_Y - (p.y0 + p.y1) / 2); input.shoot = true; } }, 100);
+    return new Promise((res) => {
+      const ft = []; let last = performance.now(), maxB = 0; const t0 = last;
+      const f = (t) => {
+        ft.push(t - last); last = t; if (st) maxB = Math.max(maxB, st.players.length);
+        if (t - t0 < sec * 1000) { requestAnimationFrame(f); return; }
+        clearInterval(drive);
+        ft.sort((a, b) => a - b);
+        const q = (p) => +ft[Math.floor(ft.length * p)].toFixed(1);
+        const out = { frames: ft.length, fps: +(ft.length / sec).toFixed(1), med: q(0.5), p90: q(0.9), p99: q(0.99), max: +ft[ft.length - 1].toFixed(0), maxBalls: maxB, canvas: [canvas.width, canvas.height], lowFx: !!save.lowFx, res: +(QUALITY.res || 1).toFixed(2) };
+        run = null; st = null; demo = keep.demo; titleScreen();
+        res(out);
+      };
+      requestAnimationFrame(f);
+    });
+  },
   goto(f, r, type = 'battle') { run.floor = f; run.room = r; run.cur = { type, reward: 'coins' }; startStage(); },
   winPuzzle() { if (st && st.puzzle) for (const t of st.puzzle.targets) { t.hp = 0; } },
 };
