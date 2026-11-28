@@ -152,14 +152,18 @@ function unitSprite(u) {
 }
 
 // ---------- background ----------
-let bgCache = null, bgKey = '';
+const bgs = new Map();
+export function warmTheme(theme) { background(theme % THEMES.length); }
 function background(theme) {
-  const key = theme;
-  if (bgCache && bgKey === key) return bgCache;
+  const kk = Math.max(1, Math.min(2, Math.round((QUALITY.k || 2) * 4) / 4));
+  const key = theme + '|' + kk;
+  const hit = bgs.get(key);
+  if (hit) return hit;
+  if (bgs.size >= 3) bgs.delete(bgs.keys().next().value);
   const c = document.createElement('canvas');
-  c.width = W * 2; c.height = H * 2;
+  c.width = Math.round(W * kk); c.height = Math.round(H * kk);
   const g = c.getContext('2d');
-  g.scale(2, 2);
+  g.scale(kk, kk);
   const T = THEMES[theme] || THEMES[0];
   // outside lane
   const og = g.createLinearGradient(0, 0, 0, H);
@@ -188,7 +192,7 @@ function background(theme) {
   const bg = g.createLinearGradient(0, LEAK_Y, 0, H);
   bg.addColorStop(0, 'rgba(53,224,184,.20)'); bg.addColorStop(1, 'rgba(53,224,184,.45)');
   g.fillStyle = bg; g.fillRect(LANE_L, LEAK_Y + 2, LANE_R - LANE_L, H - LEAK_Y);
-  bgCache = c; bgKey = key;
+  bgs.set(key, c);
   return c;
 }
 
@@ -626,11 +630,6 @@ export function draw(ctx, st, fx, now) {
     ctx.font = '17px Lilita, sans-serif'; ctx.fillStyle = it.color; ctx.fillText(it.label, -70, 1);
     ctx.font = '11px Lilita, sans-serif'; ctx.fillStyle = '#E6EAFF'; ctx.textAlign = 'right'; ctx.fillText(it.desc, 106, 1);
     ctx.textBaseline = 'alphabetic'; ctx.restore();
-  }
-  if (st.turnMode && st.tphase === 'aim' && !st.result) {
-    const n = volleySize(st);
-    ctx.font = '22px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = PAL.navy;
-    ctx.strokeText('×' + n, st.cannon.x + 74, CANNON_Y + 12); ctx.fillStyle = '#FFE16B'; ctx.fillText('×' + n, st.cannon.x + 74, CANNON_Y + 12);
   }
   if (st.t < st.twinUntil) { ctx.save(); ctx.globalAlpha = 0.6; const cx = st.cannon.x; st.cannon.x = W - cx; drawCannon(ctx, st, now); st.cannon.x = cx; ctx.restore(); }
   drawFx(ctx, fx);
@@ -1289,29 +1288,42 @@ function drawWaves(ctx, st) {
   }
 }
 
+const cannonParts = {};
+function cannonPart(which) {
+  if (cannonParts[which]) return cannonParts[which];
+  const k = 3, c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  if (which === 'base') {
+    c.width = 100 * k; c.height = 50 * k; g.scale(k, k); g.translate(50, 2);   // origin = cannon centre, y = CANNON_Y
+    g.fillStyle = 'rgba(30,25,90,.25)'; g.beginPath(); g.ellipse(0, 30, 46, 13, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = PAL.navy; roundRect(g, -42, 4, 84, 30, 14); g.fill();
+    const bg = g.createLinearGradient(0, 4, 0, 30); bg.addColorStop(0, '#5B66D6'); bg.addColorStop(1, '#3A4199');
+    g.fillStyle = bg; roundRect(g, -38, 6, 76, 24, 12); g.fill();
+  } else {
+    c.width = 60 * k; c.height = 64 * k; g.scale(k, k); g.translate(30, 56);   // origin = barrel pivot
+    g.fillStyle = PAL.navy; roundRect(g, -17, -46, 34, 52, 13); g.fill();
+    const brl = g.createLinearGradient(-15, 0, 15, 0);
+    brl.addColorStop(0, '#B8FFEC'); brl.addColorStop(0.45, PAL.mint); brl.addColorStop(1, PAL.mintDark);
+    g.fillStyle = brl; roundRect(g, -14, -43, 28, 46, 11); g.fill();
+    g.fillStyle = PAL.navy; roundRect(g, -19, -50, 38, 12, 6); g.fill();
+    g.fillStyle = '#7FF5D8'; roundRect(g, -16, -48, 32, 7, 4); g.fill();
+    g.fillStyle = PAL.navy; g.beginPath(); g.arc(0, 2, 26, Math.PI, 0); g.fill();
+    const dg = g.createRadialGradient(-8, -8, 2, 0, 0, 26);
+    dg.addColorStop(0, '#E6FFF8'); dg.addColorStop(0.4, PAL.mint); dg.addColorStop(1, PAL.mintDark);
+    g.fillStyle = dg; g.beginPath(); g.arc(0, 2, 23, Math.PI, 0); g.fill();
+  }
+  cannonParts[which] = c;
+  return c;
+}
 function drawCannon(ctx, st, now) {
   const c = st.cannon;
   const x = c.x, y = CANNON_Y;
   const rec = easeOut(c.recoil) * 7;
-  // base
-  ctx.fillStyle = 'rgba(30,25,90,.25)'; ctx.beginPath(); ctx.ellipse(x, y + 30, 46, 13, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = PAL.navy; roundRect(ctx, x - 42, y + 4, 84, 30, 14); ctx.fill();
-  const bg = ctx.createLinearGradient(0, y + 4, 0, y + 30);
-  bg.addColorStop(0, '#5B66D6'); bg.addColorStop(1, '#3A4199');
-  ctx.fillStyle = bg; roundRect(ctx, x - 38, y + 6, 76, 24, 12); ctx.fill();
-  // barrel (rotates with the aim)
+  // base and barrel come from pre-drawn sprites
+  const base = cannonPart('base'), barrel = cannonPart('barrel');
+  ctx.drawImage(base, x - 50, y - 2, 100, 50);
   ctx.save(); ctx.translate(x, y + 6); ctx.rotate(c.ang || 0); ctx.translate(0, rec - 6);
-  ctx.fillStyle = PAL.navy; roundRect(ctx, -17, -46, 34, 52, 13); ctx.fill();
-  const brl = ctx.createLinearGradient(-15, 0, 15, 0);
-  brl.addColorStop(0, '#B8FFEC'); brl.addColorStop(0.45, PAL.mint); brl.addColorStop(1, PAL.mintDark);
-  ctx.fillStyle = brl; roundRect(ctx, -14, -43, 28, 46, 11); ctx.fill();
-  ctx.fillStyle = PAL.navy; roundRect(ctx, -19, -50, 38, 12, 6); ctx.fill();
-  ctx.fillStyle = '#7FF5D8'; roundRect(ctx, -16, -48, 32, 7, 4); ctx.fill();
-  // dome
-  ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(0, 2, 26, Math.PI, 0); ctx.fill();
-  const dg = ctx.createRadialGradient(-8, -8, 2, 0, 0, 26);
-  dg.addColorStop(0, '#E6FFF8'); dg.addColorStop(0.4, PAL.mint); dg.addColorStop(1, PAL.mintDark);
-  ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(0, 2, 23, Math.PI, 0); ctx.fill();
+  ctx.drawImage(barrel, -30, -56, 60, 64);
   ctx.restore();
   if (st.stunWarn > 0) {
     ctx.strokeStyle = `rgba(255,80,90,${0.5 + 0.5 * Math.sin(now * 30)})`; ctx.lineWidth = 4;
@@ -1336,16 +1348,23 @@ function drawCannon(ctx, st, now) {
     ctx.fillStyle = `rgba(53,224,184,${a * 0.6})`;
     ctx.beginPath(); ctx.arc(mx, my, 18 + a * 10, 0, Math.PI * 2); ctx.fill();
   }
+  if (st.aimCancel) {
+    ctx.font = '18px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = PAL.navy;
+    ctx.strokeText('RELEASE TO CANCEL', W / 2, CANNON_Y - 70); ctx.fillStyle = '#FF9AA6'; ctx.fillText('RELEASE TO CANCEL', W / 2, CANNON_Y - 70);
+  }
   // aiming guide: follows the real rules (bounces, portals, boost pads) and stops where the shot is stopped
-  if (st.aiming) {
+  if (st.aiming && !st.aimCancel) {
     const tr = traceRay(st, c.ang || 0);
-    if (st.turnMode && !st.puzzle) {
-      const keep = 2 + (st.run.stats.sight || 0);
-      let stub = 70;
-      if (tr.pts.length > keep) {
-        const a = tr.pts[keep - 1], b = tr.pts[keep];
-        if (a && b) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = Math.min(1, stub / L); tr.pts = tr.pts.slice(0, keep).concat([[a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]]); tr.end = 'open'; }
+    if (st.turnMode && !st.puzzle && !st.run.stats.sight) {
+      // a short line only: reading the bounces is the skill (the Laser Sight shows the whole path)
+      let left = 210; const out = [tr.pts[0]];
+      for (let i = 1; i < tr.pts.length && left > 0; i++) {
+        const a = tr.pts[i - 1], b = tr.pts[i];
+        if (!a || !b) break;
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        if (L <= left) { out.push(b); left -= L; } else { const f = left / L; out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); left = 0; tr.end = 'open'; }
       }
+      tr.pts = out; tr.firstBounce = null;
     }
     ctx.fillStyle = 'rgba(255,255,255,.8)';
     let d = 0;

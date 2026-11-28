@@ -21,7 +21,7 @@ export const RARITY = {
 export const ITEMS = [
   { id: 'rapid', name: 'Rapid Feeder', rarity: 'common', tags: [], desc: 'Fire rate +25%.', apply: (s) => { s.fireRate *= 1.25; } },
   { id: 'twin', name: 'Twin Barrel', rarity: 'uncommon', tags: [], desc: '+1 ball per shot. Fire rate -10%.', apply: (s) => { s.shots += 1; s.fireRate *= 0.9; } },
-  { id: 'boots', name: 'Slick Coating', rarity: 'common', tags: [], desc: 'Balls move 30% faster.', apply: (s) => { s.speed *= 1.3; } },
+  { id: 'boots', name: 'Quick Hands', rarity: 'common', tags: [], desc: '+2 balls in every volley.', apply: (s) => { s.volleyBonus += 2; } },
   { id: 'magnet', name: 'Scrap Magnet', rarity: 'common', tags: [], desc: '+60% coins from blocks.', apply: (s) => { s.coinMult *= 1.6; } },
   { id: 'siege', name: 'Siege Rounds', rarity: 'common', tags: [], desc: 'Balls deal +60% damage.', apply: (s) => { s.siege *= 1.6; } },
   { id: 'overcharge', name: 'Overcharge', rarity: 'common', tags: [], desc: 'Your active item charges twice as fast.', apply: (s) => { s.surgeRate *= 2; } },
@@ -49,7 +49,7 @@ export const ITEMS = [
   { id: 'tesla', name: 'Tesla Cannon', rarity: 'uncommon', tags: ['storm'], desc: 'The cannon zaps the nearest block every 2 s.', apply: (s) => { s.teslaEvery = s.teslaEvery ? s.teslaEvery * 0.7 : 2; } },
   { id: 'chain', name: 'Chain Reactor', rarity: 'rare', tags: ['storm'], desc: 'Zaps chain to 2 more blocks. +10% zap chance.', apply: (s) => { s.zapChain += 2; s.zapOnDeath += 0.1; } },
 
-  { id: 'hide', name: 'Dense Core', rarity: 'common', tags: ['titan'], desc: 'Balls +1 damage but 12% slower.', apply: (s) => { s.unitHp += 1; s.speed *= 0.88; } },
+  { id: 'hide', name: 'Dense Core', rarity: 'common', tags: ['titan'], desc: 'Balls +1 damage.', cons: '-1 ball per volley', apply: (s) => { s.unitHp += 1; s.volleyBonus -= 1; } },
   { id: 'oath', name: "Champion's Oath", rarity: 'uncommon', tags: ['titan'], desc: 'Mega Balls have double damage. Active items charge 30% faster.', apply: (s) => { s.champMult *= 2; s.surgeRate *= 1.3; } },
   { id: 'colossus', name: 'Colossus Core', rarity: 'rare', tags: ['titan'], desc: 'Every 12th shot is a Giant Ball (8 damage).', apply: (s) => { s.titanEvery = s.titanEvery ? Math.min(s.titanEvery, 12) : 12; } },
 
@@ -135,7 +135,7 @@ ITEMS.push(
   { id: 'growbars', name: 'Overgrowth', rarity: 'uncommon', tags: ['gate'], desc: 'Bounce bars grow 4% wider with every bounce.', apply: (s) => { s.growBars = true; } },
   { id: 'freshbounce', name: 'Fresh Bounce', rarity: 'common', tags: [], desc: 'Each pad or bar bounce gives the ball 2 s more before it fades.', apply: (s) => { s.freshBounce += 2; } },
   // ---- cannon modifiers ----
-  { id: 'longbarrel', name: 'Long Barrel', rarity: 'common', tags: [], desc: 'Balls fly 25% faster and deal +1 damage.', cons: 'Fire rate -15%', apply: (s) => { s.longBarrel = true; s.speed *= 1.25; s.blockDmg += 1; s.fireRate *= 0.85; } },
+  { id: 'longbarrel', name: 'Long Barrel', rarity: 'common', tags: [], desc: 'Balls deal +1 damage.', cons: 'Volleys 15% smaller', apply: (s) => { s.longBarrel = true; s.blockDmg += 1; s.fireRate *= 0.85; } },
   { id: 'scatter', name: 'Scatter Cannon', rarity: 'uncommon', tags: ['swarm'], desc: 'Every 4th shot also fires a fan of 5 mini balls.', apply: (s) => { s.scatterEvery = s.scatterEvery ? Math.max(2, s.scatterEvery - 1) : 4; } },
   { id: 'spinup', name: 'Spin-Up', rarity: 'uncommon', tags: [], desc: 'Fire rate rises by 1% per shot in a room (up to +50%).', apply: (s) => { s.spinUp = true; } },
   { id: 'magazine', name: 'Big Magazine', rarity: 'rare', tags: [], desc: 'Every 10th shot fires 5 balls at once.', apply: (s) => { s.magazineEvery = s.magazineEvery ? Math.max(5, s.magazineEvery - 3) : 10; } },
@@ -146,7 +146,7 @@ ITEMS.push(
   { id: 'stormball', name: 'Storm Ball', rarity: 'rare', tags: ['storm'], desc: 'Every ball is charged: its first hit sends chain lightning.', apply: (s) => { s.stormBall = true; } },
   { id: 'spectral', name: 'Spectral Ball', rarity: 'rare', tags: [], desc: 'Balls are ghostly: they pass through the first 2 blocks they hit, damaging them.', apply: (s) => { s.spectral += 2; } },
   { id: 'poisonball', name: 'Poison Ball', rarity: 'uncommon', tags: ['swarm'], desc: 'Hits poison blocks: each stack deals 1 damage per second (up to 10).', apply: (s) => { s.poisonBall = true; } },
-  { id: 'bigballs', name: 'Big Balls', rarity: 'uncommon', tags: ['titan'], desc: 'Balls are 35% bigger and deal +1 damage.', cons: 'Balls 10% slower', apply: (s) => { s.bigBall += 1; s.speed *= 0.9; } },
+  { id: 'bigballs', name: 'Big Balls', rarity: 'uncommon', tags: ['titan'], desc: 'Balls are 35% bigger and deal +1 damage.', apply: (s) => { s.bigBall += 1; } },
   { id: 'powercore', name: 'Power Core', rarity: 'uncommon', tags: ['titan'], desc: 'Ball damage +40%.', apply: (s) => { s.siege *= 1.4; } },
   { id: 'widebars', name: 'Wide Bars', rarity: 'common', tags: ['gate'], desc: 'Bounce bars are 50% wider.', apply: (s) => { s.barWidth *= 1.5; } },
   { id: 'cluster', name: 'Cluster Bounce', rarity: 'uncommon', tags: ['gate', 'swarm'], desc: 'Every split also throws out a mini ball.', apply: (s) => { s.cluster = true; } },
@@ -183,7 +183,8 @@ ITEMS.push(
   { id: 'heavy', name: 'Heavy Shells', rarity: 'common', tags: ['titan'], desc: '+2 ball damage.', cons: 'Fire rate -35%', apply: (s) => { s.unitHp += 2; s.fireRate *= 0.65; } },
   { id: 'berserk', name: 'Overheat', rarity: 'uncommon', tags: [], desc: '+45% damage to blocks and the boss.', cons: '-1 max heart', apply: (s) => { s.siege *= 1.45; },
     pick: (run) => { run.coreMax = Math.max(2, run.coreMax - 1); run.coreHp = Math.min(run.coreHp, run.coreMax); } },
-  { id: 'spring', name: 'Rusty Spring', rarity: 'common', tags: [], desc: 'Balls 40% faster.', cons: 'Damage -15%', apply: (s) => { s.speed *= 1.4; s.siege *= 0.85; } },
+  { id: 'spring', name: 'Rusty Spring', rarity: 'common', tags: [], desc: '+4 balls in every volley.', cons: 'Damage -15%', apply: (s) => { s.volleyBonus += 4; s.siege *= 0.85; } },
+  { id: 'laser', name: 'Laser Sight', rarity: 'uncommon', tags: [], desc: 'The aim line shows the whole path, with every bounce.', apply: (s) => { s.sight += 1; } },
   { id: 'pact', name: 'Swarm Pact', rarity: 'uncommon', tags: ['swarm'], desc: '+2 balls per shot.', cons: 'Damage -35%', apply: (s) => { s.shots += 2; s.siege *= 0.65; } },
   { id: 'cursedcoin', name: 'Cursed Coin', rarity: 'common', tags: [], desc: 'Double coins from everything.', cons: 'An extra Hex sigil in every room', apply: (s) => { s.coinMult *= 2; s.extraHex = (s.extraHex || 0) + 1; } },
   { id: 'bloodpact', name: 'Blood Pact', rarity: 'rare', tags: ['gate'], desc: 'Splitter, Trident and Mirror runes make 1 more copy.', cons: '-2 max hearts', apply: (s) => { s.mulBonus += 1; },
@@ -235,7 +236,7 @@ export function baseStats() {
     frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
     luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
     zapDmg: 2, floorBounces: 0, springs: false, life: 7, brittle: 1, extraBars: 0, twinPads: false, skyPad: 1, frostPads: false, chargePads: false, boostPads: false, goldPads: false, slideBars: false, growBars: false, freshBounce: 0, perpetual: false, longBarrel: false, scatterEvery: 0, spinUp: false, magazineEvery: 0, hotBarrel: false, cryoBarrel: false, fireBall: false, iceBall: false, stormBall: false, spectral: 0, poisonBall: false, bigBall: 0, barWidth: 1, cluster: false, comet: false, phantom: false, toxic: false, timeBonus: 0, timeMult: 1, crack: 1, blockDmg: 0, wreck: false, shrapnel: false, timeThief: false, overclock: false, recycle: 0, cap: 420, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
-    stepMul: 1, bonusHearts: 0, graceTurns: 0, mazeFirst: 0, mazeBoost: 0, extraMaze: 0, mazeRings: 0, mazeAll: 0, mazeRuns: 1,
+    stepMul: 1, volleyBonus: 0, sight: 0, bonusHearts: 0, graceTurns: 0, mazeFirst: 0, mazeBoost: 0, extraMaze: 0, mazeRings: 0, mazeAll: 0, mazeRuns: 1,
   };
 }
 
@@ -351,6 +352,7 @@ const G = {
   pipefit: '<path d="M8 36V20a8 8 0 0 1 8-8h16" stroke="#fff" stroke-width="7" fill="none"/><circle cx="34" cy="12" r="7" fill="#fff"/><path d="M28 34l12 0M34 28v12" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
   pressure: '<path d="M6 30h14l6-12 6 12h10" stroke="#fff" stroke-width="5" fill="none" stroke-linejoin="round"/><circle cx="26" cy="12" r="6" fill="#fff"/><path d="M34 38l8-4-8-4" fill="#fff"/>',
   plumbing: '<path d="M10 40V28h28V16H10V6" stroke="#fff" stroke-width="6" fill="none" stroke-linejoin="round"/><circle cx="24" cy="28" r="4" fill="#FFC83D"/><circle cx="24" cy="16" r="4" fill="#FFC83D"/>',
+  laser: '<circle cx="24" cy="24" r="15" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M24 4v12M24 32v12M4 24h12M32 24h12" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><circle cx="24" cy="24" r="3.5" fill="#FF5A6A"/>',
   scaffold: '<rect x="6" y="30" width="36" height="8" rx="4" fill="#fff"/><path d="M12 30V14M36 30V14M12 14h24M12 22h24" stroke="#fff" stroke-width="3"/>',
   twinpads: '<rect x="4" y="6" width="7" height="14" rx="3" fill="#fff"/><rect x="4" y="28" width="7" height="14" rx="3" fill="#fff"/><rect x="37" y="6" width="7" height="14" rx="3" fill="#fff"/><rect x="37" y="28" width="7" height="14" rx="3" fill="#fff"/>',
   skypad: '<rect x="4" y="6" width="40" height="8" rx="4" fill="#fff"/><path d="M14 20l10 10 10-10" stroke="#fff" stroke-width="4" fill="none"/><circle cx="24" cy="38" r="5" fill="#fff"/>',

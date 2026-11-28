@@ -47,6 +47,15 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 #core.hit { animation: shakeX .4s; }
 #core.heal .core-ico { animation: bump .4s var(--ease-back); }
 
+/* fire: aim by dragging, then shoot with this */
+#fireBtn { position: absolute; right: 118px; bottom: 20px; width: 104px; height: 66px; border-radius: 22px; pointer-events: auto; color: #fff;
+  background: linear-gradient(#FF8A5C, #F2552E); box-shadow: 0 6px 0 #A8321A, 0 10px 16px rgba(0, 0, 20, .35), inset 0 2px 0 rgba(255, 255, 255, .45);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; transition: transform .08s, box-shadow .08s, opacity .2s; }
+#fireBtn .f-t { font-size: 24px; text-shadow: 0 2px 0 rgba(0, 0, 0, .25); }
+#fireBtn .f-n { font-size: 15px; opacity: .9; margin-top: 2px; }
+#fireBtn:active { transform: translateY(4px); box-shadow: 0 2px 0 #A8321A, inset 0 2px 0 rgba(255, 255, 255, .45); }
+#fireBtn.off { opacity: .35; pointer-events: none; }
+#fireBtn.gone { display: none; }
 #surgeBtn { position: absolute; right: 14px; bottom: 10px; width: 92px; height: 92px; border-radius: 50%; pointer-events: auto; transition: transform .12s; }
 #surgeBtn .ring { position: absolute; inset: 0; transform: rotate(-90deg); }
 #surgeBtn .ring .bg { fill: rgba(20, 22, 70, .75); stroke: rgba(255, 255, 255, .15); stroke-width: 8; }

@@ -206,8 +206,7 @@ export const PICKUPS = {
 };
 export const SHARDS = {
   dmg:  { name: 'Damage', add: 0.1, label: '+10% DAMAGE' },
-  rate: { name: 'Fire rate', add: 0.3, label: '+0.3 FIRE RATE' },
-  spd:  { name: 'Speed', add: 0.07, label: '+7% SPEED' },
+  rate: { name: 'Volley', add: 0.45, label: '+1 BALL PER VOLLEY' },
 };
 
 // item stats + permanent run bonuses (shards)
@@ -2076,7 +2075,7 @@ export function volleySize(st) {
   if (s.overclock && st.turn % 3 === 2) r *= 2;
   if (s.lastStand && run.coreHp <= 1) r *= 1.5;
   if (s.glassGod && run.coreHp <= 1) r *= 3;
-  return Math.max(3, Math.round(VOLLEY_BASE * r * (st.bigVolley || 1)));
+  return Math.max(3, Math.round((VOLLEY_BASE * r + (s.volleyBonus || 0)) * (st.bigVolley || 1)));
 }
 function aimPhase(st, dt, input) {
   if (st.run.coreHp <= 0) { st.run.coreHp = 0; st.result = 'lose'; ev(st, { t: 'coreDown' }); return; }

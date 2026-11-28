@@ -1,9 +1,9 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
   W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
-  advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
+  volleySize, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
-import { draw, FX, THEMES, drawPreview, QUALITY } from './render.js';
+import { draw, FX, THEMES, drawPreview, QUALITY, warmTheme } from './render.js';
 import { padAt, movePad } from './sim.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 
@@ -31,6 +31,7 @@ function layout() {
   // low quality renders at a lower resolution (the biggest win on tablets)
   const k = Math.min(QUALITY.low ? 1.25 : 2.5, scale * (window.devicePixelRatio || 1)) * (QUALITY.res || 1);
   canvas.width = Math.round(W * k); canvas.height = Math.round(960 * k);
+  QUALITY.k = k;
   ctx.setTransform(k, 0, 0, k, 0, 0);
 }
 window.addEventListener('resize', layout);
@@ -77,8 +78,8 @@ const endDrag = (e) => {
   // puzzles: release to fire one aimed shot, but not during the intro and not on a quick accidental tap
   const held = performance.now() - drag.t0;
   if (drag.pad) { if (st) st.movingPad = null; drag = null; if (st) st.aiming = false; return; }
+  if (drag.cancel) { drag = null; if (st) { st.aimCancel = false; st.aiming = false; } return; }
   if (st && st.puzzle && mode === 'play' && st.t > 1.6 && (held > 180 || drag.moved > 14)) input.shoot = true;
-  else if (st && st.turnMode && st.tphase === 'aim' && mode === 'play' && (held > 120 || drag.moved > 10)) input.shoot = true;
   drag = null; input.firing = false;
   if (st) st.aiming = false;
 };
@@ -99,6 +100,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); if (mode === 'play') pause(); });
+$('fireBtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); initAudio(); if (st && st.turnMode && st.tphase === 'aim' && mode === 'play') input.shoot = true; });
 $('surgeBtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); initAudio(); input.surge = true; });
 document.addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) sfx.click(); });
 
@@ -281,6 +283,7 @@ function openFloorIntro() {
   $('flCurses').innerHTML = cs.length ? cs.map((c) => `<div class="curse"><i>${CURSE_ICON[c]}</i><div><b>${CURSES[c].name}</b><br><span>${CURSES[c].desc}</span></div></div>`).join('') : '<div class="fl-sub">No curses on this floor.</div>';
   show('floorScreen');
   sfx.set();
+  setTimeout(() => { if (run) warmTheme(FLOORS[run.floor].theme); }, 600);
 }
 $('flGo').onclick = () => openMap(true);
 
@@ -308,6 +311,7 @@ function openMap(skipIntro) {
   $('mapLuck').style.display = run.luck ? '' : 'none';
   renderOwned($('mapItems'), false);
   show('mapScreen');
+  setTimeout(() => { if (run && mode === 'map') warmTheme(FLOORS[run.floor].theme); }, 450);
 }
 
 const DOOR_INFO = {
@@ -424,7 +428,7 @@ function roomWon() {
     if (rw === 'coins') { const n = 6 + 2 * run.floor; gainCoins(run, n); rwText = `+${n} COINS`; }
     else if (rw === 'key') { run.keys = (run.keys || 0) + 1; rwText = '+1 KEY'; }
     else if (rw === 'clover') { run.luck = (run.luck || 0) + 1; rwText = '+1 LUCK'; }
-    else if (rw === 'shard') { const k = ['dmg', 'rate', 'spd'][Math.floor(Math.random() * 3)]; run.bonus[k] += SHARDS[k].add; recalc(run); rwText = SHARDS[k].label; }
+    else if (rw === 'shard') { const k = ['dmg', 'rate'][Math.floor(Math.random() * 2)]; run.bonus[k] += SHARDS[k].add; recalc(run); rwText = SHARDS[k].label; }
     else if (rw === 'item') pendingDraft = 'chest';
     else if (rw === 'randitem') {
       // puzzle reward: a random item, no choice
@@ -533,7 +537,7 @@ function saveKillsLive() {
 }
 
 // ---------- HUD ----------
-let lastCore = -1, lastCoins = -1, lastKeys = -1, lastSurgeReady = false, lastActive = null, lastSurge = -1, lastStatsT = 0;
+let lastFireN = -1, lastCore = -1, lastCoins = -1, lastKeys = -1, lastSurgeReady = false, lastActive = null, lastSurge = -1, lastStatsT = 0;
 function updateHud(force) {
   if (!run) return;
   if (st && st.turnMode) {
@@ -580,6 +584,12 @@ function updateHud(force) {
     const ready = st.surge >= 1;
     if (ready !== lastSurgeReady) { $('surgeBtn').classList.toggle('ready', ready); lastSurgeReady = ready; }
   }
+  if (st) {
+    const fb = $('fireBtn'), ready = st.turnMode && st.tphase === 'aim' && !st.result;
+    const cls = !st.turnMode ? 'gone' : ready ? '' : 'off';
+    if (fb.className !== cls) fb.className = cls;
+    if (ready) { const n = volleySize(st) * run.stats.shots; if (n !== lastFireN) { lastFireN = n; $('fireN').textContent = '×' + n; } }
+  }
   // the stats column changes rarely: a few updates a second are plenty
   const nowT = performance.now();
   if (force || nowT - lastStatsT > 160) { lastStatsT = nowT; renderStats(force); }
@@ -589,9 +599,8 @@ const STAT_ROWS = [
   ['dmg', 'Damage per hit', '<path d="M4 20l6-6M14 4h6v6L9 21l-6-6z" fill="#FF9A7A"/>', (s) => (s.unitHp * s.siege / 1.5 + s.blockDmg).toFixed(1)],
   ['balls', 'Balls on screen', '<circle cx="8" cy="14" r="5" fill="#7CFFD0"/><circle cx="16" cy="9" r="4" fill="#7CFFD0"/><circle cx="17" cy="18" r="3" fill="#7CFFD0"/>', () => String(st && st.players ? st.players.length : 0)],
   ['time', 'Hearts', '<path d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z" fill="#FFB0C8"/>', (s, r) => r.coreHp + '/' + r.coreMax],
-  ['rate', 'Fire rate', '<path d="M13 2L4 14h7l-2 8 9-12h-7z" fill="#FFE36B"/>', (s) => (s.fireRate * s.shots).toFixed(1)],
+  ['rate', 'Balls per volley', '<path d="M13 2L4 14h7l-2 8 9-12h-7z" fill="#FFE36B"/>', (s) => String(Math.max(3, Math.round(10 * s.fireRate / 4.5 + (s.volleyBonus || 0))) * s.shots)],
   ['hp', 'Ball power', '<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="#7FE3FF"/>', (s) => String(s.unitHp)],
-  ['spd', 'Speed', '<path d="M3 17l6-5-6-5M11 17l6-5-6-5" stroke="#8FE8FF" stroke-width="3" fill="none"/>', (s) => (s.speed / 215).toFixed(2)],
   ['mult', 'Splits: wall splits / copies per split', '<path d="M12 22V12M12 12L5 3M12 12l7-9" stroke="#8FB4FF" stroke-width="3" fill="none" stroke-linecap="round"/>', (s) => (s.wallSplits > 50 ? '∞' : s.wallSplits) + '×' + (1 + s.mulBonus)],
   ['luck', 'Luck', '<circle cx="8" cy="8" r="4" fill="#7CF29A"/><circle cx="16" cy="8" r="4" fill="#7CF29A"/><circle cx="8" cy="16" r="4" fill="#7CF29A"/><circle cx="16" cy="16" r="4" fill="#7CF29A"/>', (s, r) => String(r.luck || 0)],
 ];
@@ -1148,7 +1157,9 @@ function frame(now) {
     if (!kbFire) keyShot = false;
     const inp = { aimX: input.aimX, angle: input.angle, firing: false, shoot: input.shoot, surge: input.surge };
     // long volleys play faster so you are not kept waiting
-    const ff = st.turnMode && st.tphase !== 'aim' ? (st.volleyT > 9 ? 3 : st.volleyT > 4.5 ? 2 : 1) : 1;
+    let ff = st.turnMode && st.tphase !== 'aim' ? (st.volleyT > 9 ? 3 : st.volleyT > 4.5 ? 2 : 1) : 1;
+    // every ball left is falling out: no need to watch that at normal speed
+    if (st.turnMode && st.tphase === 'flight' && st.players.length && st.players.every((u) => u.rev || u.dead)) ff = 3;
     acc += real * timeScale * ff;
     let n = 0;
     // the simulation gets a time budget per frame: on a slow device a busy volley plays a little
@@ -1195,6 +1206,28 @@ window.__hb = {
   lose() { if (run) run.coreHp = 0; },
   give(id) { addItem(run, id); renderStrip(); },
   quality: QUALITY,
+  // Room-start benchmark: a throwaway run (never saved) enters a room the normal way; reports frame times.
+  benchStart(sec = 3, floor = 1) {
+    if (mode !== 'title') return Promise.resolve({ error: 'open the title screen first' });
+    demo = null;
+    run = newRun(777 + Math.floor(Math.random() * 1000), { floorsMax: 3 });
+    run.floor = floor; run.room = 2;
+    show('mapScreen');
+    return new Promise((res) => {
+      setTimeout(() => {
+        const ft = [], t0 = performance.now(); let last = t0;
+        const s0 = performance.now(); startStage(); const startMs = performance.now() - s0;
+        const f = (t) => {
+          ft.push(+(t - last).toFixed(1)); last = t;
+          if (t - t0 < sec * 1000) { requestAnimationFrame(f); return; }
+          const big = ft.filter((x) => x > 20);
+          run = null; st = null; titleScreen();
+          res({ startStageMs: +startMs.toFixed(1), frames: ft.length, first10: ft.slice(0, 10), over20ms: big.length, worst: Math.max(...ft) });
+        };
+        requestAnimationFrame(f);
+      }, 600);
+    });
+  },
   // Performance benchmark from the title screen: a throwaway run (never saved) fires busy volleys
   // at the wall pads for `sec` seconds and reports frame times. Restores the title screen after.
   bench(sec = 8, items = ['hotglass', 'multiball', 'twin', 'ember', 'staticrounds', 'superball', 'twinpads', 'padext', 'longlife', 'springs']) {
