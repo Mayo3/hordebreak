@@ -657,13 +657,19 @@ function ringPass(st, u, o) {
   if (o.last && s.mazeBoost && !u.mzBoosted) { u.mzBoosted = true; u.sp *= 1 + 0.25 * s.mazeBoost; u.vx *= 1 + 0.25 * s.mazeBoost; u.vx0 = u.vx; if (!u.champ) { u.hp += s.mazeBoost; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); } }
   const copies = 1 + s.mazeAll + (o.first ? s.mazeFirst : 0) + (o.type === 'x3' ? 1 : 0);
   let made = 0;
+  const group = [u];
   for (let c = 0; c < copies; c++) {
     const k = (c + 1) * 0.035;
     const b = copySoldier(st, u, u.x - u.vx * k, u.y - u.vy * k);
     if (!b) break;
-    made++;
+    made++; group.push(b);
     b.vx = b.vx0 = u.vx; b.rev = u.rev; b.sp = u.sp; b.py = b.y; b.rc = u.rc; b.mzBoosted = u.mzBoosted; b.mz = u.mz;
     b.splits = u.splits; b.forked = u.forked; b.golden = u.golden; b.poison = u.poison; b.pierce = u.pierce;
+  }
+  // the last ring bursts the bunch out in random directions across the field
+  if (o.last) for (const b of group) {
+    const a = (st.R() - 0.5) * 2.1;
+    b.vx = b.vx0 = Math.sin(a) * b.sp; b.vy = -Math.cos(a) * b.sp; b.rev = false; b.slide = undefined; b.mz = 99;
   }
   st.mazeMade = (st.mazeMade || 0) + made;
   if (made) ev(st, { t: 'mazeRing', x: o.x, y: o.y, n: made + 1 });
@@ -2145,7 +2151,14 @@ function spawnRow(st) {
 function creep(st, dt) {
   const s = st.run.stats;
   // cleared the field early: the next row comes straight away
-  if (st.rowsLeft > 0 && st.noFort && !st.enemies.some((e) => e.block && !e.dead)) { st.rowAcc = 0; spawnRow(st); }
+  if (st.rowsLeft > 0 && st.noFort && !st.enemies.some((e) => e.block && !e.dead)) {
+    // cleared the whole field before the next row: a bonus, and the next row comes in straight away
+    st.fieldClears = (st.fieldClears || 0) + 1;
+    const n = gainCoins(st.run, (3 + st.def.floor) * s.coinMult);
+    st.coins += n;
+    ev(st, { t: 'fieldClear', n, k: st.fieldClears });
+    st.rowAcc = 0; spawnRow(st);
+  }
   st.creepT = (st.creepT || 0) + dt;
   const grace = 3 + 4 * (s.graceTurns || 0) + (st.def.floor === 0 && st.def.room === 0 ? 4 : 0);
   if (st.creepT < grace || st.t < (st.timeFreezeUntil || 0)) return;

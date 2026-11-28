@@ -412,7 +412,7 @@ function roomWon() {
   const fast = false;
   let fastText = '';
   if (fast) { const n = 6 + 2 * run.floor; gainCoins(run, n); fastText = `FAST CLEAR +${n}`; if (st.timeLeft >= st.timeLimit * 0.66 && Math.random() < 0.35 + 0.05 * (run.luck || 0)) { run.keys = (run.keys || 0) + 1; fastText += ' · +1 KEY'; } }
-  const statLine = st.creep ? [`${Math.round(st.t)}s`, st.hurtTurns ? '' : 'NO HEARTS LOST', `${st.maxBalls} balls`, st.bestCombo ? `best combo ×${st.bestCombo}` : ''].filter(Boolean).join(' · ') : '';
+  const statLine = st.creep ? [`${Math.round(st.t)}s`, st.fieldClears ? `${st.fieldClears} FIELD CLEAR${st.fieldClears > 1 ? 'S' : ''}` : '', st.hurtTurns ? '' : 'NO HEARTS LOST', `${st.maxBalls} balls`, st.bestCombo ? `best combo ×${st.bestCombo}` : ''].filter(Boolean).join(' · ') : '';
   const rw = run.cur && run.cur.reward;
   let rwText = '';
   pendingDraft = null;
@@ -1011,6 +1011,7 @@ function handleEventList(s, live) {
       case 'breach': fx.burst(e.x, DANGER_Y, '#FF5A6A', 12, 200, 5, 0.5); fx.ring(e.x, DANGER_Y, 40, '#FF5A6A', 0.35, 5); break;
       case 'heartLost': if (live) { fx.addShake(10); sfx.leak(); vibrate(60); fx.text(W / 2, DANGER_Y - 30, `-${e.n} HEART${e.n > 1 ? 'S' : ''}`, '#FF5A6A', 30, 0.9); restartAnim($('core'), 'hit'); } break;
       case 'volley': if (live) sfx.shot(); break;
+      case 'fieldClear': if (live) { fx.text(W / 2, 470, 'FIELD CLEAR!', '#FFE16B', 34, 1.2); fx.text(W / 2, 512, `+${e.n} COINS`, '#FFC83D', 22, 1.2); fx.confettiBurst && e.k === 1 && fx.confettiBurst(); sfx.set(); vibrate(25); } break;
       case 'slam': if (live) { fx.addShake(14); sfx.shock(); vibrate(40); } break;
       case 'bossHeal': fx.text(st ? st.fort.x : W / 2, FORT_Y + 40, '+' + e.n, '#5CFF9D', 26, 0.8); if (live) sfx.heal(); break;
       case 'intent': if (live && e.k !== 'slam') sfx.warn(); break;
