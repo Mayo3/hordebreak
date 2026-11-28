@@ -271,7 +271,13 @@ function ambient(ctx, T, now) {
 // ---------- obstacles ----------
 const RING_COL = { x2: '#FFC83D', x3: '#FF5FA8', fire: '#FF7A2E', ice: '#7FE0FF', storm: '#A866FF', gold: '#9BE85A' };
 // pad maze: angled deflector pads and the copy rings between them
-function drawDeflector(ctx, o) {
+function mazeLocked(st) {
+  return st.mazeAng !== undefined && st.turnMode && st.tphase === 'aim' && Math.abs((st.cannon.ang || 0) - st.mazeAng) < 0.11;
+}
+function drawDeflector(ctx, o, st, now) {
+  const lit = mazeLocked(st);
+  ctx.globalAlpha = lit || o.flash > 0.1 ? 1 : 0.5;
+  if (lit) { ctx.strokeStyle = `rgba(255,220,110,${0.35 + 0.25 * Math.sin(now * 8)})`; ctx.lineWidth = 26; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(o.x - o.tx * o.half, o.y - o.ty * o.half); ctx.lineTo(o.x + o.tx * o.half, o.y + o.ty * o.half); ctx.stroke(); }
   const ax = o.x - o.tx * o.half, ay = o.y - o.ty * o.half, bx = o.x + o.tx * o.half, by = o.y + o.ty * o.half;
   ctx.lineCap = 'round';
   ctx.strokeStyle = 'rgba(30,25,90,.25)'; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(ax + 3, ay + 6); ctx.lineTo(bx + 3, by + 6); ctx.stroke();
@@ -280,9 +286,16 @@ function drawDeflector(ctx, o) {
   ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ax + o.nx * 2, ay + o.ny * 2); ctx.lineTo(bx + o.nx * 2, by + o.ny * 2); ctx.stroke();
   for (const sd of [-1, 1]) { ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(o.x + o.tx * o.half * sd, o.y + o.ty * o.half * sd, 5, 0, Math.PI * 2); ctx.fill(); }
   if (o.flash > 0) o.flash = Math.max(0, o.flash - 0.08);
+  ctx.globalAlpha = 1;
+  if (lit && o.idx === 1) {
+    ctx.font = '16px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = PAL.navy;
+    const tx = o.x + (o.x < W / 2 ? 46 : -46);
+    ctx.strokeText('MAZE!', tx, o.y - 22); ctx.fillStyle = '#FFE16B'; ctx.fillText('MAZE!', tx, o.y - 22);
+  }
 }
 function drawRing(ctx, g, now, st) {
   const ms = (st.run && st.run.stats) || {};
+  ctx.globalAlpha = mazeLocked(st) || g.flash > 0.1 || st.tphase !== 'aim' ? 1 : 0.6;
   const r = g.r + (g.flash || 0) * 5;
   const mul = 2 + (ms.mazeAll || 0) + (g.first ? ms.mazeFirst || 0 : 0) + (g.type === 'x3' ? 1 : 0);
   const col = RING_COL[g.type] || RING_COL.x2;
@@ -293,7 +306,7 @@ function drawRing(ctx, g, now, st) {
   ctx.font = '14px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.strokeStyle = PAL.navy;
   const t = g.type === 'gold' ? '$' : '×' + mul;
   ctx.strokeText(t, g.x, g.y + 1); ctx.fillStyle = '#FFFFFF'; ctx.fillText(t, g.x, g.y + 1);
-  ctx.textBaseline = 'alphabetic';
+  ctx.textBaseline = 'alphabetic'; ctx.globalAlpha = 1;
   if (g.flash > 0) g.flash = Math.max(0, g.flash - 0.07);
 }
 
@@ -415,7 +428,7 @@ function drawObstacles(ctx, st, now) {
       ctx.fillStyle = '#0A0018'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.6, 0, Math.PI * 2); ctx.fill();
       continue;
     }
-    if (o.kind === 'deflector') { drawDeflector(ctx, o); continue; }
+    if (o.kind === 'deflector') { drawDeflector(ctx, o, st, now); continue; }
     if (o.kind === 'ring') { drawRing(ctx, o, now, st); continue; }
     if (o.kind === 'bouncer') {
       const fl = o.flash || 0;
@@ -648,9 +661,12 @@ function drawBlock(ctx, u, t, theme) {
   const [c1, c2] = BLOCK_COL[u.block] || BLOCK_COL.stone;
   const s = u.r * 2, x = u.x - u.r, y = u.y - u.r;
   const hit = u.hit && t - u.hit < 0.07;
-  const age = t - u.born, sc = age < 0.25 ? 0.4 + 0.6 * (age / 0.25) : 1;
+  // pop-in on real time: game time stands still while you aim
+  const rt = performance.now() / 1000;
+  if (u.popT === undefined) u.popT = rt;
+  const age = rt - u.popT, sc = age < 0.25 ? 0.4 + 0.6 * (age / 0.25) : 1;
   ctx.save();
-  ctx.translate(u.x, u.y); ctx.scale(sc, sc); ctx.translate(-u.x, -u.y);
+  if (sc !== 1) { ctx.translate(u.x, u.y); ctx.scale(sc, sc); ctx.translate(-u.x, -u.y); }
   if (u.block === 'shift') ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 6 + u.phase);
   ctx.fillStyle = 'rgba(20,16,50,.35)'; roundRect(ctx, x + 2, y + 5, s, s, 9); ctx.fill();
   ctx.fillStyle = PAL.navy; roundRect(ctx, x - 2, y - 2, s + 4, s + 4, 10); ctx.fill();
@@ -758,7 +774,17 @@ function drawPads(ctx, st, now) {
       const cx = p.left ? LANE_L + 8 : LANE_R - 8, dir = p.left ? 1 : -1;
       ctx.beginPath(); ctx.moveTo(cx, y - 6); ctx.lineTo(cx + dir * 6, y); ctx.lineTo(cx, y + 6); ctx.stroke();
     }
+    if (st.turnMode && st.tphase === 'aim' && !st.result) drawGrip(ctx, p.left ? LANE_L + 22 : LANE_R - 22, (p.y0 + p.y1) / 2, true, st.movingPad === p);
   }
+}
+// a small handle on a pad you can move before the volley
+function drawGrip(ctx, x, y, vertical, active) {
+  ctx.fillStyle = active ? '#FFE16B' : 'rgba(20,22,70,.85)'; ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = active ? PAL.navy : '#7CFFD0'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (vertical) { ctx.moveTo(x - 4, y - 3); ctx.lineTo(x, y - 7); ctx.lineTo(x + 4, y - 3); ctx.moveTo(x - 4, y + 3); ctx.lineTo(x, y + 7); ctx.lineTo(x + 4, y + 3); }
+  else { ctx.moveTo(x - 3, y - 4); ctx.lineTo(x - 7, y); ctx.lineTo(x - 3, y + 4); ctx.moveTo(x + 3, y - 4); ctx.lineTo(x + 7, y); ctx.lineTo(x + 3, y + 4); }
+  ctx.stroke();
 }
 
 function drawGates(ctx, st, s, now) {
@@ -868,6 +894,7 @@ function drawCeiling(ctx, st, now) {
     ctx.fillStyle = `rgba(124,255,208,${0.16 + 0.08 * Math.sin(now * 4)})`; ctx.fillRect(p.x0, FORT_Y, p.x1 - p.x0, 26);
     ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2;
     for (let x = p.x0 + 14; x < p.x1 - 6; x += 22) { ctx.beginPath(); ctx.moveTo(x - 6, FORT_Y + 2); ctx.lineTo(x, FORT_Y + 8); ctx.lineTo(x + 6, FORT_Y + 2); ctx.stroke(); }
+    if (st.turnMode && st.tphase === 'aim' && !st.result) drawGrip(ctx, (p.x0 + p.x1) / 2, FORT_Y + 22, false, st.movingPad === p);
   }
 }
 

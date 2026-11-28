@@ -4,6 +4,7 @@ import {
   advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
 import { draw, FX, THEMES, drawPreview, QUALITY } from './render.js';
+import { padAt, movePad } from './sim.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -51,6 +52,9 @@ stageEl.addEventListener('pointerdown', (e) => {
   const p = toLocal(e);
   // the cannon stays in the middle: hold anywhere to aim at your finger and fire
   drag = { id: e.pointerId, t0: performance.now(), x0: p.x, y0: p.y, moved: 0 };
+  // before a volley you can grab a bounce pad and slide it along its wall
+  const pad = st && padAt(st, p.x, p.y);
+  if (pad) { drag.pad = pad; st.movingPad = pad.p; try { stageEl.setPointerCapture(e.pointerId); } catch { /* ignore */ } hideHint(); return; }
   aimAt(p);
   input.firing = false;
   if (st) st.aiming = true;
@@ -61,6 +65,7 @@ stageEl.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   const p = toLocal(e);
   drag.moved = Math.max(drag.moved, Math.hypot(p.x - drag.x0, p.y - drag.y0));
+  if (drag.pad) { if (st && st.tphase === 'aim') movePad(st, drag.pad, p.x, p.y); return; }
   aimAt(p);
 });
 function aimAt(p) {
@@ -71,6 +76,7 @@ const endDrag = (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   // puzzles: release to fire one aimed shot, but not during the intro and not on a quick accidental tap
   const held = performance.now() - drag.t0;
+  if (drag.pad) { if (st) st.movingPad = null; drag = null; if (st) st.aiming = false; return; }
   if (st && st.puzzle && mode === 'play' && st.t > 1.6 && (held > 180 || drag.moved > 14)) input.shoot = true;
   else if (st && st.turnMode && st.tphase === 'aim' && mode === 'play' && (held > 120 || drag.moved > 10)) input.shoot = true;
   drag = null; input.firing = false;
@@ -927,7 +933,7 @@ function synHtml(sy, on, known = true) {
 // ---------- events → juice ----------
 const C = { mint: '#35E0B8', coral: '#FF6A4D', gold: '#FFC83D', fire: '#FF8A2E', white: '#FFFFFF', storm: '#B57CFF', blue: '#8FB4FF', green: '#22C97E', ice: '#9BE3FF' };
 const MAZE_TIPS = {
-  maze: ['PAD MAZE', 'Angled pads low on the field. Hit the first pad at the right angle and your volley bounces through every ring, doubling each time.'],
+  maze: ['PAD MAZE', 'Aim along the maze line until the pads light up: your volley bounces pad to pad and doubles at every ring. Other shots pass straight through.'],
   ring_x3: ['TRIPLE RING', 'Makes 2 copies instead of 1.'],
   ring_fire: ['FIRE RING', 'Copies, and sets the balls on fire.'],
   ring_ice: ['ICE RING', 'Copies, and gives the balls frost.'],

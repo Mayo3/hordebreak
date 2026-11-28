@@ -584,7 +584,8 @@ function layoutObstacles(st, name, y) {
 // Pad maze: a chain of angled deflector pads low on the field. A shot at the right angle bounces
 // pad to pad and passes copy rings on the way; every copy keeps the same heading, so the whole
 // train follows the route. Built backwards from a path, so a working angle always exists.
-const LEG_FLAT = 0.8;   // legs stay steeper than this (balls never fly flatter than ~0.86)
+const LEG_FLAT = 0.8;
+export const MAZE_KEY = Math.cos(0.13);   // how close to the maze line a shot must be   // legs stay steeper than this (balls never fly flatter than ~0.86)
 function legOk(a, b) { const dx = b[0] - a[0], dy = b[1] - a[1]; return Math.abs(dx) / Math.hypot(dx, dy) <= LEG_FLAT; }
 function mkDeflector(prev, at, next) {
   let ix = at[0] - prev[0], iy = at[1] - prev[1]; const il = Math.hypot(ix, iy); ix /= il; iy /= il;
@@ -608,7 +609,9 @@ export function makePadMaze(st, pads, rings, flip) {
     for (let j = 1; j < path.length - 1 && good; j++) for (let k = 1; k < path.length; k++) if (k !== j && k !== j + 1 && segDist(path[j][0], path[j][1], path[k - 1], path[k]) < 50) good = false;
     if (!good) continue;
     const out = [];
-    for (let k = 1; k < path.length - 1; k++) out.push(mkDeflector(path[k - 1], path[k], path[k + 1]));
+    for (let k = 1; k < path.length - 1; k++) { const d = mkDeflector(path[k - 1], path[k], path[k + 1]); d.idx = k; d.last = k === path.length - 2; out.push(d); }
+    const el0 = Math.hypot(path[1][0] - C[0], path[1][1] - C[1]);
+    out[0].keyX = (path[1][0] - C[0]) / el0; out[0].keyY = (path[1][1] - C[1]) / el0;
     // copy rings: on the legs after the first pad, then just past the last pad
     const spots = [];
     for (let k = 1; k < path.length - 2; k++) spots.push([path[k][0] + (path[k + 1][0] - path[k][0]) * 0.5, path[k][1] + (path[k + 1][1] - path[k][1]) * 0.5]);
@@ -624,6 +627,7 @@ export function makePadMaze(st, pads, rings, flip) {
       out.push({ kind: 'ring', x, y, r: 15, rid: i, first: i === 0, last: i === Math.min(rings, spots.length) - 1, type, flash: 0 });
     });
     out.path = path;
+    out.ang = Math.atan2(path[1][0] - C[0], C[1] - path[1][1]);
     return out;
   }
   return null;
@@ -657,7 +661,7 @@ function ringPass(st, u, o) {
     const b = copySoldier(st, u, u.x - u.vx * k, u.y - u.vy * k);
     if (!b) break;
     made++;
-    b.vx = b.vx0 = u.vx; b.rev = u.rev; b.sp = u.sp; b.py = b.y; b.rc = u.rc; b.mzBoosted = u.mzBoosted;
+    b.vx = b.vx0 = u.vx; b.rev = u.rev; b.sp = u.sp; b.py = b.y; b.rc = u.rc; b.mzBoosted = u.mzBoosted; b.mz = u.mz;
     b.splits = u.splits; b.forked = u.forked; b.golden = u.golden; b.poison = u.poison; b.pierce = u.pierce;
   }
   st.mazeMade = (st.mazeMade || 0) + made;
@@ -722,7 +726,7 @@ function makeObstacles(st) {
         // the maze owns the lower field: drop the layout's obstacles there
         for (let i = out.length - 1; i >= 0; i--) if (out[i].y > 560) out.splice(i, 1);
         out.push(...m);
-        st.mazePath = m.path;
+        st.mazePath = m.path; st.mazeAng = m.ang;
       }
     }
     // Curse of the Maze: a second row of obstacles
@@ -871,6 +875,8 @@ function playerObstacles(st, u, dt) {
     }
     if (o.kind === 'deflector') {
       if (u.pure) continue;
+      if (o.idx === 1) { if (u.mz) continue; const sp = Math.hypot(u.vx, u.vy) || 1; if ((u.vx * o.keyX + u.vy * o.keyY) / sp < MAZE_KEY) continue; }
+      else if (u.mz !== o.idx - 1) continue;
       const pxx = u.x - u.vx * dt, pyy = u.py;
       const along = (u.x - o.x) * o.tx + (u.y - o.y) * o.ty;
       if (Math.abs(along) > o.half + u.r * 0.4) continue;
@@ -880,12 +886,12 @@ function playerObstacles(st, u, dt) {
       if (vn * side >= 0) continue;                       // already moving away
       const vx = u.vx - 2 * vn * o.nx, vy = u.vy - 2 * vn * o.ny;
       u.x = o.x + o.tx * along + o.nx * side * (u.r + 1.5); u.y = o.y + o.ty * along + o.ny * side * (u.r + 1.5); u.py = u.y;
-      u.vx = u.vx0 = vx; u.vy = vy; u.rev = vy > 0; u.slide = undefined; o.flash = 1;
+      u.vx = u.vx0 = vx; u.vy = vy; u.rev = vy > 0; u.slide = undefined; o.flash = 1; u.mz = o.idx;
       if (st.R() < 0.3) ev(st, { t: 'barHit', x: u.x, y: u.y });
       continue;
     }
     if (o.kind === 'ring') {
-      if (!u.pure && !u.champ && !u.pod && (u.x - o.x) * (u.x - o.x) + (u.y - o.y) * (u.y - o.y) < (o.r + u.r * 0.5) * (o.r + u.r * 0.5)) ringPass(st, u, o);
+      if (u.mz && !u.pure && !u.champ && !u.pod && (u.x - o.x) * (u.x - o.x) + (u.y - o.y) * (u.y - o.y) < (o.r + u.r * 0.5) * (o.r + u.r * 0.5)) ringPass(st, u, o);
       continue;
     }
     if (o.kind === 'switch') {
@@ -1147,7 +1153,7 @@ export function traceRay(st, angle, sp) {
   let x = CANNON_X + Math.sin(angle) * 40, y = CANNON_Y - 6 - Math.cos(angle) * 40, vx = Math.sin(angle), vy = -Math.cos(angle);
   const pts = [[x, y]];
   const targets = [...(st.puzzle ? st.puzzle.targets.filter((t) => !t.dead && !t.range) : []), ...st.obstacles.filter((o) => o.kind === 'switch' && !o.on)];
-  let tp = 0, boosted = false, firstBounce = null, spd = speed, refl = 0, floorB = 0, blockHits = 0;
+  let tp = 0, boosted = false, firstBounce = null, spd = speed, refl = 0, floorB = 0, blockHits = 0, mzs = 0;
   const reflect = !st.puzzle;
   for (let f = 0; f < 600; f++) {
     const stepLen = spd / 60;
@@ -1184,11 +1190,12 @@ export function traceRay(st, angle, sp) {
     for (const o of st.obstacles) {
       if (o.dead || o.kind === 'ring') continue;
       if (o.kind === 'deflector') {
+        if (o.idx === 1 ? mzs || vx * o.keyX + vy * o.keyY < MAZE_KEY : mzs !== o.idx - 1) continue;
         const along = (x - o.x) * o.tx + (y - o.y) * o.ty, dn = (x - o.x) * o.nx + (y - o.y) * o.ny;
         if (Math.abs(along) <= o.half && Math.abs(dn) < 9 && refl < 8) {
           const vn = vx * o.nx + vy * o.ny;
           if (vn * (dn >= 0 ? 1 : -1) < 0 || Math.abs(dn) < 2) {
-            refl++; vx -= 2 * vn * o.nx; vy -= 2 * vn * o.ny;
+            refl++; vx -= 2 * vn * o.nx; vy -= 2 * vn * o.ny; mzs = o.idx;
             const sd = dn >= 0 ? 1 : -1; x = o.x + o.tx * along + o.nx * sd * 9.5; y = o.y + o.ty * along + o.ny * sd * 9.5;
             pts.push([x, y]); if (!firstBounce) firstBounce = [x, y];
             break;
@@ -2709,6 +2716,27 @@ function makeTopPad(st) {
 export function onPad(st, left, y) {
   if (!st.pads) return true;
   return st.pads.some((p) => p.left === left && y >= p.y0 && y <= p.y1);
+}
+// Pads can be moved before each volley: side pads slide along their wall, the top pad along the ceiling.
+export const PAD_RAIL = [FORT_Y + 56, CANNON_Y - 72];
+export function padAt(st, x, y) {
+  if (!st.turnMode || st.tphase !== 'aim' || st.result) return null;
+  for (const p of st.pads || []) {
+    const nearWall = p.left ? x < LANE_L + 46 : x > LANE_R - 46;
+    if (nearWall && y > p.y0 - 26 && y < p.y1 + 26) return { kind: 'side', p, grab: y - (p.y0 + p.y1) / 2 };
+  }
+  const t = st.topPad;
+  if (t && y < FORT_Y + 46 && y > FORT_Y - 40 && x > t.x0 - 26 && x < t.x1 + 26) return { kind: 'top', p: t, grab: x - (t.x0 + t.x1) / 2 };
+  return null;
+}
+export function movePad(st, h, x, y) {
+  if (h.kind === 'side') {
+    const len = h.p.y1 - h.p.y0, c = clamp(y - h.grab, PAD_RAIL[0] + len / 2, PAD_RAIL[1] - len / 2);
+    h.p.y0 = c - len / 2; h.p.y1 = c + len / 2;
+  } else {
+    const len = h.p.x1 - h.p.x0, c = clamp(x - h.grab, LANE_L + len / 2, LANE_R - len / 2);
+    h.p.x0 = c - len / 2; h.p.x1 = c + len / 2;
+  }
 }
 function makePads(st) {
   const L = st.L, s = st.run.stats, f = st.def.floor;
