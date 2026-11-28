@@ -254,7 +254,20 @@ export const BLOCKS = {
   heart:    { name: 'Heart', floor: 5, hpMul: 2, w: 0, tip: 'While it lives, every block slowly heals.' },
   absorber: { name: 'Absorber', floor: 5, hpMul: 1.2, w: 1.2, tip: 'Swallows balls until it is cracked (half damage).' },
 };
-export const BLOCK_PATTERNS = ['rows', 'pyramid', 'checker', 'fortress', 'ring', 'columns', 'diamond', 'zigzag'];
+// picture formations, 11 columns x 8 rows (X = block)
+export const SHAPES = {
+  heart: ['..XX...XX..', '.XXXX.XXXX.', 'XXXXXXXXXXX', 'XXXXXXXXXXX', '.XXXXXXXXX.', '..XXXXXXX..', '...XXXXX...', '....XXX....'],
+  arrow: ['.....X.....', '....XXX....', '...XXXXX...', '..XXXXXXX..', '.XXXXXXXXX.', '....XXX....', '....XXX....', '....XXX....'],
+  star: ['.....X.....', '....XXX....', 'XXXXXXXXXXX', '.XXXXXXXXX.', '..XXXXXXX..', '..XXX.XXX..', '.XXX...XXX.', '.XX.....XX.'],
+  smiley: ['...XXXXX...', '..X.....X..', '.X.XX.XX.X.', '.X.......X.', '.X.X...X.X.', '.X..XXX..X.', '..X.....X..', '...XXXXX...'],
+  invader: ['..X.....X..', '...X...X...', '..XXXXXXX..', '.XX.XXX.XX.', 'XXXXXXXXXXX', 'X.XXXXXXX.X', 'X.X.....X.X', '...XX.XX...'],
+  skull: ['..XXXXXXX..', '.XXXXXXXXX.', 'XXX..X..XXX', 'XXX..X..XXX', 'XXXXXXXXXXX', '.XXXX.XXXX.', '..X.X.X.X..', '..X.X.X.X..'],
+  hourglass: ['XXXXXXXXXXX', '.XXXXXXXXX.', '..XXXXXXX..', '....XXX....', '....XXX....', '..XXXXXXX..', '.XXXXXXXXX.', 'XXXXXXXXXXX'],
+  cross: ['....XXX....', '....XXX....', 'XXXXXXXXXXX', 'XXXXXXXXXXX', '....XXX....', '....XXX....', '....XXX....', '....XXX....'],
+  castle: ['X.X.X.X.X.X', 'XXXXXXXXXXX', '.XXXXXXXXX.', '.XX.XXX.XX.', '.XX.XXX.XX.', '.XXXXXXXXX.', '.XXXX.XXXX.', '.XXX...XXX.'],
+  waves: ['XX...XX...X', '.XX.XXXX.XX', '..XXX..XXX.', '...........', 'XX...XX...X', '.XX.XXXX.XX', '..XXX..XXX.', '...........'],
+};
+export const BLOCK_PATTERNS = ['rows', 'pyramid', 'checker', 'fortress', 'ring', 'columns', 'diamond', 'zigzag', ...Object.keys(SHAPES), ...Object.keys(SHAPES)];
 // the block grid: 11 columns, up to 8 rows (smaller blocks, bigger rooms)
 const BCOLS = 11, BCELL = 42, BX0 = W / 2 - (BCOLS - 1) * BCELL / 2, BY0 = 230, BROWS = 8;
 export const BLOCK_R = 17;
@@ -262,6 +275,7 @@ export const BLOCK_R = 17;
 function blockCells(name, L) {
   const cells = [], M = (BCOLS - 1) / 2, last = BCOLS - 1;
   const add = (c, r) => { if (c >= 0 && c < BCOLS && r >= 0 && r < BROWS) cells.push([c, r]); };
+  if (SHAPES[name]) { SHAPES[name].forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'X') add(c, r); })); return cells; }
   if (name === 'rows') { for (const r of [0, 1, 3, 4, 6, 7]) for (let c = 0; c < BCOLS; c++) if (L() > 0.18) add(c, r); }
   else if (name === 'pyramid') { for (let r = 0; r < 7; r++) for (let c = M - (6 - r); c <= M + (6 - r); c++) add(c, r); }
   else if (name === 'checker') { for (let r = 0; r < 8; r++) for (let c = 0; c < BCOLS; c++) if ((r + c) % 2 === 0) add(c, r); }
@@ -299,8 +313,10 @@ function makeBlockField(st) {
   let cells = blockCells(pat, L);
   const tutorial = def.floor === 0 && def.room === 0;
   const want = tutorial ? 18 : Math.min(56, 26 + 3 * def.floor + def.room + (def.type === 'elite' ? 5 : 0) + (def.curses.includes('maze') ? 4 : 0));
-  while (cells.length > want) cells.splice(Math.floor(L() * cells.length), 1);
-  const base = blockBaseHp(def) * (s.crack || 1) * (tutorial ? 0.6 : def.floor === 0 ? 0.85 : 1);
+  // picture shapes stay whole: a big shape gets a little less HP per block instead
+  const shapeHp = SHAPES[pat] ? Math.max(0.55, Math.min(1, want / cells.length)) : 1;
+  if (!SHAPES[pat]) while (cells.length > want) cells.splice(Math.floor(L() * cells.length), 1);
+  const base = blockBaseHp(def) * (s.crack || 1) * (tutorial ? 0.6 : def.floor === 0 ? 0.85 : 1) * shapeHp;
   st.blockPattern = pat;
   let heart = def.floor >= 5 && L() < 0.6;
   cells = cells.filter(([, r]) => r <= 7);
