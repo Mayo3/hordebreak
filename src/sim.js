@@ -1,5 +1,5 @@
 // Game simulation. No DOM: the browser and the Node balance bot both run it.
-import { ITEMS, ITEM_BY_ID, RARITY, computeStats, tagCounts, activeSets, activeSynergies } from './items.js';
+import { ITEMS, ITEM_BY_ID, RARITY, computeStats, tagCounts, activeSets, activeSynergies , itemQuality } from './items.js';
 
 const activeCharge = (run) => (ITEM_BY_ID[run.active] ? ITEM_BY_ID[run.active].charge : 48);
 
@@ -419,21 +419,22 @@ export function advanceRoom(run) {
   return won;
 }
 
-const RARITY_WEIGHTS = {
-  treasure: { common: 50, uncommon: 38, rare: 12 },
-  boss:     { common: 0,  uncommon: 45, rare: 55 },
-  locked:   { common: 0,  uncommon: 50, rare: 50 },
-  shop:     { common: 50, uncommon: 35, rare: 15 },
-  chest:    { common: 25, uncommon: 50, rare: 25 },
-  rune:     { common: 45, uncommon: 38, rare: 17 },
-  ability:  { common: 50, uncommon: 40, rare: 10 },
+// weights per hidden quality tier 0..4
+const QUALITY_WEIGHTS = {
+  treasure: [12, 40, 32, 14, 2],
+  boss:     [0, 5, 40, 42, 13],
+  locked:   [0, 0, 40, 45, 15],
+  shop:     [12, 40, 32, 14, 2],
+  chest:    [6, 30, 40, 20, 4],
+  rune:     [12, 40, 32, 14, 2],
+  ability:  [12, 40, 35, 13, 0],
 };
 
 export function draftOptions(run, kind, n = 3) {
   const R = run.rand;
-  const base = RARITY_WEIGHTS[kind] || RARITY_WEIGHTS.treasure;
-  const luck = run.luck || 0; // each Luck point shifts offers toward better rarities
-  const w = { common: Math.max(0, base.common - 4 * luck), uncommon: base.uncommon + 2.5 * luck, rare: base.rare + 2 * luck };
+  const base = QUALITY_WEIGHTS[kind] || QUALITY_WEIGHTS.treasure;
+  const luck = run.luck || 0; // each Luck point shifts offers toward better tiers
+  const w = [Math.max(0, base[0] - 2 * luck), Math.max(0, base[1] - 3 * luck), base[2] + 2 * luck, base[3] + 2 * luck, base[4] + luck];
   const owned = tagCounts(run.items);
   const picks = [];
   for (let k = 0; k < n; k++) {
@@ -442,13 +443,15 @@ export function draftOptions(run, kind, n = 3) {
       && (kind === 'ability' && k === 0 ? i.active : !i.active || !picks.some((p) => p.active)) && !(kind === 'ability' && k > 0 && i.active));
     if (!cands.length) break;
     // synergy nudge: one option usually shares a tag you already own
-    if (k === 0 && Object.keys(owned).length && R() < 0.7) {
+    if (k === 0 && Object.keys(owned).length && R() < 0.35) {
       const syn = cands.filter((i) => i.tags.some((t) => owned[t]));
       if (syn.length) cands = syn;
     }
-    const roll = R() * (w.common + w.uncommon + w.rare);
-    const rar = roll < w.common ? 'common' : roll < w.common + w.uncommon ? 'uncommon' : 'rare';
-    let byR = cands.filter((i) => i.rarity === rar);
+    // roll a tier; if nothing is left in it, step down (then up) to the nearest tier that has items
+    let roll = R() * w.reduce((a, b) => a + b, 0), q = 0;
+    while (q < 4 && roll >= w[q]) { roll -= w[q]; q++; }
+    let byR = [];
+    for (const d of [0, -1, -2, 1, -3, 2, -4, 3, 4]) { const t = q + d; if (t < 0 || t > 4) continue; byR = cands.filter((i) => itemQuality(i) === t); if (byR.length) break; }
     if (!byR.length) byR = cands;
     picks.push(byR[Math.floor(R() * byR.length)]);
   }
@@ -465,7 +468,7 @@ export function roomReward(run) {
 // Shop prices rise with each floor; Coupon discounts everything.
 export function shopPrice(run, what) {
   const base = what === 'heal' ? 25 + 10 * (run.healBought || 0) : what === 'reroll' ? 10 + 5 * run.shopRerolls
-    : what === 'container' ? 40 : what === 'key' ? 15 : RARITY[ITEM_BY_ID[what].rarity].price;
+    : what === 'container' ? 40 : what === 'key' ? 25 : 50;
   return Math.round(base * (1 + 0.22 * run.floor) * run.stats.discount);
 }
 

@@ -207,6 +207,19 @@ export const ACTIVES = [
 ];
 ITEMS.push(...ACTIVES);
 
+// Hidden quality tier 0-4 (never shown). Rarity decides the base; pieces of a god synergy are one tier
+// higher, so god runs need luck with the better pools (bosses, vaults) instead of turning up every run.
+const GOD_PIECES = new Set();
+export function itemQuality(it) {
+  if (it.quality !== undefined) return it.quality;
+  if (!GOD_PIECES.size) for (const sy of SYNERGIES) if (sy.god) for (const g of sy.needs) for (const id of g.any) GOD_PIECES.add(id);
+  let q = { common: 1, uncommon: 2, rare: 3 }[it.rarity] ?? 1;
+  if (it.cons && q > 0) q -= 1;            // items with a downside sit one tier lower
+  if (GOD_PIECES.has(it.id)) q += 1;
+  it.quality = Math.max(0, Math.min(4, q));
+  return it.quality;
+}
+
 // runes are kept here so runs saved before the change still load
 export const ITEM_BY_ID = Object.fromEntries([...ITEMS, ...RUNES].map((it) => [it.id, it]));
 

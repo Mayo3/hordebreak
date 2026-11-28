@@ -663,8 +663,8 @@ function cardHtml(it, extra = '') {
   const repl = it.active && run.active && ITEM_BY_ID[run.active] ? `<div class="replaces">Replaces your ${ITEM_BY_ID[run.active].name}</div>` : '';
   const chips = (it.rune ? `<span class="chip rune">RUNE${owned ? ' · own ' + owned : ''}</span>` : '') + it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name} ${Math.min(3, (c[t] || 0) + (c[t] && owned ? 0 : 1))}/3</span>`).join('');
   const completes = it.tags.filter((t) => (c[t] || 0) === 2).map((t) => TAGS[t].set);
-  return `<span class="rar" style="background:${rar.color}">${rar.name.toUpperCase()}</span>
-    <span class="ic">${iconSvg(it, 64)}</span>
+  void rar;
+  return `<span class="ic">${iconSvg(it, 64)}</span>
     <span class="body"><div class="nm">${it.name}</div><div class="ds">${it.desc}</div>${it.cons ? `<div class="cons">▼ ${it.cons}</div>` : ''}
     ${chips || it.active ? `<div class="chips">${it.active ? '<span class="chip active">ACTIVE · ' + it.charge + ' kills</span>' : ''}${chips}</div>` : ''}${repl}${synNote}
     ${completes.length ? `<div class="setnote">★ Completes ${completes.join(' & ')}!${it.tags.filter((t) => (c[t] || 0) === 2).map((t) => `<small>${TAGS[t].bonus}</small>`).join('')}</div>` : ''}</span>${extra}`;
@@ -685,7 +685,7 @@ function openDraft(kind) {
   opts.forEach((id, i) => {
     const it = ITEM_BY_ID[id];
     const b = document.createElement('button');
-    b.className = 'card ' + it.rarity;
+    b.className = 'card';
     b.innerHTML = cardHtml(it);
     b.style.animationDelay = (0.12 + i * 0.12) + 's';
     b.onclick = () => pickItem(id, b);
@@ -809,7 +809,7 @@ function renderShop(animate) {
     const it = ITEM_BY_ID[o.id];
     const p = price(it);
     const b = document.createElement('button');
-    b.className = `card ${it.rarity}` + (o.sold ? ' sold' : '') + (run.coins < p ? ' cant' : '');
+    b.className = 'card' + (o.sold ? ' sold' : '') + (run.coins < p ? ' cant' : '');
     b.innerHTML = cardHtml(it, `<span class="price"><i class="coin-ico"></i>${p}</span>`);
     b.onclick = () => {
       if (o.sold || run.coins < p) return nope(b);
@@ -889,7 +889,7 @@ function openCodex() {
     b.innerHTML = seen ? iconSvg(it, 48) : unlocked ? '?' : '🔒';
     b.onclick = () => {
       $('codexDetail').innerHTML = seen
-        ? `${it.name} <span class="chip" style="background:${RARITY[it.rarity].color}">${RARITY[it.rarity].name}</span> ${it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name}</span>`).join(' ')}<small>${it.desc}</small>`
+        ? `${it.name} ${it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name}</span>`).join(' ')}<small>${it.desc}</small>`
         : unlocked ? 'Undiscovered<small>Find this item in a run to learn what it does.</small>'
           : `Locked<small>${UNLOCK_HINT[it.id]}</small>`;
     };
