@@ -270,46 +270,31 @@ function ambient(ctx, T, now) {
 
 // ---------- obstacles ----------
 const RING_COL = { x2: '#FFC83D', x3: '#FF5FA8', fire: '#FF7A2E', ice: '#7FE0FF', storm: '#A866FF', gold: '#9BE85A' };
-// multiplier maze: a panel with a pipe snaking through it and gold copy rings on the pipe
-function drawMaze(ctx, o, now, st) {
+// pad maze: angled deflector pads and the copy rings between them
+function drawDeflector(ctx, o) {
+  const ax = o.x - o.tx * o.half, ay = o.y - o.ty * o.half, bx = o.x + o.tx * o.half, by = o.y + o.ty * o.half;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(30,25,90,.25)'; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(ax + 3, ay + 6); ctx.lineTo(bx + 3, by + 6); ctx.stroke();
+  ctx.strokeStyle = PAL.navy; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+  ctx.strokeStyle = o.flash > 0.2 ? '#FFFFFF' : '#FFB347'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ax + o.nx * 2, ay + o.ny * 2); ctx.lineTo(bx + o.nx * 2, by + o.ny * 2); ctx.stroke();
+  for (const sd of [-1, 1]) { ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(o.x + o.tx * o.half * sd, o.y + o.ty * o.half * sd, 5, 0, Math.PI * 2); ctx.fill(); }
+  if (o.flash > 0) o.flash = Math.max(0, o.flash - 0.08);
+}
+function drawRing(ctx, g, now, st) {
   const ms = (st.run && st.run.stats) || {};
-  const x = o.x - o.w / 2, y = o.y - o.h / 2;
-  if (!o.cache) {
-    // the static part is drawn once into its own canvas
-    const k = 2, pad = 24, c = document.createElement('canvas');
-    c.width = (o.w + pad * 2) * k; c.height = (o.h + pad * 2 + 28) * k;
-    const g = c.getContext('2d'); g.scale(k, k); g.translate(pad - x, pad - y);
-    g.fillStyle = 'rgba(30,25,90,.25)'; roundRect(g, x + 4, y + 8, o.w, o.h, 16); g.fill();
-    g.fillStyle = PAL.navy; roundRect(g, x - 4, y - 4, o.w + 8, o.h + 8, 18); g.fill();
-    g.fillStyle = '#2A2F6E'; roundRect(g, x, y, o.w, o.h, 14); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1;
-    for (let gx = x + 12; gx < x + o.w; gx += 16) { g.beginPath(); g.moveTo(gx, y + 4); g.lineTo(gx, y + o.h - 4); g.stroke(); }
-    const path = () => { g.beginPath(); g.moveTo(o.pts[0][0], o.pts[0][1]); for (const p of o.pts.slice(1)) g.lineTo(p[0], p[1]); };
-    g.lineJoin = 'round'; g.lineCap = 'round';
-    path(); g.strokeStyle = PAL.navy; g.lineWidth = 24; g.stroke();
-    path(); g.strokeStyle = '#5ED6FF'; g.lineWidth = 18; g.stroke();
-    path(); g.strokeStyle = '#17204F'; g.lineWidth = 12; g.stroke();
-    // mouth at the bottom
-    const [mx, my] = o.pts[0];
-    g.fillStyle = PAL.navy; g.beginPath(); g.moveTo(mx - 30, my + 12); g.lineTo(mx + 30, my + 12); g.lineTo(mx + 12, my - 6); g.lineTo(mx - 12, my - 6); g.closePath(); g.fill();
-    g.fillStyle = '#FFC83D'; g.beginPath(); g.moveTo(mx - 25, my + 9); g.lineTo(mx + 25, my + 9); g.lineTo(mx + 10, my - 3); g.lineTo(mx - 10, my - 3); g.closePath(); g.fill();
-    o.cache = c; o.cacheX = x - pad; o.cacheY = y - pad;
-  }
-  ctx.drawImage(o.cache, o.cacheX, o.cacheY, o.cache.width / 2, o.cache.height / 2);
-  // mouth glow pulses to invite shots
-  const [mx, my] = o.pts[0];
-  const pulse = 0.35 + 0.25 * Math.sin(now * 5) + (o.flash || 0) * 0.4;
-  ctx.fillStyle = `rgba(255,220,110,${pulse})`; ctx.beginPath(); ctx.arc(mx, my + 18, 14, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(mx, my + 10); ctx.lineTo(mx - 6, my + 20); ctx.lineTo(mx + 6, my + 20); ctx.closePath(); ctx.fill();
-  o.rings.forEach((g, k) => {
-    const r = 11 + g.flash * 5;
-    const mul = 2 + (ms.mazeAll || 0) + (k === 0 ? ms.mazeFirst || 0 : 0) + (g.type === 'x3' ? 1 : 0);
-    const col = RING_COL[g.type] || RING_COL.x2;
-    ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(g.x, g.y, r + 3, 0, Math.PI * 2); ctx.fill();
-    if (g.type !== 'x2') { ctx.strokeStyle = col; ctx.globalAlpha = 0.5 + 0.3 * Math.sin(now * 6 + k); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(g.x, g.y, r + 7, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
-    ctx.fillStyle = g.flash > 0.3 ? '#FFFFFF' : col; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = g.type === 'storm' || g.type === 'x3' ? '#FFFFFF' : PAL.navy; ctx.font = '13px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(g.type === 'gold' ? '$' : '×' + mul, g.x, g.y + 1);
-  });
+  const r = g.r + (g.flash || 0) * 5;
+  const mul = 2 + (ms.mazeAll || 0) + (g.first ? ms.mazeFirst || 0 : 0) + (g.type === 'x3' ? 1 : 0);
+  const col = RING_COL[g.type] || RING_COL.x2;
+  ctx.strokeStyle = col; ctx.globalAlpha = 0.35 + 0.25 * Math.sin(now * 5 + g.rid); ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(g.x, g.y, r + 7, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+  ctx.strokeStyle = PAL.navy; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = g.flash > 0.3 ? '#FFFFFF' : col; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.font = '14px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.strokeStyle = PAL.navy;
+  const t = g.type === 'gold' ? '$' : '×' + mul;
+  ctx.strokeText(t, g.x, g.y + 1); ctx.fillStyle = '#FFFFFF'; ctx.fillText(t, g.x, g.y + 1);
+  ctx.textBaseline = 'alphabetic';
+  if (g.flash > 0) g.flash = Math.max(0, g.flash - 0.07);
 }
 
 function drawObstacles(ctx, st, now) {
@@ -430,7 +415,8 @@ function drawObstacles(ctx, st, now) {
       ctx.fillStyle = '#0A0018'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.6, 0, Math.PI * 2); ctx.fill();
       continue;
     }
-    if (o.kind === 'maze') { drawMaze(ctx, o, now, st); continue; }
+    if (o.kind === 'deflector') { drawDeflector(ctx, o); continue; }
+    if (o.kind === 'ring') { drawRing(ctx, o, now, st); continue; }
     if (o.kind === 'bouncer') {
       const fl = o.flash || 0;
       ctx.fillStyle = PAL.navy; roundRect(ctx, o.x - o.w / 2 - 3, o.y - o.h / 2 - 3, o.w + 6, o.h + 6, (o.h + 6) / 2); ctx.fill();

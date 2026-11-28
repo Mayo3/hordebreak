@@ -383,7 +383,7 @@ function startStage() {
     const kinds = [...new Set(st.enemies.filter((e) => e.block).map((e) => e.block))].filter((k) => BLOCKS[k].tip && !save.blockTips.includes(k));
     // mazes and their special rings get the same first-time card
     const mazeKinds = [];
-    for (const o of st.obstacles) if (o.kind === 'maze') { mazeKinds.push('maze'); for (const g of o.rings) mazeKinds.push('ring_' + g.type); }
+    for (const o of st.obstacles) { if (o.kind === 'deflector') mazeKinds.push('maze'); if (o.kind === 'ring') mazeKinds.push('ring_' + o.type); }
     const newMaze = [...new Set(mazeKinds)].filter((k) => MAZE_TIPS[k] && !save.blockTips.includes(k));
     if (kinds.length || newMaze.length) {
       save.blockTips.push(...kinds, ...newMaze); persist();
@@ -925,7 +925,7 @@ function synHtml(sy, on, known = true) {
 // ---------- events → juice ----------
 const C = { mint: '#35E0B8', coral: '#FF6A4D', gold: '#FFC83D', fire: '#FF8A2E', white: '#FFFFFF', storm: '#B57CFF', blue: '#8FB4FF', green: '#22C97E', ice: '#9BE3FF' };
 const MAZE_TIPS = {
-  maze: ['MULTIPLIER MAZE', 'Shoot into the gold mouth: every ring a ball passes copies it.'],
+  maze: ['PAD MAZE', 'Angled pads low on the field. Hit the first pad at the right angle and your volley bounces through every ring, doubling each time.'],
   ring_x3: ['TRIPLE RING', 'Makes 2 copies instead of 1.'],
   ring_fire: ['FIRE RING', 'Copies, and sets the balls on fire.'],
   ring_ice: ['ICE RING', 'Copies, and gives the balls frost.'],

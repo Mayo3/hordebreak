@@ -166,9 +166,9 @@ ITEMS.push(
   { id: 'sharp', name: 'Sharpened Steel', rarity: 'uncommon', tags: [], desc: 'Balls +1 damage.', apply: (s) => { s.unitHp += 1; } },
   { id: 'quickload', name: 'Quick Loader', rarity: 'common', tags: [], desc: 'Fire rate +15%.', apply: (s) => { s.fireRate *= 1.15; } },
   { id: 'padext', name: 'Pad Extender', rarity: 'uncommon', tags: ['gate'], desc: 'Wall bounce pads are twice as long.', apply: (s) => { s.gatePull += 1.7; } },
-  { id: 'pipefit', name: 'Pipe Fitter', rarity: 'common', tags: ['gate'], desc: 'The first ring in every maze makes 2 copies instead of 1.', apply: (s) => { s.mazeFirst += 1; } },
-  { id: 'pressure', name: 'Pressure Valve', rarity: 'uncommon', tags: ['gate', 'titan'], desc: 'Balls leave mazes 25% faster with +1 damage.', apply: (s) => { s.mazeBoost += 1; } },
-  { id: 'plumbing', name: 'Extra Plumbing', rarity: 'uncommon', tags: ['gate'], desc: '+1 multiplier maze in every room, and mazes get 1 more ring.', apply: (s) => { s.extraMaze += 1; s.mazeRings += 1; } },
+  { id: 'pipefit', name: 'Ring Master', rarity: 'common', tags: ['gate'], desc: 'The first ring of every pad maze makes 2 copies instead of 1.', apply: (s) => { s.mazeFirst += 1; } },
+  { id: 'pressure', name: 'Pressure Valve', rarity: 'uncommon', tags: ['gate', 'titan'], desc: 'Balls that pass the last ring of a pad maze get 25% faster with +1 damage.', apply: (s) => { s.mazeBoost += 1; } },
+  { id: 'plumbing', name: 'Extra Rings', rarity: 'uncommon', tags: ['gate'], desc: 'A pad maze in every room, and pad mazes get 1 more ring.', apply: (s) => { s.extraMaze += 1; s.mazeRings += 1; } },
   { id: 'springs', name: 'Spring Coils', rarity: 'uncommon', tags: ['gate'], desc: 'Bounce bars split balls 2 more times.', apply: (s) => { s.springs = true; } },
   { id: 'superball', name: 'Super Ball', rarity: 'rare', tags: ['gate'], desc: 'Balls bounce off the floor 3 times instead of being lost.', apply: (s) => { s.floorBounces += 3; } },
   { id: 'ricochet', name: 'Ricochet Rounds', rarity: 'uncommon', tags: ['gate'], desc: 'Balls split on 1 more wall bounce.', apply: (s) => { s.wallSplits += 1; } },
@@ -241,7 +241,7 @@ export function activeSets(itemIds) {
 // needs: every group must be satisfied; a group is a list of ids (any one) and an optional copy count n.
 export const SYNERGIES = [
   { id: 'waterworks', name: 'Waterworks', god: true, needs: [{ any: ['pipefit'] }, { any: ['pressure'] }, { any: ['plumbing'] }],
-    desc: 'Every maze ring makes 2 copies, and balls can run each maze twice. GOD SYNERGY', apply: (s) => { s.mazeAll += 1; s.mazeRuns = 2; } },
+    desc: 'Every maze ring makes 2 copies, and balls can pass each ring twice. GOD SYNERGY', apply: (s) => { s.mazeAll += 1; s.mazeRuns = 2; } },
   { id: 'palace', name: 'Pinball Palace', needs: [{ any: ['scaffold'] }, { any: ['slidebars', 'growbars', 'widebars'] }],
     desc: '+2 more bounce bars in every room, and bars split balls 1 more time.', apply: (s) => { s.extraBars += 2; s.wallSplits += 1; } },
   { id: 'prismpads', name: 'Prism Pads', needs: [{ any: ['frostpads'] }, { any: ['chargepads'] }, { any: ['firewall'] }],
