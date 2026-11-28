@@ -833,34 +833,59 @@ const BLOCK_GLYPH = { coin: '$', key: 'K', explosive: '!', heart: '♥', absorbe
 const blockBodies = new Map();
 function blockBody(u, hit) {
   const ratio = u.hp / u.maxHp, crack = ratio < 0.33 ? 2 : ratio < 0.66 ? 1 : 0;
-  const key = `${u.block}|${u.r}|${hit ? 1 : 0}|${crack}|${u.regen ? 1 : 0}`;
+  const key = `${u.block}|${u.r}|${hit ? 1 : 0}|${crack}|${u.regen ? 1 : 0}|${u.shape || 'square'}`;
   let c = blockBodies.get(key);
   if (c) return c;
   if (blockBodies.size > 400) blockBodies.clear();
   const [c1, c2] = BLOCK_COL[u.block] || BLOCK_COL.stone;
-  const pad = 7, s = u.r * 2, k = 2.5;
+  const pad = u.shape && u.shape !== 'square' && u.shape !== 'circle' ? 11 : 7, s = u.r * 2, k = 2.5;
   c = document.createElement('canvas');
   c.width = Math.ceil((s + pad * 2 + 4) * k); c.height = Math.ceil((s + pad * 2 + 8) * k); c.pad = pad; c.w = c.width / k; c.h = c.height / k;
   const g = c.getContext('2d'); g.scale(k, k);
-  drawBlockArt(g, u.block, pad, pad, s, c1, c2, hit, crack, u.regen);
+  drawBlockArt(g, u.block, pad, pad, s, c1, c2, hit, crack, u.regen, u.shape || 'square');
   blockBodies.set(key, c);
   return c;
 }
 // One block, drawn once per look: soft shadow, outline, a darker base for depth, a lit top face,
 // then the material (stone grain, ice facets, magma veins, steel rivets ...) and damage cracks.
-function drawBlockArt(g, kind, x, y, s, c1, c2, hit, crack, regen) {
-  const R = Math.max(6, s * 0.22);
-  g.fillStyle = 'rgba(20,16,50,.28)'; roundRect(g, x + 1, y + 6, s + 2, s, R + 1); g.fill();
-  g.fillStyle = PAL.navy; roundRect(g, x - 2, y - 2, s + 4, s + 5, R + 2); g.fill();
-  g.fillStyle = hit ? '#FFFFFF' : c2; roundRect(g, x, y, s, s + 1, R); g.fill();
-  const top = g.createLinearGradient(0, y, 0, y + s - 5);
-  top.addColorStop(0, hit ? '#FFFFFF' : shade(c1, 0.18)); top.addColorStop(1, hit ? '#FFFFFF' : c1);
-  g.fillStyle = top; roundRect(g, x, y, s, s - 5, R); g.fill();
-  if (!hit) {
-    g.save(); roundRect(g, x, y, s, s - 5, R); g.clip();
-    blockMaterial(g, kind, x, y, s, c1, c2);
-    g.restore();
+// the outline of a block shape, centred in the box (x, y, s); grow > 0 makes it larger
+function shapePath(g, shape, x, y, s, grow = 0, dy = 0) {
+  const cx = x + s / 2, cy = y + s / 2 + dy, r = s / 2 + grow;
+  g.beginPath();
+  if (shape === 'circle') { g.arc(cx, cy, r, 0, Math.PI * 2); return; }
+  if (shape === 'square') { roundRect(g, cx - r, cy - r, r * 2, r * 2, Math.max(5, r * 0.44)); return; }
+  const P = { diamond: [[0, -1.28], [1.28, 0], [0, 1.28], [-1.28, 0]], triUp: [[0, -1.2], [1.15, 0.9], [-1.15, 0.9]], triDown: [[0, 1.2], [-1.15, -0.9], [1.15, -0.9]] }[shape];
+  // rounded corners: move to each corner a little way along its edges
+  const pts = P.map(([px, py]) => [cx + px * (r - grow) + Math.sign(px) * grow * 1.2, cy + py * (r - grow) + Math.sign(py) * grow * 1.2]);
+  const k = 0.18;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length], [px, py] = pts[(i + pts.length - 1) % pts.length];
+    const sx = ax + (px - ax) * k, sy = ay + (py - ay) * k, ex = ax + (bx - ax) * k, ey = ay + (by - ay) * k;
+    if (i === 0) g.moveTo(sx, sy); else g.lineTo(sx, sy);
+    g.quadraticCurveTo(ax, ay, ex, ey);
   }
+  g.closePath();
+}
+function drawBlockArt(g, kind, x, y, s, c1, c2, hit, crack, regen, shape = 'square') {
+  shapePath(g, shape, x + 1, y, s, 1, 5); g.fillStyle = 'rgba(20,16,50,.28)'; g.fill();
+  shapePath(g, shape, x, y, s, 2.5, 1); g.fillStyle = PAL.navy; g.fill();
+  shapePath(g, shape, x, y, s, 0, 1); g.fillStyle = hit ? '#FFFFFF' : c2; g.fill();
+  const top = g.createLinearGradient(0, y - s * 0.2, 0, y + s);
+  top.addColorStop(0, hit ? '#FFFFFF' : shade(c1, 0.18)); top.addColorStop(1, hit ? '#FFFFFF' : c1);
+  g.save(); shapePath(g, shape, x, y, s, 0, 1); g.clip();
+  shapePath(g, shape, x, y, s, 0, -2.5); g.fillStyle = top; g.fill();
+  if (!hit) blockMaterial(g, kind, x, y, s, c1, c2);
+  g.restore();
+  if (shape !== 'square') {
+    // rim light along the top edge of the shape
+    g.save(); shapePath(g, shape, x, y, s, 0, -2.5); g.clip();
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 3; shapePath(g, shape, x, y, s, -1.5, -1); g.stroke();
+    g.restore();
+    if (crack >= 1) { g.save(); shapePath(g, shape, x, y, s, 0, 1); g.clip(); g.strokeStyle = 'rgba(20,16,50,.6)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + s * 0.3, y + s * 0.1); g.lineTo(x + s * 0.45, y + s * 0.45); g.lineTo(x + s * 0.35, y + s * 0.7); if (crack >= 2) { g.moveTo(x + s * 0.9, y + s * 0.5); g.lineTo(x + s * 0.62, y + s * 0.58); g.lineTo(x + s * 0.7, y + s * 0.9); } g.stroke(); g.restore(); }
+    return;
+  }
+  const R = Math.max(6, s * 0.22);
+  void R;
   // rim light
   g.fillStyle = 'rgba(255,255,255,.38)'; roundRect(g, x + 4, y + 2.5, s - 8, Math.max(3, s * 0.12), 3); g.fill();
   g.fillStyle = 'rgba(255,255,255,.18)'; roundRect(g, x + 2.5, y + 4, Math.max(3, s * 0.09), s - 14, 2); g.fill();
@@ -913,7 +938,7 @@ function drawBlock(ctx, u, t, theme) {
   if (u.burnT > 0) { ctx.fillStyle = `rgba(255,150,50,${0.5 + 0.3 * Math.sin(t * 14)})`; ctx.beginPath(); ctx.arc(u.x + Math.sin(t * 11 + u.phase) * 6, y + 2, 5, 0, Math.PI * 2); ctx.fill(); }
   const fs = u.r >= 15 ? 14 : 11;
   const label = BLOCK_GLYPH[u.block] && u.r >= 15 ? `${BLOCK_GLYPH[u.block]}${Math.ceil(u.hp)}` : String(Math.ceil(u.hp));
-  drawLabel(ctx, label, fs, u.x, u.y - 2);
+  drawLabel(ctx, label, fs, u.x, u.y - 2 + (u.shape === 'triUp' ? 4 : u.shape === 'triDown' ? -5 : 0));
 }
 
 // Many balls: each colour is drawn as three shapes (outline, body, shine) instead of one image per ball.

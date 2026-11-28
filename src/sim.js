@@ -301,10 +301,49 @@ function pickBlockKind(st, L) {
   for (const [k, b] of kinds) { roll -= wOf(k, b); if (roll <= 0) return k; }
   return 'stone';
 }
+// Block outlines. Balls bounce off the real outline, so shapes play differently:
+// squares bounce straight, circles deflect smoothly, diamonds and triangles throw balls sideways.
+const SHAPE_POLY = {
+  square: [[-1, -1], [1, -1], [1, 1], [-1, 1]],
+  diamond: [[0, -1.28], [1.28, 0], [0, 1.28], [-1.28, 0]],
+  triUp: [[0, -1.2], [1.15, 0.9], [-1.15, 0.9]],
+  triDown: [[0, 1.2], [-1.15, -0.9], [1.15, -0.9]],
+};
+export const BLOCK_SHAPES = Object.keys(SHAPE_POLY).concat(['circle']);
+function pickShape(R) {
+  const q = R();
+  return q < 0.5 ? 'square' : q < 0.68 ? 'circle' : q < 0.8 ? 'diamond' : q < 0.9 ? 'triUp' : 'triDown';
+}
+// closest point of a block's outline to (px, py): { nx, ny, cx, cy, d } with the normal pointing out to the point
+export function blockContact(e, px, py) {
+  const sh = e.shape || 'circle', r = e.r;
+  if (sh === 'circle') {
+    const dx = px - e.x, dy = py - e.y, d = Math.hypot(dx, dy) || 1;
+    return { nx: dx / d, ny: dy / d, cx: e.x + dx / d * r, cy: e.y + dy / d * r, d: d - r };
+  }
+  const P = SHAPE_POLY[sh];
+  const lx = px - e.x, ly = py - e.y;
+  let best = null, inside = true;
+  for (let i = 0; i < P.length; i++) {
+    const ax = P[i][0] * r, ay = P[i][1] * r, bx = P[(i + 1) % P.length][0] * r, by = P[(i + 1) % P.length][1] * r;
+    const ex = bx - ax, ey = by - ay, len2 = ex * ex + ey * ey;
+    const t = Math.max(0, Math.min(1, ((lx - ax) * ex + (ly - ay) * ey) / len2));
+    const qx = ax + ex * t, qy = ay + ey * t, d = Math.hypot(lx - qx, ly - qy);
+    // outward normal of this edge (vertices go clockwise on screen)
+    const el = Math.sqrt(len2), onx = ey / el, ony = -ex / el;
+    if ((lx - ax) * onx + (ly - ay) * ony > 0) inside = false;
+    if (!best || d < best.d) best = { d, qx, qy, onx, ony };
+  }
+  if (inside) return { nx: best.onx, ny: best.ony, cx: e.x + best.qx, cy: e.y + best.qy, d: -best.d };
+  const d = best.d || 1;
+  return { nx: (lx - best.qx) / d, ny: (ly - best.qy) / d, cx: e.x + best.qx, cy: e.y + best.qy, d: best.d };
+}
 export function mkBlock(st, kind, x, y, hp, extra = {}) {
   const e = mkEnemy(st, 'block', x, y);
   e.block = kind; e.hp = e.maxHp = Math.max(1, Math.round(hp)); e.r = extra.r || BLOCK_R; e.bx = x; e.by = y;
   Object.assign(e, extra);
+  if (!e.shape) e.shape = e.orbit || e.small || e.block === 'heart' ? 'circle' : pickShape(st.L || st.R);
+  e.br = e.shape === 'circle' ? e.r : e.shape === 'square' ? e.r * 1.42 : e.r * 1.3;
   return e;
 }
 function makeBlockField(st) {
@@ -2570,9 +2609,9 @@ export function step(st, dt, input) {
         const rx = gx + ox; if (rx < 0 || rx >= GC) continue;
         for (const e of st.grid[ry * GC + rx]) {
           if (e.dead || e.phased) continue;
-          const dx = e.x - u.x, dy = e.y - u.y, rr = e.r + u.r;
+          const dx = e.x - u.x, dy = e.y - u.y, rr = (e.block ? e.br || e.r : e.r) + u.r;
           if (dx * dx + dy * dy < rr * rr) {
-            if (e.block) { if (blockHit(st, u, e, dx, dy, rr)) break outer; continue; }
+            if (e.block) { const c = blockContact(e, u.x, u.y); if (c.d < u.r && blockHit(st, u, e, c)) break outer; continue; }
             if (u.charged) {
               u.charged = false;
               const mode = u.burn ? 'plasma' : u.frost ? 'cryobolt' : null;
@@ -2627,7 +2666,7 @@ export function step(st, dt, input) {
 }
 
 // A soldier hits a block: deals damage, bounces off like a ball. Returns true if the soldier is gone.
-function blockHit(st, u, e, dx, dy, rr) {
+function blockHit(st, u, e, c) {
   const s = st.run.stats;
   if (u.charged) {
     u.charged = false;
@@ -2662,9 +2701,9 @@ function blockHit(st, u, e, dx, dy, rr) {
   if (e.dead && s.bountySplit && !u.bountied) { u.bountied = true; splitSoldier(st, u, null); }
   if (u.glance === undefined) u.glance = s.glance || 0;
   if (e.dead && u.glance > 0) { u.glance--; return false; }   // smash straight through
-  // bounce like a ball off a round block
-  const d = Math.sqrt(dx * dx + dy * dy) || 1, nx = -dx / d, ny = -dy / d;
-  u.x = e.x + nx * (rr + 0.5); u.y = e.y + ny * (rr + 0.5);
+  // bounce off the block's real outline
+  const nx = c.nx, ny = c.ny;
+  u.x = c.cx + nx * (u.r + 0.5); u.y = c.cy + ny * (u.r + 0.5);
   let vx = u.vx, vy = (u.rev ? 1 : -1) * Math.sqrt(Math.max(0, u.sp * u.sp - u.vx * u.vx));
   const dot = vx * nx + vy * ny;
   if (dot < 0) { vx -= 2 * dot * nx; vy -= 2 * dot * ny; }
