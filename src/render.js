@@ -866,7 +866,7 @@ function drawPads(ctx, st, now) {
       const cx = p.left ? LANE_L + 8 : LANE_R - 8, dir = p.left ? 1 : -1;
       ctx.beginPath(); ctx.moveTo(cx, y - 6); ctx.lineTo(cx + dir * 6, y); ctx.lineTo(cx, y + 6); ctx.stroke();
     }
-    if (st.turnMode && st.tphase === 'aim' && !st.result) drawGrip(ctx, p.left ? LANE_L + 22 : LANE_R - 22, (p.y0 + p.y1) / 2, true, st.movingPad === p);
+    if (st.turnMode && !st.result) drawGrip(ctx, p.left ? LANE_L + 22 : LANE_R - 22, (p.y0 + p.y1) / 2, true, st.movingPad === p);
   }
 }
 // a small handle on a pad you can move before the volley
@@ -986,7 +986,7 @@ function drawCeiling(ctx, st, now) {
     ctx.fillStyle = `rgba(124,255,208,${0.16 + 0.08 * Math.sin(now * 4)})`; ctx.fillRect(p.x0, FORT_Y, p.x1 - p.x0, 26);
     ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2;
     for (let x = p.x0 + 14; x < p.x1 - 6; x += 22) { ctx.beginPath(); ctx.moveTo(x - 6, FORT_Y + 2); ctx.lineTo(x, FORT_Y + 8); ctx.lineTo(x + 6, FORT_Y + 2); ctx.stroke(); }
-    if (st.turnMode && st.tphase === 'aim' && !st.result) drawGrip(ctx, (p.x0 + p.x1) / 2, FORT_Y + 22, false, st.movingPad === p);
+    if (st.turnMode && !st.result) drawGrip(ctx, (p.x0 + p.x1) / 2, FORT_Y + 22, false, st.movingPad === p);
   }
 }
 

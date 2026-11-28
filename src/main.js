@@ -66,7 +66,7 @@ stageEl.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   const p = toLocal(e);
   drag.moved = Math.max(drag.moved, Math.hypot(p.x - drag.x0, p.y - drag.y0));
-  if (drag.pad) { if (st && st.tphase === 'aim') movePad(st, drag.pad, p.x, p.y); return; }
+  if (drag.pad) { if (st && !st.result) movePad(st, drag.pad, p.x, p.y); return; }
   aimAt(p);
 });
 function aimAt(p) {

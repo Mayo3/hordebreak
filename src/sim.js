@@ -829,15 +829,17 @@ function breakCrate(st, o) {
   if (R() < 0.15 + 0.04 * (run.luck || 0)) { const q = R(); st.pickups.push(makePickup(st, q < 0.5 ? 'coins' : q < 0.8 ? 'shard' : 'key', o.x, o.y, 1, 9)); }
 }
 
+// traps run on their own clock, which keeps going while you aim: timing a shot past them is part of the skill
 function updateObstacles(st, dt) {
+  st.trapT = (st.trapT || 0) + dt;
   for (const o of st.obstacles) {
     if (o.kind === 'spinner') o.ang += o.spd * dt;
-    if (o.slideBx !== undefined) o.x = clamp(o.slideBx + Math.sin(st.t * 0.9 + o.slidePh) * 80, LANE_L + o.w / 2, LANE_R - o.w / 2);
+    if (o.slideBx !== undefined) o.x = clamp(o.slideBx + Math.sin(st.trapT * 0.9 + o.slidePh) * 80, LANE_L + o.w / 2, LANE_R - o.w / 2);
   }
   const R = st.R;
   for (const o of st.obstacles) {
     o.flash = Math.max(0, o.flash - dt * 4);
-    if (o.range) o.x = clamp(o.bx + Math.sin(st.t * o.speed + o.phase) * o.range, LANE_L + o.w / 2, LANE_R - o.w / 2);
+    if (o.range) o.x = clamp(o.bx + Math.sin(st.trapT * o.speed + o.phase) * o.range, LANE_L + o.w / 2, LANE_R - o.w / 2);
     if (o.regrow) { o.regrow -= dt; if (o.regrow <= 0) { o.regrow = 0; o.dead = false; o.hp = o.maxHp; ev(st, { t: 'regrow', x: o.x, y: o.y }); } }
     if (o.kind === 'pylon') {
       o.zapT -= dt;
@@ -2084,6 +2086,7 @@ function aimPhase(st, dt, input) {
   if (typeof input.angle === 'number') st.cannon.ang = clamp(input.angle, -1.48, 1.48);
   st.cannon.recoil = Math.max(0, st.cannon.recoil - dt * 9);
   st.fort.flash = Math.max(0, st.fort.flash - dt * 6);
+  if (st.obstacles && st.obstacles.length) updateObstacles(st, dt);
   if (input.surge && st.surge >= 1) { st.surge = 0; useActive(st); }
   if (input.shoot) st.queuedShot = true;
   if (st.queuedShot && st.aimT > 0.2) { st.queuedShot = false; startVolley(st); }
@@ -2719,7 +2722,7 @@ export function onPad(st, left, y) {
 // Pads can be moved before each volley: side pads slide along their wall, the top pad along the ceiling.
 export const PAD_RAIL = [FORT_Y + 56, CANNON_Y - 72];
 export function padAt(st, x, y) {
-  if (!st.turnMode || st.tphase !== 'aim' || st.result) return null;
+  if (!st.turnMode || st.result) return null;
   for (const p of st.pads || []) {
     const nearWall = p.left ? x < LANE_L + 46 : x > LANE_R - 46;
     if (nearWall && y > p.y0 - 26 && y < p.y1 + 26) return { kind: 'side', p, grab: y - (p.y0 + p.y1) / 2 };
