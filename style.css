@@ -314,9 +314,10 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 #pauseSyn { width: 100%; margin-bottom: 14px; }
 
 /* ---------- Isaac-style stats column ---------- */
-#statsHud { will-change: opacity; position: absolute; left: 6px; top: 236px; z-index: 5; display: flex; flex-direction: column; gap: 3px; pointer-events: none; transition: opacity .3s; }
-#statsHud .st { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 4px; border-radius: 11px; background: rgba(20, 22, 70, .55); font-size: 14px; min-width: 70px; }
-#statsHud .st svg { width: 15px; height: 15px; flex: none; }
+#statsHud { will-change: opacity; position: absolute; left: 2px; top: 236px; z-index: 5; display: flex; flex-direction: column; gap: 3px; pointer-events: none; transition: opacity .3s; }
+#statsHud { opacity: .8; }
+#statsHud .st { display: flex; align-items: center; gap: 3px; height: 19px; padding: 0 6px 0 3px; border-radius: 10px; background: rgba(20, 22, 70, .4); font-size: 12px; min-width: 0; }
+#statsHud .st svg { width: 13px; height: 13px; flex: none; }
 #statsHud .st b { font-weight: normal; }
 #statsHud .st i { font-style: normal; font-size: 12px; margin-left: 2px; animation: fadeUp .3s both; }
 #statsHud .st i.up { color: #5CFF9D; } #statsHud .st i.down { color: #FF7A8C; }

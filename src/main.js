@@ -3,7 +3,7 @@ import {
   W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
   volleySize, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
 import { ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
-import { draw, FX, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm } from './render.js';
+import { draw, FX, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
 import { padAt, movePad } from './sim.js';
 import { initAudio, sfx, setMuted, isMuted } from './audio.js';
 
@@ -971,7 +971,8 @@ function handleEventList(s, live) {
       case 'shot': if (live) sfx.shot(); fx.burst(e.x, e.y - 10, C.mint, 2, 80, 3, 0.25); break;
       case 'gate': if (live) sfx.gate(); if (Math.random() < 0.35) fx.burst(e.x, e.y, e.div ? C.coral : C.blue, 2, 90, 3, 0.3); break;
       case 'pdie': fx.burst(e.x, e.y, e.burn ? C.fire : e.frost ? C.ice : C.mint, 4, 110, 3.5, 0.4); if (live) sfx.pop(); break;
-      case 'edie': fx.burst(e.x, e.y, e.type === 'warded' ? C.storm : C.coral, e.cause === 'end' ? 8 : 5, e.cause === 'end' ? 240 : 120, 4, 0.45); if (live) sfx.pop(); break;
+      case 'edie': if (e.block) { const [b1, b2] = blockColors(e.block); fx.chunks(e.x, e.y, b1, b2, e.cause === 'end' ? 5 : 7); fx.burst(e.x, e.y, '#FFFFFF', 3, 140, 3, 0.25); if (live) sfx.pop(); break; }
+        fx.burst(e.x, e.y, e.type === 'warded' ? C.storm : C.coral, e.cause === 'end' ? 8 : 5, e.cause === 'end' ? 240 : 120, 4, 0.45); if (live) sfx.pop(); break;
       case 'clash': if (live) sfx.clash(); break;
       case 'boom': {
         const col = e.cause === 'enemy' ? C.storm : e.cause === 'ice' ? C.ice : e.cause === 'thorn' ? '#F2557A' : C.fire;
