@@ -1,5 +1,5 @@
 // Canvas renderer: arena, units, runes, fort, cannon and all the effects.
-import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, volleySize } from './sim.js';
+import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, volleySize, INTENTS } from './sim.js';
 import { ITEM_BY_ID, glyphSvg, itemColor } from './items.js';
 
 export const PAL = {
@@ -574,7 +574,19 @@ export function draw(ctx, st, fx, now) {
 
   drawActives(ctx, st, now);
   drawCannon(ctx, st, now);
-  if (st.turnMode && st.phase === 'aim' && !st.result) {
+  if (st.def.boss && st.intent && !st.result && INTENTS[st.intent]) {
+    // the boss's next move, shown before you shoot
+    const it = INTENTS[st.intent], y = FORT_Y + 26, pulse = st.tphase === 'aim' ? 1 + 0.04 * Math.sin(now * 5) : 1;
+    ctx.save(); ctx.translate(W / 2, y); ctx.scale(pulse, pulse);
+    ctx.fillStyle = 'rgba(20,22,70,.88)'; roundRect(ctx, -118, -17, 236, 34, 17); ctx.fill();
+    ctx.strokeStyle = it.color; ctx.lineWidth = 3; roundRect(ctx, -118, -17, 236, 34, 17); ctx.stroke();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = '12px Lilita, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillText('NEXT', -104, 1);
+    ctx.font = '17px Lilita, sans-serif'; ctx.fillStyle = it.color; ctx.fillText(it.label, -70, 1);
+    ctx.font = '11px Lilita, sans-serif'; ctx.fillStyle = '#E6EAFF'; ctx.textAlign = 'right'; ctx.fillText(it.desc, 106, 1);
+    ctx.textBaseline = 'alphabetic'; ctx.restore();
+  }
+  if (st.turnMode && st.tphase === 'aim' && !st.result) {
     const n = volleySize(st);
     ctx.font = '22px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = PAL.navy;
     ctx.strokeText('×' + n, st.cannon.x + 74, CANNON_Y + 12); ctx.fillStyle = '#FFE16B'; ctx.fillText('×' + n, st.cannon.x + 74, CANNON_Y + 12);

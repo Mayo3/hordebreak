@@ -1316,8 +1316,8 @@ export function newStage(run) {
   for (const o of st.obstacles) if (o.kind === 'bouncer') { o.w = Math.min(260, o.w * (run.stats.barWidth || 1)); if (run.stats.slideBars) { o.slideBx = o.x; o.slidePh = st.L() * 6.28; } }
   st.timeLimit = st.timeLeft = roomTime(def, run.stats) + (run.floorTime || 0);
   st.maxBalls = 0; st.blocksBroken = 0;
-  st.turnMode = true; st.phase = 'aim'; st.turn = 0; st.aimT = 0; st.volleyT = 0; st.advanced = 0; st.hurtTurns = 0;
-  if (def.type === 'boss') { applyDefenses(st, BOSSES[def.boss].phases[0].enter || []); st.blocksTotal = 0; }
+  st.turnMode = true; st.tphase = 'aim'; st.turn = 0; st.aimT = 0; st.volleyT = 0; st.advanced = 0; st.hurtTurns = 0;
+  if (def.type === 'boss') { applyDefenses(st, BOSSES[def.boss].phases[0].enter || []); st.blocksTotal = 0; pickIntent(st); }
   else {
     st.noFort = true; st.fort.w = 0; st.fort.hp = st.fort.maxHp = 1e9; st.topPad = makeTopPad(st);
     // the block field (top part) stays clear of old-style obstacles so every block can be reached
@@ -1416,7 +1416,7 @@ function useActive(st) {
     for (const o of st.enemies) o.freezeUntil = st.t + 5;
     st.timeFreezeUntil = st.t + 5; st.skipAdvance = true;
     ev(st, { t: 'freeze' });
-  } else if (id === 'a_overdrive') { if (st.turnMode && st.phase === 'aim') st.bigVolley = 3; else st.overdriveUntil = st.t + 4; }
+  } else if (id === 'a_overdrive') { if (st.turnMode && st.tphase === 'aim') st.bigVolley = 3; else st.overdriveUntil = st.t + 4; }
   else if (id === 'a_blackhole') { const e = densest(st); st.holes.push({ x: e ? e.x : W / 2, y: e ? Math.min(e.y, 650) : 450, t: 3, tick: 0 }); }
   else if (id === 'a_runesurge') st.superUntil = st.t + 5;
   else if (id === 'a_barrage') for (let k = 0; k < 7; k++) st.bombs.push({ x: LANE_L + 40 + k * 68, y: 600 + (k % 2) * 140, t: 0.5 + k * 0.08 });
@@ -2071,7 +2071,7 @@ function aimPhase(st, dt, input) {
   if (st.queuedShot && st.aimT > 0.2) { st.queuedShot = false; startVolley(st); }
 }
 function startVolley(st) {
-  st.phase = 'fire'; st.turn++;
+  st.tphase = 'fire'; st.turn++;
   st.volleyAng = st.cannon.ang;
   st.toFire = volleySize(st); st.bigVolley = 1;
   st.volleyT = 0; st.shotTimer = 0;
@@ -2080,45 +2080,116 @@ function startVolley(st) {
 // all balls are gone: the blocks step down; anything that reaches the line costs a heart
 function endVolley(st) {
   const run = st.run, s = run.stats;
-  st.phase = 'aim'; st.aimT = 0;
+  st.tphase = 'aim'; st.aimT = 0;
   const grace = s.graceTurns + (st.def.floor === 0 && st.def.room === 0 ? 1 : 0);
   const stepY = st.skipAdvance || st.turn <= grace ? 0 : TURN_STEP * s.stepMul * (st.stepBoost || 1);
   st.skipAdvance = false; st.stepBoost = 1;
-  st.advanced += stepY;
+  for (const e of st.enemies) {
+    if (e.dead || !e.block || e.orbit) continue;
+    if (e.block === 'regrow' && st.t - (e.hit || -9) > 1) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.25);
+    if (e.block === 'shift') {
+      const nx = BX0 + Math.floor(st.R() * BCOLS) * BCELL, ny = BY0 + st.advanced + stepY + Math.floor(st.R() * 6) * ROW_H;
+      if (ny + e.r < DANGER_Y - 30 && !st.enemies.some((o) => o !== e && !o.dead && Math.hypot(o.x - nx, o.y - ny) < 40)) { ev(st, { t: 'blink', x: e.x, y: e.y, x2: nx, y2: ny }); e.x = nx; e.y = ny; }
+    }
+  }
+  advanceBlocks(st, stepY);
+  if (st.def.boss && st.fort.hp > 0 && run.coreHp > 0) bossTurn(st);
+  if (run.coreHp <= 0) { run.coreHp = 0; st.result = 'lose'; ev(st, { t: 'coreDown' }); return; }
+  if (st.noFort && !st.enemies.some((e) => e.block && !e.dead)) { st.fort.hp = 0; st.result = 'win'; ev(st, { t: 'fortDown' }); return; }
+  ev(st, { t: 'turn', n: st.turn, step: stepY });
+}
+function advanceBlocks(st, dy) {
+  const run = st.run, s = run.stats;
+  st.advanced += dy;
   let breached = 0;
   for (const e of st.enemies) {
     if (e.dead || !e.block || e.orbit) continue;
-    e.y += stepY; if (e.by !== undefined) e.by += stepY;
-    if (e.block === 'regrow' && st.t - (e.hit || -9) > 1) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.25);
-    if (e.block === 'shift') {
-      const nx = BX0 + Math.floor(st.R() * BCOLS) * BCELL, ny = BY0 + st.advanced + Math.floor(st.R() * 6) * ROW_H;
-      if (ny + e.r < DANGER_Y - 30 && !st.enemies.some((o) => o !== e && !o.dead && Math.hypot(o.x - nx, o.y - ny) < 40)) { ev(st, { t: 'blink', x: e.x, y: e.y, x2: nx, y2: ny }); e.x = nx; e.y = ny; }
-    }
+    e.y += dy; if (e.by !== undefined) e.by += dy;
     if (e.y + e.r >= DANGER_Y) { e.dead = true; breached++; ev(st, { t: 'breach', x: e.x, y: e.y }); }
   }
-  if (breached) {
-    st.enemies = st.enemies.filter((e) => !e.dead);
-    const lost = breached >= 5 ? 2 : 1;
-    run.coreHp -= lost; run.floorLeaks++; st.hurtTurns++; st.dmgTaken += lost;
-    ev(st, { t: 'heartLost', n: lost });
-    if (run.coreHp <= 0 && s.secondWind && !run.secondWindUsed) { run.secondWindUsed = true; run.coreHp = 1; ev(st, { t: 'secondwind' }); }
-  }
-  if (run.coreHp <= 0) { run.coreHp = 0; st.result = 'lose'; ev(st, { t: 'coreDown' }); return; }
-  if (st.noFort && !st.enemies.some((e) => e.block && !e.dead)) { st.fort.hp = 0; st.result = 'win'; ev(st, { t: 'fortDown' }); return; }
-  if (st.def.boss) bossTurn(st);
-  ev(st, { t: 'turn', n: st.turn, step: stepY });
+  if (!breached) return;
+  st.enemies = st.enemies.filter((e) => !e.dead);
+  const lost = breached >= 5 ? 2 : 1;
+  run.coreHp -= lost; run.floorLeaks++; st.hurtTurns++; st.dmgTaken += lost;
+  ev(st, { t: 'heartLost', n: lost });
+  if (run.coreHp <= 0 && s.secondWind && !run.secondWindUsed) { run.secondWindUsed = true; run.coreHp = 1; ev(st, { t: 'secondwind' }); }
 }
+
+// ---------------- boss intents ----------------
+// Every turn the boss shows what it will do after your next volley, so you can plan around it.
+export const INTENTS = {
+  summon:  { label: 'SUMMON', desc: 'A new row of blocks', color: '#FF9E3D' },
+  slam:    { label: 'SLAM', desc: 'All blocks drop 2 steps', color: '#FF5A6A' },
+  guard:   { label: 'GUARD', desc: 'Takes half damage', color: '#7FB2FF' },
+  heal:    { label: 'HEAL', desc: 'Heals 10%', color: '#5CFF9D' },
+  fortify: { label: 'FORTIFY', desc: 'Blocks +40% HP', color: '#C9D0DC' },
+  shuffle: { label: 'SHUFFLE', desc: 'Blocks teleport', color: '#C38BFF' },
+};
+const BOSS_INTENTS = {
+  gatekeeper: ['summon', 'fortify', 'slam'],
+  broodmother: ['summon', 'heal', 'summon', 'slam'],
+  twins: ['guard', 'summon', 'slam'],
+  warden: ['guard', 'fortify', 'slam', 'summon'],
+  pyre: ['summon', 'slam', 'heal'],
+  frostking: ['fortify', 'summon', 'guard'],
+  stormidol: ['summon', 'guard', 'slam', 'shuffle'],
+  shade: ['shuffle', 'summon', 'heal', 'slam'],
+  colossus: ['fortify', 'slam', 'heal', 'summon'],
+};
+const SUMMON_KIND = { pyre: 'magma', frostking: 'ice', stormidol: 'charged', shade: 'shift', broodmother: 'splitter', colossus: 'armor', warden: 'armor' };
+export function pickIntent(st) {
+  const pool = BOSS_INTENTS[st.def.boss] || ['summon', 'slam', 'guard'];
+  st.intentIdx = ((st.intentIdx ?? -1) + 1 + (st.R() < 0.3 ? 1 : 0)) % pool.length;
+  // a boss never slams twice in a row
+  if (pool[st.intentIdx] === 'slam' && st.intent === 'slam') st.intentIdx = (st.intentIdx + 1) % pool.length;
+  st.intent = pool[st.intentIdx];
+}
+function doIntent(st, k) {
+  const R = st.R, f = st.def.floor, fort = st.fort;
+  const hp = blockBaseHp(st.def) * (0.75 + 0.15 * st.phase);
+  if (k === 'summon') {
+    const n = 4 + st.phase + Math.min(2, Math.floor(f / 2));
+    const cols = [...Array(BCOLS).keys()].sort(() => R() - 0.5);
+    let made = 0;
+    for (const c of cols) {
+      if (made >= n) break;
+      const x = BX0 + c * BCELL, y = BY0;
+      if (st.enemies.some((e) => !e.dead && Math.hypot(e.x - x, e.y - y) < 42)) continue;
+      const kind = SUMMON_KIND[st.def.boss] && BLOCKS[SUMMON_KIND[st.def.boss]].floor <= f + 1 && R() < 0.5 ? SUMMON_KIND[st.def.boss] : 'stone';
+      mkBlock(st, kind, x, y, hp * BLOCKS[kind].hpMul);
+      made++;
+    }
+  } else if (k === 'slam') { ev(st, { t: 'slam' }); advanceBlocks(st, TURN_STEP * 2); }
+  else if (k === 'guard') st.bossGuard = 0.5;
+  else if (k === 'heal') { const h = Math.round(fort.maxHp * 0.1); fort.hp = Math.min(fort.maxHp, fort.hp + h); ev(st, { t: 'bossHeal', n: h }); }
+  else if (k === 'fortify') { for (const e of st.enemies) if (!e.dead && e.block) { e.maxHp = Math.round(e.maxHp * 1.4); e.hp = Math.round(e.hp * 1.4); } }
+  else if (k === 'shuffle') {
+    for (const e of st.enemies) {
+      if (e.dead || !e.block || e.orbit) continue;
+      for (let t = 0; t < 8; t++) {
+        const nx = BX0 + Math.floor(R() * BCOLS) * BCELL, ny = BY0 + Math.floor(R() * 6) * ROW_H;
+        if (!st.enemies.some((o) => o !== e && !o.dead && Math.hypot(o.x - nx, o.y - ny) < 40)) { ev(st, { t: 'blink', x: e.x, y: e.y, x2: nx, y2: ny }); e.x = nx; e.y = ny; break; }
+      }
+    }
+  }
+  ev(st, { t: 'intent', k });
+}
+function bossTurn(st) {
+  st.bossGuard = 1;
+  if (st.intent) doIntent(st, st.intent);
+  pickIntent(st);
+}
+
 // pushes every block back up (Vampire Fang, Time Thief)
 function pushBack(st, dy) {
   for (const e of st.enemies) if (!e.dead && e.block && !e.orbit) { e.y = Math.max(BY0 - 10, e.y - dy); if (e.by !== undefined) e.by = e.y; }
   st.advanced = Math.max(0, st.advanced - dy);
 }
-function bossTurn(st) { void st; }
 
 export function step(st, dt, input) {
-  if (st.turnMode && !st.result && st.phase === 'aim') {
+  if (st.turnMode && !st.result && st.tphase === 'aim') {
     aimPhase(st, dt, input);
-    if (st.phase === 'aim') return;
+    if (st.tphase === 'aim') return;
   }
   st.t += dt;
   const run = st.run, s = run.stats, R = st.R;
@@ -2141,11 +2212,11 @@ export function step(st, dt, input) {
   if (!st.turnMode) st.cannon.ang += clamp(ta - st.cannon.ang, -5 * dt, 5 * dt);
   if (st.turnMode) {
     st.volleyT += dt;
-    if (st.phase === 'fire') {
+    if (st.tphase === 'fire') {
       st.shotTimer -= dt;
       let guard = 0;
       while (st.shotTimer <= 0 && st.toFire > 0 && guard++ < 4) { st.cannon.ang = st.volleyAng; fire(st); st.toFire--; st.shotTimer += 1 / VOLLEY_RATE; }
-      if (st.toFire <= 0) st.phase = 'flight';
+      if (st.toFire <= 0) st.tphase = 'flight';
     }
   } else if (st.puzzle) { if (input.shoot && !st.result) { st.cannon.ang = ta; fire(st); } }
   else if (input.firing && st.t >= st.stunUntil && !(st.t < (st.transformUntil || 0))) {
@@ -2405,7 +2476,7 @@ export function step(st, dt, input) {
     }
     if (u.y <= FORT_Y && !u.rev) {
       if (st.timeLimit) { u.rev = true; u.y = FORT_Y + 2; } else u.dead = true;   // soldiers bounce off the boss and keep going
-      const dmg = fort.shieldT > 0 ? 0 : u.hp * s.siege * (u.champ ? 1.5 : 1) * (u.echo ? 2 : 1) * (s.midasTouch ? 1 + 0.08 * Math.floor(run.coins / 50) : 1);
+      const dmg = fort.shieldT > 0 ? 0 : (st.bossGuard || 1) * u.hp * s.siege * (u.champ ? 1.5 : 1) * (u.echo ? 2 : 1) * (s.midasTouch ? 1 + 0.08 * Math.floor(run.coins / 50) : 1);
       if (u.burn && dmg > 0) { fort.burns = (fort.burns || []).filter((b) => b > st.t); if (fort.burns.length < 12) fort.burns.push(st.t + 3.5); }
       fort.hp -= dmg; fort.flash = 1; fort.shake = Math.min(1, fort.shake + 0.15); fort.lastHit = st.t; st.bossDmg = (st.bossDmg || 0) + dmg;
       ev(st, { t: 'fortHit', x: u.x, dmg, big: u.titan || u.champ });
@@ -2462,7 +2533,7 @@ export function step(st, dt, input) {
   if (st.enemies.some((e) => e.dead)) st.enemies = st.enemies.filter((e) => !e.dead);
 
   if (st.noFort && st.blocksTotal && !st.result && !st.enemies.some((e) => e.block && !e.dead)) fort.hp = 0;
-  if (st.turnMode && st.phase === 'flight' && fort.hp > 0 && run.coreHp > 0) {
+  if (st.turnMode && st.tphase === 'flight' && fort.hp > 0 && run.coreHp > 0) {
     if (st.volleyT > VOLLEY_CAP) { for (const u of st.players) if (!u.dead) { u.dead = true; ev(st, { t: 'pop', x: u.x, y: u.y }); } st.players = []; }
     if (!st.players.length && !st.holes.length && !st.bombs.length) endVolley(st);
   }

@@ -72,7 +72,7 @@ const endDrag = (e) => {
   // puzzles: release to fire one aimed shot, but not during the intro and not on a quick accidental tap
   const held = performance.now() - drag.t0;
   if (st && st.puzzle && mode === 'play' && st.t > 1.6 && (held > 180 || drag.moved > 14)) input.shoot = true;
-  else if (st && st.turnMode && st.phase === 'aim' && mode === 'play' && (held > 120 || drag.moved > 10)) input.shoot = true;
+  else if (st && st.turnMode && st.tphase === 'aim' && mode === 'play' && (held > 120 || drag.moved > 10)) input.shoot = true;
   drag = null; input.firing = false;
   if (st) st.aiming = false;
 };
@@ -534,7 +534,7 @@ function updateHud(force) {
     $('coreFill').style.width = pct + '%'; $('coreLag').style.width = pct + '%';
     const key = run.coreHp * 1000 + run.coreMax * 10 + st.turn;
     if (key !== lastCore || force) {
-      $('coreTxt').textContent = `${run.coreHp}/${run.coreMax} · TURN ${Math.max(1, st.turn + (st.phase === 'aim' ? 1 : 0))}`;
+      $('coreTxt').textContent = `${run.coreHp}/${run.coreMax} · TURN ${Math.max(1, st.turn + (st.tphase === 'aim' ? 1 : 0))}`;
       lastCore = key;
     }
     $('core').classList.toggle('low', run.coreHp <= 1);
@@ -986,6 +986,9 @@ function handleEventList(s, live) {
       case 'breach': fx.burst(e.x, DANGER_Y, '#FF5A6A', 12, 200, 5, 0.5); fx.ring(e.x, DANGER_Y, 40, '#FF5A6A', 0.35, 5); break;
       case 'heartLost': if (live) { fx.addShake(10); sfx.leak(); vibrate(60); fx.text(W / 2, DANGER_Y - 30, `-${e.n} HEART${e.n > 1 ? 'S' : ''}`, '#FF5A6A', 30, 0.9); restartAnim($('core'), 'hit'); } break;
       case 'volley': if (live) sfx.shot(); break;
+      case 'slam': if (live) { fx.addShake(14); sfx.shock(); vibrate(40); } break;
+      case 'bossHeal': fx.text(st ? st.fort.x : W / 2, FORT_Y + 40, '+' + e.n, '#5CFF9D', 26, 0.8); if (live) sfx.heal(); break;
+      case 'intent': if (live && e.k !== 'slam') sfx.warn(); break;
       case 'turn': if (live && e.step > 0) sfx.block(); break;
       case 'pushBack': fx.text(e.x, e.y - 20, 'PUSH BACK', '#7FE0FF', 18, 0.6); break;
       case 'secondwindX': if (live) { toast('<div class="t-k">SECOND WIND</div><div class="t-t" style="color:#5CFF9D">STILL STANDING!</div>', 2000); sfx.heal(); fx.flash = 0.6; } break;
@@ -1095,7 +1098,7 @@ function frame(now) {
     d.aim += (autoAim(d.st) - d.aim) * 0.08;
     acc += real;
     let n = 0;
-    while (acc >= DT && n++ < 4) { acc -= DT; step(d.st, DT, { angle: Math.sin(d.st.turn * 1.9 + 0.4) * 0.95, shoot: d.st.phase === 'aim' && d.st.aimT > 0.8, surge: d.st.surge >= 1 }); handleEvents(d.st, false); }
+    while (acc >= DT && n++ < 4) { acc -= DT; step(d.st, DT, { angle: Math.sin(d.st.turn * 1.9 + 0.4) * 0.95, shoot: d.st.tphase === 'aim' && d.st.aimT > 0.8, surge: d.st.surge >= 1 }); handleEvents(d.st, false); }
     if (n >= 4) acc = 0;
     if (d.st.result && d.st.endT > 1.5) nextDemoRoom();
     fx.update(real);
@@ -1108,12 +1111,12 @@ function frame(now) {
     const kl = keys.has('KeyZ') || keys.has('ArrowLeft') || keys.has('KeyA'), kr = keys.has('KeyX') || keys.has('ArrowRight') || keys.has('KeyD');
     if (kl) input.angle = Math.max(-1.48, (input.angle || 0) - 1.6 * real);
     if (kr) input.angle = Math.min(1.48, (input.angle || 0) + 1.6 * real);
-    st.aiming = !!drag || kl || kr || !!st.puzzle || (st.turnMode && st.phase === 'aim');
-    if (st.turnMode && st.phase === 'aim' && kbFire && !keyShot) { input.shoot = true; keyShot = true; }
+    st.aiming = !!drag || kl || kr || !!st.puzzle || (st.turnMode && st.tphase === 'aim');
+    if (st.turnMode && st.tphase === 'aim' && kbFire && !keyShot) { input.shoot = true; keyShot = true; }
     if (!kbFire) keyShot = false;
     const inp = { aimX: input.aimX, angle: input.angle, firing: false, shoot: input.shoot, surge: input.surge };
     // long volleys play faster so you are not kept waiting
-    const ff = st.turnMode && st.phase !== 'aim' ? (st.volleyT > 9 ? 3 : st.volleyT > 4.5 ? 2 : 1) : 1;
+    const ff = st.turnMode && st.tphase !== 'aim' ? (st.volleyT > 9 ? 3 : st.volleyT > 4.5 ? 2 : 1) : 1;
     acc += real * timeScale * ff;
     let n = 0;
     while (acc >= DT && n++ < 5 * ff) {
