@@ -530,7 +530,7 @@ function updateHud(force) {
   if (st && !st.creep) $('core').classList.remove('turns');
   if (st && st.creep) {
     const left = st.enemies.reduce((n, e) => n + (e.block && !e.dead ? 1 : 0), 0);
-    const key = run.coreHp * 1000 + run.coreMax * 10 + left * 100000;
+    const key = run.coreHp * 1000 + run.coreMax * 10 + left * 100000 + (st.rowsLeft || 0) * 1e8;
     if (key !== lastCore || force) {
       const core = $('core');
       if (!core.classList.contains('turns')) core.classList.add('turns');
@@ -540,7 +540,7 @@ function updateHud(force) {
         $('heartRow').innerHTML = Array.from({ length: run.coreMax }, (_, i) => `<svg viewBox="0 0 24 24" class="${i < run.coreHp ? '' : 'lost'}${lostNow && i === run.coreHp ? ' pop' : ''}">${i < run.coreHp ? HEART_FULL : HEART_EMPTY}</svg>`).join('');
         lastHearts = hk;
       }
-      $('turnChip').textContent = st.def.boss ? 'BOSS' : `${left} LEFT`;
+      $('turnChip').textContent = st.def.boss ? 'BOSS' : st.rowsLeft > 0 ? `${left} LEFT · +${st.rowsLeft} ROWS` : `${left} LEFT`;
       lastCore = key;
     }
     $('core').classList.toggle('low', run.coreHp <= 1);

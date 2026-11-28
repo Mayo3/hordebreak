@@ -274,7 +274,7 @@ function blockCells(name, L) {
 // tuned to volley damage: about x1.6 per floor, a little more each room, elites tougher
 export const HP_GROWTH = 2;
 export function blockBaseHp(def) {
-  return 4.4 * Math.pow(HP_GROWTH, def.floor) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.2 : 1);
+  return 5.5 * Math.pow(HP_GROWTH, def.floor) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.2 : 1);
 }
 function pickBlockKind(st, L) {
   const f = st.def.floor;
@@ -295,7 +295,7 @@ function makeBlockField(st) {
   const pat = BLOCK_PATTERNS[Math.floor(L() * BLOCK_PATTERNS.length)];
   let cells = blockCells(pat, L);
   const tutorial = def.floor === 0 && def.room === 0;
-  const want = tutorial ? 10 : Math.min(34, 14 + 2 * def.floor + Math.floor(def.room / 2) + (def.type === 'elite' ? 4 : 0) + (def.curses.includes('maze') ? 4 : 0));
+  const want = tutorial ? 14 : Math.min(42, 20 + 3 * def.floor + def.room + (def.type === 'elite' ? 5 : 0) + (def.curses.includes('maze') ? 4 : 0));
   while (cells.length > want) cells.splice(Math.floor(L() * cells.length), 1);
   const base = blockBaseHp(def) * (s.crack || 1) * (tutorial ? 0.6 : def.floor === 0 ? 0.85 : 1);
   st.blockPattern = pat;
@@ -711,9 +711,14 @@ function makeObstacles(st) {
   if (tutorial) out.push(...layoutObstacles(st, 'bars', ROW_A));
   if (!tutorial && def.type !== 'boss') {
     // field obstacles arrive with the floors, like the block types
-    const pool = ['bars', 'pinball', 'bumpers', 'bars', ...(def.floor >= 1 ? ['spikes', 'portals'] : []), ...(def.floor >= 2 ? ['spinner', 'spinner'] : []), ...(def.floor >= 3 ? ['hole', 'hole'] : [])];
+    const pool = ['bars', 'pinball', 'bumpers', 'spinner', 'mover', ...(def.floor >= 1 ? ['spikes', 'portals', 'hole'] : []), ...(def.floor >= 2 ? ['spinner', 'hole'] : [])];
     const pick = pool[Math.floor(R() * pool.length)];
-    out.push(...layoutObstacles(st, R() < 0.15 ? 'open' : pick, ROW_A));
+    out.push(...layoutObstacles(st, pick, ROW_A));
+    // a second trap lower down, from the second room on
+    if (def.room >= 1 || def.floor >= 1) {
+      const low = ['spinner', 'mover', 'bumpers', ...(def.floor >= 1 ? ['spikes', 'hole'] : [])][Math.floor(R() * (def.floor >= 1 ? 5 : 3))];
+      for (const o of layoutObstacles(st, low, 680)) if (out.every((q) => Math.hypot(q.x - o.x, q.y - o.y) > 90)) out.push(o);
+    }
     // pad mazes: from the second room on, about every other room (every room with Extra Rings)
     const s = st.run.stats;
     if ((def.floor > 0 || def.room >= 1) && (s.extraMaze || R() < 0.5 + 0.05 * def.floor)) {
@@ -877,9 +882,25 @@ function playerObstacles(st, u, dt) {
     }
     if (o.kind === 'deflector') {
       if (u.pure) continue;
-      if (o.idx === 1) { if (u.mz) continue; const sp = Math.hypot(u.vx, u.vy) || 1; if ((u.vx * o.keyX + u.vy * o.keyY) / sp < MAZE_KEY) continue; }
+      if (o.idx === 1) { if (u.mz || u.mzSent) continue; const sp = Math.hypot(u.vx, u.vy) || 1; if ((u.vx * o.keyX + u.vy * o.keyY) / sp < MAZE_KEY) continue; }
       else if (u.mz !== o.idx - 1) continue;
       const pxx = u.x - u.vx * dt, pyy = u.py;
+      if (o.idx === 1) {
+        // the maze never steals a shot: a copy takes the route and the original flies on
+        const along1 = (u.x - o.x) * o.tx + (u.y - o.y) * o.ty;
+        if (Math.abs(along1) > o.half + u.r * 0.4) continue;
+        const e1 = (pxx - o.x) * o.nx + (pyy - o.y) * o.ny, e2 = (u.x - o.x) * o.nx + (u.y - o.y) * o.ny;
+        if ((e1 > 0) === (e2 > 0) && Math.abs(e2) > u.r) continue;
+        u.mzSent = true;
+        const b = copySoldier(st, u, u.x, u.y);
+        if (!b) continue;
+        b.vx = b.vx0 = u.vx; b.vy = u.vy; b.rev = u.rev; b.sp = u.sp; b.mzSent = true; b.splits = u.splits; b.golden = u.golden; b.poison = u.poison; b.pierce = u.pierce;
+        const side1 = e1 >= 0 ? 1 : -1, vn1 = b.vx * o.nx + b.vy * o.ny;
+        const rvx = b.vx - 2 * vn1 * o.nx, rvy = b.vy - 2 * vn1 * o.ny;
+        b.x = o.x + o.tx * along1 + o.nx * side1 * (b.r + 1.5); b.y = o.y + o.ty * along1 + o.ny * side1 * (b.r + 1.5); b.py = b.y;
+        b.vx = b.vx0 = rvx; b.vy = rvy; b.rev = rvy > 0; b.mz = 1; o.flash = 1;
+        continue;
+      }
       const along = (u.x - o.x) * o.tx + (u.y - o.y) * o.ty;
       if (Math.abs(along) > o.half + u.r * 0.4) continue;
       const d1 = (pxx - o.x) * o.nx + (pyy - o.y) * o.ny, d2 = (u.x - o.x) * o.nx + (u.y - o.y) * o.ny;
@@ -1192,7 +1213,7 @@ export function traceRay(st, angle, sp) {
     for (const o of st.obstacles) {
       if (o.dead || o.kind === 'ring') continue;
       if (o.kind === 'deflector') {
-        if (o.idx === 1 ? mzs || vx * o.keyX + vy * o.keyY < MAZE_KEY : mzs !== o.idx - 1) continue;
+        if (o.idx === 1 || mzs !== o.idx - 1) continue;
         const along = (x - o.x) * o.tx + (y - o.y) * o.ty, dn = (x - o.x) * o.nx + (y - o.y) * o.ny;
         if (Math.abs(along) <= o.half && Math.abs(dn) < 9 && refl < 8) {
           const vn = vx * o.nx + vy * o.ny;
@@ -1292,7 +1313,7 @@ export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
   const mult = def.type === 'boss' ? (def.floor === 0 ? 0.9 : def.floor === 1 ? 0.75 : 0.85) : def.type === 'elite' ? 0.75 : 1;
-  const fortHp = Math.round(def.type === 'boss' ? 20 * Math.pow(1.6, def.floor) : 68 * Math.pow(d, 2.05) * mult);
+  const fortHp = Math.round(def.type === 'boss' ? 32 * Math.pow(1.7, def.floor) : 68 * Math.pow(d, 2.05) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -1337,6 +1358,7 @@ export function newStage(run) {
   for (const o of st.obstacles) if (o.kind === 'bouncer') { o.w = Math.min(260, o.w * (run.stats.barWidth || 1)); if (run.stats.slideBars) { o.slideBx = o.x; o.slidePh = st.L() * 6.28; } }
   st.timeLimit = st.timeLeft = roomTime(def, run.stats) + (run.floorTime || 0);
   st.maxBalls = 0; st.blocksBroken = 0;
+  st.rowsLeft = def.type === 'boss' || (def.floor === 0 && def.room === 0) ? 0 : 1 + def.floor + Math.floor(def.room / 3) + (def.type === 'elite' ? 2 : 0);
   st.creep = true; st.turnMode = false; st.turn = 0; st.advanced = 0; st.hurtTurns = 0; st.creepT = 0; st.intentT = INTENT_EVERY;
   if (def.type === 'boss') { applyDefenses(st, BOSSES[def.boss].phases[0].enter || []); st.blocksTotal = 0; pickIntent(st); }
   else {
@@ -2089,12 +2111,32 @@ function collectPickup(st, p) {
 
 // ---------------- step ----------------
 // ---------------- the creeping field ----------------
+// a fresh random row slides in at the top whenever the field has moved down a row's height
+function spawnRow(st) {
+  const R = st.R, def = st.def, s = st.run.stats;
+  st.rowsLeft--;
+  const n = 4 + Math.floor(R() * 4);
+  const cols = [...Array(BCOLS).keys()].sort(() => R() - 0.5).slice(0, n);
+  const base = blockBaseHp(def) * (s.crack || 1) * (1 + 0.08 * (st.rowsMade = (st.rowsMade || 0) + 1));
+  for (const c of cols) {
+    const x = BX0 + c * BCELL, y = BY0;
+    if (st.enemies.some((e) => !e.dead && Math.abs(e.x - x) < 30 && Math.abs(e.y - y) < 36)) continue;
+    const kind = pickBlockKind(st, R);
+    mkBlock(st, kind, x + (R() - 0.5) * 4, y, base * BLOCKS[kind].hpMul * (0.85 + R() * 0.3));
+  }
+  st.blocksTotal = (st.blocksTotal || 0) + n;
+  ev(st, { t: 'newRow' });
+}
 function creep(st, dt) {
   const s = st.run.stats;
+  // cleared the field early: the next row comes straight away
+  if (st.rowsLeft > 0 && st.noFort && !st.enemies.some((e) => e.block && !e.dead)) { st.rowAcc = 0; spawnRow(st); }
   st.creepT = (st.creepT || 0) + dt;
   const grace = 3 + 4 * (s.graceTurns || 0) + (st.def.floor === 0 && st.def.room === 0 ? 4 : 0);
   if (st.creepT < grace || st.t < (st.timeFreezeUntil || 0)) return;
-  advanceBlocks(st, CREEP * s.stepMul * (st.def.boss ? 0.75 : 1) * dt);
+  const dy = CREEP * s.stepMul * (st.def.boss ? 0.75 : 1) * dt;
+  advanceBlocks(st, dy);
+  if (st.rowsLeft > 0) { st.rowAcc = (st.rowAcc || 0) + dy; if (st.rowAcc >= ROW_H) { st.rowAcc -= ROW_H; spawnRow(st); } }
 }
 function advanceBlocks(st, dy) {
   const run = st.run, s = run.stats;
@@ -2525,7 +2567,7 @@ export function step(st, dt, input) {
   if (st.players.some((u) => u.dead)) st.players = st.players.filter((u) => !u.dead);
   if (st.enemies.some((e) => e.dead)) st.enemies = st.enemies.filter((e) => !e.dead);
 
-  if (st.noFort && st.blocksTotal && !st.result && !st.enemies.some((e) => e.block && !e.dead)) fort.hp = 0;
+  if (st.noFort && st.blocksTotal && !st.result && !(st.rowsLeft > 0) && !st.enemies.some((e) => e.block && !e.dead)) fort.hp = 0;
   if (fort.hp <= 0) {
     st.result = 'win';
     for (const e of st.enemies) ev(st, { t: 'edie', x: e.x, y: e.y, r: e.r, type: e.type, cause: 'end' });
