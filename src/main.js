@@ -157,6 +157,49 @@ $('continueBtn').onclick = () => {
 $('againBtn').onclick = () => startRun(run && run.kind !== 'normal' ? run.kind : 'normal', run && run.kind === 'seeded' ? run.seed : run && run.kind === 'daily' ? dailySeed() : undefined);
 $('menuBtn').onclick = () => titleScreen();
 $('codexBtn').onclick = () => openCodex();
+// how to play: everything explained in one place, opened from the title screen or the pause menu
+let helpFrom = 'title';
+function openHelp(from) {
+  helpFrom = from; mode = from === 'pause' ? 'paused' : 'codex';
+  const blocks = Object.entries(BLOCKS).filter(([, b]) => b.tip).map(([k, b]) => `<div class="blk"><i style="background:${blockColors(k)[0]}"></i><span><b>${b.name}</b> (from floor ${b.floor + 1}): ${b.tip}</span></div>`).join('');
+  $('helpBody').innerHTML = `
+    <h3>The basics</h3>
+    <p>Drag anywhere to aim. The cannon fires by itself, all the time. Break every block in the room to clear it.</p>
+    <p>The blocks slowly creep down. A block that reaches the <b>red dashed line</b> costs a heart. You have 5 hearts for the whole run; lose them all and the run is over.</p>
+    <p>New rows of blocks slide in from the top as the field moves down. The chip next to your hearts shows how many blocks and rows are left. Break every block on screen before the next row arrives for a <b>FIELD CLEAR</b> coin bonus.</p>
+    <h3>Bouncing and splitting</h3>
+    <ul>
+      <li>The side walls and the ceiling swallow balls. Only the <b>pads</b> bounce them, and every pad bounce splits a ball in two.</li>
+      <li>Wall pads and the top pad patrol back and forth, so time your shots. A <b>gold pad</b> splits a ball into three.</li>
+      <li><b>Bounce bars</b> low on the field catch falling balls: balls fly up through them and bounce off their tops.</li>
+      <li>Balls that fall back to the cannon are lost, and every ball fades after a few seconds.</li>
+    </ul>
+    <h3>Pad mazes</h3>
+    <p>Some rooms have a chain of gold pads with rings. Aim along the maze line until the pads light up and say <b>MAZE!</b>: a copy of each ball runs the maze, doubling at every ring, and bursts out across the field. Your own shot still flies straight on. Special rings add fire, ice or lightning, triple balls, or pay coins.</p>
+    <h3>Blocks</h3>
+    <p>Blocks come in different shapes. Squares bounce balls straight back, circles deflect them smoothly, and diamonds and triangles throw them off to the side.</p>
+    ${blocks}
+    <h3>Bosses</h3>
+    <p>The last room of every floor is a boss. Hit the boss itself to bring its health down. Above the field it shows its <b>next move</b> and a countdown: summoning a row, slamming the blocks down, guarding (half damage), healing, fortifying its blocks or shuffling them. At two thirds and one third of its health it changes form and builds new defences.</p>
+    <h3>The run</h3>
+    <ul>
+      <li>Between rooms you choose a door. Fights give coins, keys or luck. Elite rooms are tougher with a better reward.</li>
+      <li>Halfway through each floor you pick one of a <b>shop</b> (items, keys, a heart), a <b>treasure room</b> (choose 1 of 3 items) or a <b>puzzle</b> (a random item).</li>
+      <li><b>Locked vaults</b> need a key and hold better items. Locked chests on the field open when a ball hits them while you carry a key.</li>
+      <li>Beating a boss gives an item and restores a heart.</li>
+    </ul>
+    <h3>Items</h3>
+    <p>All your power comes from items: fire rate, damage, more balls per shot, splitting, fire, ice, lightning, poison and more. They last the whole run and stack.</p>
+    <p>Items have tags. Collect <b>3 items with the same tag</b> to complete a set with a bonus. Some exact combinations unlock a named <b>synergy</b>; the strongest are god synergies that can break the game. Every item card shows which sets and synergies it would complete.</p>
+    <p><b>Luck</b> makes better items show up in treasure rooms, shops, vaults and boss rewards.</p>
+    <h3>Curses</h3>
+    <p>Later floors can carry curses, such as darkness or extra blocks. The floor card shows them before you start.</p>`;
+  show('helpScreen');
+  $('helpBody').scrollTop = 0;
+}
+$('helpBtn').onclick = () => openHelp('title');
+$('helpBtn2').onclick = () => openHelp('pause');
+$('helpBack').onclick = () => { if (helpFrom === 'pause') { mode = 'paused'; show('pauseScreen'); } else titleScreen(); };
 $('codexBack').onclick = () => titleScreen();
 $('pauseBtn').onclick = () => pause();
 $('resumeBtn').onclick = () => resume();
@@ -393,10 +436,10 @@ function startStage() {
       save.blockTips.push(...kinds, ...newMaze); persist();
       const cards = [...kinds.map((k) => `<div class="t-k">NEW BLOCK</div><div class="t-t">${BLOCKS[k].name.toUpperCase()}</div><div class="t-d">${BLOCKS[k].tip}</div>`),
         ...newMaze.map((k) => `<div class="t-k">NEW</div><div class="t-t">${MAZE_TIPS[k][0]}</div><div class="t-d">${MAZE_TIPS[k][1]}</div>`)];
-      setTimeout(() => { if (mode === 'play') toast(cards.join('<br>'), 3200 + 600 * Math.max(0, cards.length - 2)); }, 1600);
+      void cards;
     }
   }
-  if (run.floor === 0 && run.room === 0 && !save.hintSeen) { $('hint').classList.remove('hidden'); hintShown = true; save.hintSeen = true; persist(); }
+
 }
 
 function roomWon() {

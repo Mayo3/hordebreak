@@ -184,6 +184,15 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .codex button svg { width: 100%; height: 100%; }
 .codex .unk { background: rgba(255, 255, 255, .08); font-size: 26px; opacity: .5; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .12); }
 .codex-count { margin: -8px 0 14px; opacity: .8; }
+/* how to play */
+#helpScreen { justify-content: flex-start; padding-top: 26px; }
+.help { width: 100%; flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 4px 12px; text-align: left; }
+.help h3 { font-size: 19px; color: var(--gold); margin: 14px 0 6px; font-weight: normal; }
+.help p, .help li { font: 600 14px/1.45 system-ui, sans-serif; opacity: .92; margin: 0 0 6px; }
+.help ul { margin: 0; padding-left: 18px; }
+.help b { font-family: inherit; color: #fff; }
+.help .blk { display: flex; gap: 8px; align-items: baseline; margin: 0 0 5px; font: 600 14px/1.35 system-ui, sans-serif; }
+.help .blk i { flex: none; width: 12px; height: 12px; border-radius: 3px; border: 2px solid #1D2147; transform: translateY(2px); }
 .codex-detail { min-height: 96px; width: 100%; margin: 16px 0; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .1); font-size: 18px; }
 .codex-detail small { display: block; font: 700 14px system-ui, sans-serif; opacity: .85; margin-top: 4px; }
 
