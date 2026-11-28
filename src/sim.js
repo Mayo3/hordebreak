@@ -79,7 +79,7 @@ export const SIDE_ROOMS = ['shop', 'treasure', 'puzzle', 'locked'];
 export const CURSES = {
   darkness: { name: 'Curse of Darkness', desc: 'You only see near your balls and the cannon.' },
   maze: { name: 'Curse of the Maze', desc: 'Every room has extra obstacles.' },
-  haste: { name: 'Curse of Haste', desc: 'Enemies move 20% faster.' },
+  haste: { name: 'Curse of Haste', desc: 'Blocks creep down 25% faster.' },
   blind: { name: 'Curse of the Blind', desc: "You can't see what is behind the doors." },
 };
 function rollCurses(seed) {
@@ -290,7 +290,7 @@ function blockCells(name, L) {
 // tuned to volley damage: about x1.6 per floor, a little more each room, elites tougher
 export const HP_GROWTH = 2;
 export function blockBaseHp(def) {
-  return 6.2 * Math.pow(HP_GROWTH, def.floor) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.2 : 1);
+  return 7.2 * Math.pow(HP_GROWTH, def.floor) * (def.floor >= 4 ? Math.pow(1.35, def.floor - 3) : 1) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.2 : 1);
 }
 // every floor has a signature: its own kind of block shows up much more often (even before its usual floor)
 export const SIGNATURE = [
@@ -1452,7 +1452,7 @@ export function newStage(run) {
   for (const o of st.obstacles) if (o.kind === 'bouncer') { o.w = Math.min(260, o.w * (run.stats.barWidth || 1)); if (run.stats.slideBars) { o.slideBx = o.x; o.slidePh = st.L() * 6.28; } }
   st.timeLimit = st.timeLeft = roomTime(def, run.stats) + (run.floorTime || 0);
   st.maxBalls = 0; st.blocksBroken = 0;
-  st.rowsLeft = def.type === 'boss' || (def.floor === 0 && def.room === 0) ? 0 : 1 + def.floor + Math.floor(def.room / 3) + (def.type === 'elite' ? 2 : 0);
+  st.rowsLeft = def.type === 'boss' || (def.floor === 0 && def.room === 0) ? 0 : 1 + def.floor + (def.floor >= 4 ? 1 : 0) + Math.floor(def.room / 3) + (def.type === 'elite' ? 2 : 0);
   st.creep = true; st.turnMode = false; st.turn = 0; st.advanced = 0; st.hurtTurns = 0; st.creepT = 0; st.intentT = INTENT_EVERY;
   if (def.type === 'boss') { applyDefenses(st, BOSSES[def.boss].phases[0].enter || []); st.blocksTotal = 0; pickIntent(st); }
   else {
@@ -1865,7 +1865,11 @@ function processDeaths(st) {
     const pd = st.pDeaths; st.pDeaths = [];
     for (const [u, cause] of pd) {
       ev(st, { t: 'pdie', x: u.x, y: u.y, r: u.r, burn: u.burn, frost: u.frost });
-      if (cause === 'silent') continue;
+      if (cause === 'silent') {
+        // most balls die on a wall or the ceiling: their death effects go off where they last hit a block
+        if (u.pure || u.lht === undefined || st.t - u.lht > 2.5) continue;
+        u.x = u.lhx; u.y = u.lhy;
+      }
       if (u.burn && u.frost) {
         // Steam Shot
         explode(st, u.x, u.y, s.burnRadius * 1.5, s.burnDmg, 'fire');
@@ -1910,7 +1914,7 @@ function processDeaths(st) {
         ev(st, { t: 'boom', x: e.x, y: e.y, r: 62, cause: 'enemy' });
       }
       if (e.type === 'splitter') for (let k = 0; k < 3; k++) mkEnemy(st, 'grunt', e.x + (k - 1) * 12, e.y + 6);
-      if (s.wildfire && cause === 'fire') explode(st, e.x, e.y, s.burnRadius * 0.8, s.burnDmg, 'fire2');
+      if (s.wildfire && (cause === 'fire' || cause === 'burn')) explode(st, e.x, e.y, s.burnRadius * 0.8, s.burnDmg, 'fire2');
       if (s.shatter && (st.t < e.slowUntil || st.t < (e.freezeUntil || 0))) {
         if (s.zero) { explode(st, e.x, e.y, 72, 2, 'ice'); chill(st, e.x, e.y, 72, 2); } else explode(st, e.x, e.y, 36, 1, 'ice');
       }
@@ -2136,7 +2140,7 @@ function rebuildArena(st, idx) {
     k++;
   }
   st.obstacles = keepLaneOpen(st, st.obstacles);
-  if (idx === 2 && !st.run.stats.anchor) {
+  if (false && idx === 2 && !st.run.stats.anchor) {
     // a Hex sigil appears on the field
     const slot = Math.floor(R() * 9);
     if (!st.gates.some((g) => g.slot === slot)) {
@@ -2144,8 +2148,8 @@ function rebuildArena(st, idx) {
       st.gates.push({ id: st.gates.length, slot, type: 'hex', bx: x, x, y, r: RUNE_R, w: RUNE_R * 2, flash: 1, count: 0, pulse: 0, temp: true });
     }
   }
-  // the bounce pads move; in the last phase one side goes dark
-  if (st.pads) {
+  // (the wall pads keep their patrol through boss forms)
+  if (false && st.pads) {
     const len = st.pads[0] ? st.pads[0].y1 - st.pads[0].y0 : 90;
     const c = () => [640, 560, 480, 420][Math.floor(R() * 4)];
     st.pads = [true, false].map((left) => { const m = c(); return { left, y0: m - len / 2, y1: m + len / 2 }; });
@@ -2219,7 +2223,7 @@ function creep(st, dt) {
   if (st.rowsLeft > 0 && st.noFort && !st.enemies.some((e) => e.block && !e.dead)) {
     // cleared the whole field before the next row: a bonus, and the next row comes in straight away
     st.fieldClears = (st.fieldClears || 0) + 1;
-    const n = gainCoins(st.run, (3 + st.def.floor) * s.coinMult);
+    const n = gainCoins(st.run, (1 + st.def.floor / 2) * s.coinMult);
     st.coins += n;
     ev(st, { t: 'fieldClear', n, k: st.fieldClears });
     st.rowAcc = 0; spawnRow(st);
@@ -2227,7 +2231,7 @@ function creep(st, dt) {
   st.creepT = (st.creepT || 0) + dt;
   const grace = 3 + 4 * (s.graceTurns || 0) + (st.def.floor === 0 && st.def.room === 0 ? 4 : 0);
   if (st.creepT < grace || st.t < (st.timeFreezeUntil || 0)) return;
-  const dy = CREEP * s.stepMul * (st.def.boss ? 0.75 : 1) * dt;
+  const dy = CREEP * s.stepMul * (st.def.boss ? 0.75 : 1) * (st.def.curses.includes('haste') ? 1.25 : 1) * dt;
   advanceBlocks(st, dy);
   if (st.rowsLeft > 0) { st.rowAcc = (st.rowAcc || 0) + dy; if (st.rowAcc >= ROW_H) { st.rowAcc -= ROW_H; spawnRow(st); } }
 }
@@ -2295,8 +2299,8 @@ function doIntent(st, k) {
       made++;
     }
   } else if (k === 'slam') { ev(st, { t: 'slam' }); advanceBlocks(st, TURN_STEP * 2); }
-  else if (k === 'guard') st.bossGuard = st.run.stats.anchor ? 1 : 0.5;
-  else if (k === 'heal') { const h = Math.round(fort.maxHp * 0.1); fort.hp = Math.min(fort.maxHp, fort.hp + h); ev(st, { t: 'bossHeal', n: h }); }
+  else if (k === 'guard') st.bossGuard = st.run.stats.anchor ? 1 : 0.6;
+  else if (k === 'heal' && !st.run.stats.anchor && (st.heals = (st.heals || 0) + 1) <= 2) { const h = Math.round(fort.maxHp * 0.06); fort.hp = Math.min(fort.maxHp, fort.hp + h); ev(st, { t: 'bossHeal', n: h }); }
   else if (k === 'fortify') { for (const e of st.enemies) if (!e.dead && e.block) { e.maxHp = Math.round(e.maxHp * 1.4); e.hp = Math.round(e.hp * 1.4); } }
   else if (k === 'shuffle') {
     for (const e of st.enemies) {
@@ -2313,6 +2317,8 @@ function bossTurn(st) {
   st.bossGuard = 1;
   if (st.intent) doIntent(st, st.intent);
   pickIntent(st);
+  // a long fight turns into a race: the boss starts slamming every move
+  if (st.t > 90) st.intent = 'slam';
   st.intentT = Math.max(4, INTENT_EVERY - st.phase);
 }
 
@@ -2535,7 +2541,8 @@ export function step(st, dt, input) {
     if (u.x < LANE_L + u.r || u.x > LANE_R - u.r) {
       const left = u.x < LANE_L + u.r;
       const pad = onPad(st, left, u.y);
-      if (!pad && !u.champ && !u.titan && Math.abs(u.vx) > 20) {
+      if (!pad && !u.champ && !u.titan && Math.abs(u.vx) > 20 && u.ward) { u.ward = false; ev(st, { t: 'wardPop', x: u.x, y: u.y }); }
+      else if (!pad && !u.champ && !u.titan && Math.abs(u.vx) > 20) {
         u.dead = true; st.pDeaths.push([u, 'silent']);
         st.absorbed = (st.absorbed || 0) + 1;
         if (st.absorbed % 2 === 1) ev(st, { t: 'absorb', x: left ? LANE_L : LANE_R, y: u.y });
@@ -2677,6 +2684,8 @@ export function step(st, dt, input) {
 
 // A soldier hits a block: deals damage, bounces off like a ball. Returns true if the soldier is gone.
 function blockHit(st, u, e, c) {
+  if (st.run.stats.recycle && !u.recycled && !u.mini && st.R() < st.run.stats.recycle * 0.4) { const b = mkPlayer(st, st.cannon.x, CANNON_Y - 40, st.run.stats.unitHp, { ang: st.cannon.ang + (st.R() - 0.5) * 0.15 }); if (b) b.recycled = true; u.recycled = true; }
+  u.lhx = e.x; u.lhy = e.y + e.r + 4; u.lht = st.t;
   const s = st.run.stats;
   if (u.charged) {
     u.charged = false;
@@ -2777,7 +2786,7 @@ function updateBlocks(st, dt) {
 function blockDied(st, e, cause) {
   const s = st.run.stats, run = st.run, f = st.def.floor;
   st.blocksBroken++;
-  st.coins += gainCoins(run, 0.05 * s.coinMult);
+  st.coins += gainCoins(run, 0.03 * s.coinMult);
   st.surge = Math.min(1, st.surge + (6 / activeCharge(run)) * s.surgeRate);
   if (e.block === 'coin') { const n = 1 + Math.floor(f / 3); st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: e.x, y: e.y, n }); }
   if (e.block === 'key') { run.keys = (run.keys || 0) + 1; ev(st, { t: 'pickup', type: 'key', x: e.x, y: e.y }); }
@@ -2786,7 +2795,7 @@ function blockDied(st, e, cause) {
   if (s.shrapnel) for (let k = 0; k < 3; k++) mkPlayer(st, e.x, e.y, 1, { mini: true, depth: 9, sp: s.speed * 1.2, ang: Math.PI + (k - 1) * 0.6 });
   if (s.timeThief) { st.thiefAcc = (st.thiefAcc || 0) + 1; if (st.thiefAcc >= 15) { st.thiefAcc = 0; pushBack(st, 8); ev(st, { t: 'pushBack', x: e.x, y: e.y }); } }
   if (s.vampire) { run.vampAcc = (run.vampAcc || 0) + s.vampire; if (run.vampAcc >= 30) { run.vampAcc -= 30; pushBack(st, TURN_STEP); ev(st, { t: 'pushBack', x: e.x, y: e.y }); } }
-  if (s.wildfire && cause === 'fire') explode(st, e.x, e.y, s.burnRadius * 0.8, s.burnDmg * 2, 'fire2');
+  if (s.wildfire && (cause === 'fire' || cause === 'burn')) explode(st, e.x, e.y, s.burnRadius * 0.8, s.burnDmg * 2, 'fire2');
   void cause;
 }
 

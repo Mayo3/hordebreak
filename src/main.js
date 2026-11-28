@@ -541,6 +541,7 @@ function toast(html, ms = 2600) {
 function nextToast() {
   const t = $('toast');
   if (!toastQueue.length) return;
+  if (mode === 'draft' || mode === 'shop') { clearTimeout(toastTimer); toastTimer = setTimeout(nextToast, 700); return; }
   const [html, ms] = toastQueue[0];
   t.innerHTML = html;
   t.classList.remove('hidden');
@@ -669,7 +670,6 @@ function updateHud(force) {
 const STAT_ROWS = [
   ['dmg', 'Damage per hit', '<path d="M4 20l6-6M14 4h6v6L9 21l-6-6z" fill="#FF9A7A"/>', (s) => (s.unitHp * s.siege / 1.5 + s.blockDmg).toFixed(1)],
   ['balls', 'Balls on screen', '<circle cx="8" cy="14" r="5" fill="#7CFFD0"/><circle cx="16" cy="9" r="4" fill="#7CFFD0"/><circle cx="17" cy="18" r="3" fill="#7CFFD0"/>', () => String(st && st.players ? st.players.length : 0)],
-  ['time', 'Hearts', '<path d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z" fill="#FFB0C8"/>', (s, r) => r.coreHp + '/' + r.coreMax],
   ['rate', 'Shots per second', '<path d="M13 2L4 14h7l-2 8 9-12h-7z" fill="#FFE36B"/>', (s) => (s.fireRate * s.shots).toFixed(1)],
   ['hp', 'Ball power', '<path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="#7FE3FF"/>', (s) => String(s.unitHp)],
   ['mult', 'Splits: wall splits / copies per split', '<path d="M12 22V12M12 12L5 3M12 12l7-9" stroke="#8FB4FF" stroke-width="3" fill="none" stroke-linecap="round"/>', (s) => (s.wallSplits > 50 ? '∞' : s.wallSplits) + '×' + (1 + s.mulBonus)],
@@ -854,7 +854,7 @@ let shopOffers = [];
 function openShop() {
   mode = 'shop';
   hud(false);
-  $('shopStage').textContent = `${run.floor + 1}-${run.room + 1}`;
+  $('shopStage').textContent = `${run.floor + 1} · ROOM ${run.room + 1}`;
   $('shopTitle').textContent = 'SHOP';
   shopOffers = draftOptions(run, 'shop', 3).map((id) => ({ id, sold: false }));
   markSeen(shopOffers.map((o) => o.id));
@@ -909,7 +909,6 @@ function renderShop(animate) {
     run.timeCrystals = (run.timeCrystals || 0) + 1; recalc(run);
     sfx.heal(); renderShop(); renderStats();
   };
-  util.appendChild(cont);
   util.appendChild(keyCard);
   shopOffers.forEach((o) => {
     const it = ITEM_BY_ID[o.id];

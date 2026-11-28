@@ -212,7 +212,7 @@ function background(theme) {
   }
   // leak line
   g.strokeStyle = 'rgba(255,90,90,.55)'; g.setLineDash([14, 10]); g.lineWidth = 3;
-  g.beginPath(); g.moveTo(LANE_L, LEAK_Y); g.lineTo(LANE_R, LEAK_Y); g.stroke(); g.setLineDash([]);
+  g.setLineDash([]);
   // our base floor
   const bg = g.createLinearGradient(0, LEAK_Y, 0, H);
   bg.addColorStop(0, 'rgba(53,224,184,.20)'); bg.addColorStop(1, 'rgba(53,224,184,.45)');
@@ -784,7 +784,7 @@ export function draw(ctx, st, fx, now) {
   if (st.combo >= 10 && st.t - (st.comboT || 0) < 1.2) {
     const k = Math.min(1, st.combo / 200), fade = 1 - Math.max(0, (st.t - st.comboT - 0.6) / 0.6);
     ctx.save(); ctx.globalAlpha = fade;
-    const size = 22 + 14 * k, x = LANE_R - 16, y = FORT_Y + 46;
+    const size = 20 + 10 * k, x = LANE_R - 14, y = FORT_Y - 24;
     ctx.font = `${Math.round(size)}px Lilita, sans-serif`; ctx.textAlign = 'right'; ctx.lineWidth = 6; ctx.strokeStyle = PAL.navy;
     const txt = `×${st.combo}`;
     ctx.strokeText(txt, x, y); ctx.fillStyle = k > 0.5 ? '#FF7AD9' : k > 0.2 ? '#FFC83D' : '#FFFFFF'; ctx.fillText(txt, x, y);
