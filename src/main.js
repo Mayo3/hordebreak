@@ -306,7 +306,7 @@ function openMap(skipIntro) {
 
 const DOOR_INFO = {
   battle: ['Battle', ''], elite: ['Elite', 'Tougher fort'], boss: ['Boss', ''], treasure: ['Treasure', 'Free item'],
-  shop: ['Shop', 'Buy & repair'], puzzle: ['Puzzle', 'No enemies'], locked: ['Locked Vault', 'Needs a key · rare items'],
+  shop: ['Shop', 'Buy & repair'], puzzle: ['Puzzle', 'No enemies'], locked: ['Locked Vault', 'Needs a key · better items'],
 };
 let selDoor = 0;
 function renderDoors() {
@@ -321,7 +321,7 @@ function renderDoors() {
     b.className = 'door' + (noKey ? ' nokey' : '');
     const blind = floorCurses(run).includes('blind') && d.type !== 'boss';
     const name = blind ? '???' : d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : DOOR_INFO[d.type][0];
-    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.cross ? ({ shop: 'Buy items, keys, repairs', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : DOOR_INFO[d.type][1];
+    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.cross ? ({ shop: 'Buy items, keys, hearts', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : DOOR_INFO[d.type][1];
     if (blind) b.classList.add('blind');
     b.innerHTML = `<div class="dbig">${blind ? '<svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18" fill="#fff">?</text></svg>' : NODE_ICON[d.type] || ''}</div>`
       + `<div class="dt ${d.type}">${name}</div>` + (d.reward && !blind ? `<div class="dr">Reward: ${REWARDS[d.reward]}</div>` : '') + (sub && !blind ? `<div class="dr" style="background:rgba(255,255,255,.08);color:#fff">${sub}</div>` : '');
@@ -401,6 +401,7 @@ function roomWon() {
   gainCoins(run, reward);
   if (def.type === 'boss') {
     run.bossesBeaten.push(def.floor);
+    run.coreHp = Math.min(run.coreMax, run.coreHp + 1);
   }
   pendingChests = st.chests || 0;
   // leftover time turns into coins
@@ -414,7 +415,7 @@ function roomWon() {
   let rwText = '';
   pendingDraft = null;
   if (def.type !== 'boss' && rw) {
-    if (rw === 'coins') { const n = 12 + 4 * run.floor; gainCoins(run, n); rwText = `+${n} COINS`; }
+    if (rw === 'coins') { const n = 6 + 2 * run.floor; gainCoins(run, n); rwText = `+${n} COINS`; }
     else if (rw === 'key') { run.keys = (run.keys || 0) + 1; rwText = '+1 KEY'; }
     else if (rw === 'clover') { run.luck = (run.luck || 0) + 1; rwText = '+1 LUCK'; }
     else if (rw === 'shard') { const k = ['dmg', 'rate', 'spd'][Math.floor(Math.random() * 3)]; run.bonus[k] += SHARDS[k].add; recalc(run); rwText = SHARDS[k].label; }
@@ -767,14 +768,15 @@ function renderShop(animate) {
   const util = document.createElement('div');
   util.className = 'util-row';
   const HOURGLASS = '<path d="M14 8h20M14 40h20M16 8c0 10 16 10 16 16S16 30 16 40M32 8c0 10-16 10-16 16s16 6 16 16" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>';
-  heal.className = 'card mini' + (run.healBought >= 2 ? ' sold' : '') + (run.coins < healPrice ? ' cant' : '');
-  heal.innerHTML = `<span class="ic"><svg viewBox="0 0 48 48" width="56" height="56"><rect x="1" y="1" width="46" height="46" rx="12" fill="#FF5A6A"/>${HOURGLASS}</svg></span>
-    <span class="body"><div class="nm">Hourglass</div><div class="ds">+4 s on every timer this floor</div></span>
+  const full = run.coreHp >= run.coreMax;
+  heal.className = 'card mini' + (run.healBought >= 2 || full ? ' sold' : '') + (run.coins < healPrice ? ' cant' : '');
+  heal.innerHTML = `<span class="ic"><svg viewBox="0 0 48 48" width="56" height="56"><rect x="1" y="1" width="46" height="46" rx="12" fill="#FF5A6A"/><path d="M24 38s-13-8.6-13-17.9a7.3 7.3 0 0 1 13-4.5 7.3 7.3 0 0 1 13 4.5C37 29.4 24 38 24 38z" fill="#fff"/></svg></span>
+    <span class="body"><div class="nm">Heart</div><div class="ds">${full ? 'Your hearts are full' : 'Restore 1 heart'}</div></span>
     <span class="price"><i class="coin-ico"></i>${healPrice}</span>`;
   heal.onclick = () => {
-    if (run.coins < healPrice || run.healBought >= 2) return nope(heal);
+    if (run.coins < healPrice || run.healBought >= 2 || run.coreHp >= run.coreMax) return nope(heal);
     run.coins -= healPrice; run.healBought++;
-    run.floorTime = (run.floorTime || 0) + 4;
+    run.coreHp = Math.min(run.coreMax, run.coreHp + 1);
     sfx.heal(); renderShop(); renderStats();
   };
   util.appendChild(heal);

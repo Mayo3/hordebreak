@@ -97,7 +97,7 @@ export const CROSS_STEP = 3;   // room index (0-based) where the crossroads appe
 
 export function makeDoors(run) {
   const R = makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${run.side || 0}:doors`));
-  const battleReward = () => { const q = R(); return q < 0.35 ? 'coins' : q < 0.6 ? 'shard' : q < 0.82 ? 'key' : 'clover'; };
+  const battleReward = () => { const q = R(); return q < 0.45 ? 'coins' : q < 0.79 ? 'shard' : q < 0.83 ? 'key' : 'clover'; };
   if (run.room >= STEPS - 1) return [{ type: 'boss', reward: 'item' }];
   if (run.room === 0) return [{ type: 'battle', reward: battleReward() }];
   const used = run.floorUsed || {};
@@ -105,7 +105,7 @@ export function makeDoors(run) {
   if (run.room === CROSS_STEP && !used.cross) {
     return [{ type: 'shop', reward: null, cross: true }, { type: 'treasure', reward: 'item', cross: true }, { type: 'puzzle', reward: 'randitem', cross: true }];
   }
-  const w = { battle: 40, elite: run.room >= 2 && !used.elite ? 20 : 0, locked: used.locked ? 0 : 9 };
+  const w = { battle: 40, elite: run.room >= 2 && !used.elite ? 20 : 0, locked: used.locked ? 0 : 6 };
   const n = 2 + (R() < 0.45 ? 1 : 0);
   const doors = [];
   for (let guard = 0; doors.length < n && guard < 40; guard++) {
@@ -113,7 +113,7 @@ export function makeDoors(run) {
     let roll = R() * tot, type = 'battle';
     for (const k in w) { roll -= w[k]; if (roll <= 0) { type = k; break; } }
     let reward = type === 'battle' ? battleReward() : type === 'treasure' || type === 'locked' ? 'item' : null;
-    if (type === 'elite') reward = 'item';
+    if (type === 'elite') reward = R() < 0.5 ? 'item' : 'shard';
     if (doors.some((d) => d.type === type && (type !== 'battle' || d.reward === reward))) continue;
     doors.push({ type, reward });
   }
@@ -243,7 +243,7 @@ export const ENEMY = {
 export const BLOCKS = {
   stone:    { name: 'Stone', floor: 0, hpMul: 1, w: 10, tip: '' },
   coin:     { name: 'Coin Block', floor: 0, hpMul: 0.8, w: 1.2, tip: 'Drops coins when destroyed.' },
-  key:      { name: 'Key Block', floor: 0, hpMul: 1.3, w: 0.5, tip: 'Drops a key when destroyed.' },
+  key:      { name: 'Key Block', floor: 2, hpMul: 1.5, w: 0.1, tip: 'Drops a key when destroyed.' },
   explosive:{ name: 'Explosive', floor: 1, hpMul: 0.7, w: 1.6, tip: 'Blows up and damages the blocks around it.' },
   magma:    { name: 'Magma', floor: 1, hpMul: 1, w: 1.6, tip: 'Sets balls that touch it on fire.' },
   ice:      { name: 'Ice', floor: 2, hpMul: 1, w: 1.8, tip: 'Slippery: balls glance off at odd angles.' },
@@ -273,8 +273,10 @@ function blockCells(name, L) {
   return cells;
 }
 
+// tuned to volley damage: about x1.6 per floor, a little more each room, elites tougher
+export const HP_GROWTH = 2;
 export function blockBaseHp(def) {
-  return 10 * Math.pow(def.d, 1.5) * (def.type === 'elite' ? 0.85 : 1);
+  return 4.4 * Math.pow(HP_GROWTH, def.floor) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.2 : 1);
 }
 function pickBlockKind(st, L) {
   const f = st.def.floor;
@@ -462,7 +464,7 @@ export function draftOptions(run, kind, n = 3) {
 export function roomReward(run) {
   const t = roomDef(run).type;
   if (t === 'puzzle') return 4 + run.floor;
-  return t === 'boss' ? 22 + 3 * run.floor : t === 'elite' ? 15 + 2 * run.floor : 5 + run.floor;
+  return t === 'boss' ? 15 + 3 * run.floor : t === 'elite' ? 8 + 2 * run.floor : 2 + Math.floor(run.floor / 2);
 }
 
 // Shop prices rise with each floor; Coupon discounts everything.
@@ -630,6 +632,13 @@ function segDist(px, py, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], t = clamp(((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy), 0, 1);
   return Math.hypot(px - a[0] - dx * t, py - a[1] - dy * t);
 }
+// coins from splits, pads and gold rings: at most a few per room, however many balls there are
+function bonusCoin(st, n) {
+  const cap = 4 + st.def.floor, got = st.bonusCoins || 0;
+  const give = Math.max(0, Math.min(n, cap - got));
+  st.bonusCoins = got + give;
+  return give;
+}
 function ringPass(st, u, o) {
   const s = st.run.stats;
   const seen = (u.rc && u.rc[o.rid]) || 0;
@@ -639,7 +648,7 @@ function ringPass(st, u, o) {
   if (o.type === 'fire') u.burn = true;
   else if (o.type === 'ice') u.frost = true;
   else if (o.type === 'storm') u.charged = true;
-  else if (o.type === 'gold') { st.mazeGold = (st.mazeGold || 0) + 1; if (st.mazeGold % 25 === 0 && (st.mazeCoins || 0) < 4) { st.mazeCoins = (st.mazeCoins || 0) + 1; st.coins += gainCoins(st.run, 1); ev(st, { t: 'coin', x: o.x, y: o.y, n: 1 }); } }
+  else if (o.type === 'gold') { st.mazeGold = (st.mazeGold || 0) + 1; if (st.mazeGold % 25 === 0 && bonusCoin(st, 1)) { st.coins += gainCoins(st.run, 1); ev(st, { t: 'coin', x: o.x, y: o.y, n: 1 }); } }
   if (o.last && s.mazeBoost && !u.mzBoosted) { u.mzBoosted = true; u.sp *= 1 + 0.25 * s.mazeBoost; u.vx *= 1 + 0.25 * s.mazeBoost; u.vx0 = u.vx; if (!u.champ) { u.hp += s.mazeBoost; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); } }
   const copies = 1 + s.mazeAll + (o.first ? s.mazeFirst : 0) + (o.type === 'x3' ? 1 : 0);
   let made = 0;
@@ -1274,7 +1283,7 @@ export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
   const mult = def.type === 'boss' ? (def.floor === 0 ? 0.9 : def.floor === 1 ? 0.75 : 0.85) : def.type === 'elite' ? 0.75 : 1;
-  const fortHp = Math.round(def.type === 'boss' ? 140 * Math.pow(d, 1.35) * mult : 68 * Math.pow(d, 2.05) * mult);
+  const fortHp = Math.round(def.type === 'boss' ? 34 * Math.pow(1.6, def.floor) : 68 * Math.pow(d, 2.05) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -1773,7 +1782,7 @@ function padMods(st, u, o) {
   if (s.boostPads && (u.boostN || 0) < 3) { u.boostN = (u.boostN || 0) + 1; u.sp *= 1.12; }
   if (s.freshBounce) u.born = Math.min(st.t, u.born + s.freshBounce);
   if (s.perpetual) u.born = st.t;
-  if (s.goldPads) { st.padCoins = (st.padCoins || 0) + 1; if (st.padCoins >= 12) { st.padCoins = 0; st.coins += gainCoins(st.run, 1); ev(st, { t: 'coin', x: u.x, y: u.y, n: 1 }); } }
+  if (s.goldPads) { st.padCoins = (st.padCoins || 0) + 1; if (st.padCoins >= 12 && bonusCoin(st, 1)) { st.padCoins = 0; st.coins += gainCoins(st.run, 1); ev(st, { t: 'coin', x: u.x, y: u.y, n: 1 }); } }
   if (o && s.growBars) o.w = Math.min(300, o.w * 1.04);
 }
 
@@ -1808,7 +1817,7 @@ function splitSoldier(st, u, fromLeftWall) {
   }
   if (s.midas && made) {
     st.midasAcc += made * s.midas;
-    if (st.midasAcc >= 8) { const n = Math.floor(st.midasAcc / 8); st.midasAcc -= n * 8; st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: u.x, y: u.y, n }); }
+    if (st.midasAcc >= 8) { let n = Math.floor(st.midasAcc / 8); st.midasAcc -= n * 8; n = bonusCoin(st, n); st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: u.x, y: u.y, n }); }
   }
   if (s.gateZap && R() < s.gateZap) zap(st, u.x, u.y, s.zapDmg, 1 + s.zapChain, 160);
   if (s.cluster) { const m = mkPlayer(st, u.x, u.y, 1, { mini: true, depth: 9, sp: s.speed * 1.15, ang: (R() - 0.5) * 1.2 }); if (m) m.rev = u.rev; }
@@ -1885,7 +1894,7 @@ function passGate(st, u, g) {
   }
   if (s.midas && made) {
     st.midasAcc += made * s.midas;
-    if (st.midasAcc >= 8) { const n = Math.floor(st.midasAcc / 8); st.midasAcc -= n * 8; st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: u.x, y: g.y, n }); }
+    if (st.midasAcc >= 8) { let n = Math.floor(st.midasAcc / 8); st.midasAcc -= n * 8; n = bonusCoin(st, n); st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: u.x, y: g.y, n }); }
   }
   if (s.gateZap && R() < s.gateZap) zap(st, u.x, g.y, s.zapDmg, 1 + s.zapChain, 160);
   ev(st, { t: 'gate', g: g.id, x: u.x, y: g.y });
@@ -2655,9 +2664,9 @@ function updateBlocks(st, dt) {
 function blockDied(st, e, cause) {
   const s = st.run.stats, run = st.run, f = st.def.floor;
   st.blocksBroken++;
-  st.coins += gainCoins(run, 0.6 * s.coinMult);
+  st.coins += gainCoins(run, 0.1 * s.coinMult);
   st.surge = Math.min(1, st.surge + (6 / activeCharge(run)) * s.surgeRate);
-  if (e.block === 'coin') { const n = 3 + f; st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: e.x, y: e.y, n }); }
+  if (e.block === 'coin') { const n = 1 + Math.floor(f / 3); st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: e.x, y: e.y, n }); }
   if (e.block === 'key') { run.keys = (run.keys || 0) + 1; ev(st, { t: 'pickup', type: 'key', x: e.x, y: e.y }); }
   if (e.block === 'explosive') explode(st, e.x, e.y, 75, Math.max(4, e.maxHp * 0.6), 'blast');
   if (e.block === 'splitter' && !e.small) for (const k of [-1, 1]) mkBlock(st, 'stone', e.x + k * 13, e.y, e.maxHp * 0.35, { r: 13, small: true });
