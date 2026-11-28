@@ -158,7 +158,7 @@ export function warmTheme(theme) { background(theme % THEMES.length); }
 // Builds the cached pieces a room needs before the first room starts, a little at a time,
 // so the first room after launch does not freeze while they are made.
 export function prewarm(theme) {
-  const jobs = [() => background(theme % THEMES.length), () => { cannonPart('base'); cannonPart('barrel'); },
+  const jobs = [() => background(theme % THEMES.length), () => { cannonPart('base'); cannonPart('barrel'); cannonPart('ball'); },
     () => textImage('FLOOR 1', 62, { stroke: 6, drop: 6, shadow: true })];
   for (const kind of Object.keys(BLOCK_COL)) jobs.push(() => { for (const c of [1, 0.5, 0.2]) for (const hit of [false, true]) blockBody({ block: kind, r: 20, hp: c, maxHp: 1 }, hit); });
   for (let n = 1; n <= 60; n += 6) jobs.push(() => { for (let k = n; k < n + 6; k++) { labelSprite(String(k), 16); labelSprite(String(k), 12); } });
@@ -776,7 +776,7 @@ export function draw(ctx, st, fx, now) {
     ctx.font = '11px Lilita, sans-serif'; ctx.fillStyle = '#E6EAFF'; ctx.textAlign = 'right'; ctx.fillText(it.desc, 106, 1);
     ctx.textBaseline = 'alphabetic'; ctx.restore();
   }
-  if (st.t < st.twinUntil) { ctx.save(); ctx.globalAlpha = 0.6; const cx = st.cannon.x; st.cannon.x = W - cx; drawCannon(ctx, st, now); st.cannon.x = cx; ctx.restore(); }
+  if (st.t < st.twinUntil) { ctx.save(); ctx.globalAlpha = 0.6; const cx = st.cannon.x; st.cannon.x = st.turnMode ? cx + Math.cos(st.cannon.ang || 0) * 44 : W - cx; drawCannon(ctx, st, now); st.cannon.x = cx; ctx.restore(); }
   drawFx(ctx, fx);
   if (now) ambient(ctx, T, now);
   if (st.def.curses && st.def.curses.includes('darkness') && !st.puzzle) drawDarkness(ctx, st);
@@ -1478,34 +1478,43 @@ function drawWaves(ctx, st) {
 }
 
 const cannonParts = {};
+// The cannon: a low stand, a round turret ball, and a tapered barrel that turns with your aim.
+// The ball is drawn upright on top of the barrel's root, so its shine never spins.
 function cannonPart(which) {
   if (cannonParts[which]) return cannonParts[which];
   const k = 3, c = document.createElement('canvas');
   const g = c.getContext('2d');
   if (which === 'base') {
     c.width = 100 * k; c.height = 50 * k; g.scale(k, k); g.translate(50, 2);   // origin = cannon centre, y = CANNON_Y
-    g.fillStyle = 'rgba(30,25,90,.25)'; g.beginPath(); g.ellipse(0, 32, 48, 12, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = PAL.navy; roundRect(g, -44, 4, 88, 31, 15); g.fill();
-    const bg = g.createLinearGradient(0, 4, 0, 32); bg.addColorStop(0, '#7480F0'); bg.addColorStop(0.5, '#5561D0'); bg.addColorStop(1, '#343B92');
-    g.fillStyle = bg; roundRect(g, -40, 6, 80, 26, 13); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.3)'; roundRect(g, -32, 8, 64, 4, 2); g.fill();
-    for (const wx of [-26, -9, 9, 26]) { g.fillStyle = PAL.navy; g.beginPath(); g.arc(wx, 24, 6, 0, Math.PI * 2); g.fill(); g.fillStyle = '#B8C0D0'; g.beginPath(); g.arc(wx, 24, 4, 0, Math.PI * 2); g.fill(); g.fillStyle = '#5E687D'; g.beginPath(); g.arc(wx, 24, 1.6, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = 'rgba(30,25,90,.25)'; g.beginPath(); g.ellipse(0, 33, 46, 10, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = PAL.navy; g.beginPath(); g.moveTo(-40, 34); g.lineTo(-30, 8); g.lineTo(30, 8); g.lineTo(40, 34); g.closePath(); g.fill();
+    g.beginPath(); g.ellipse(0, 34, 40, 4, 0, 0, Math.PI * 2); g.fill();
+    const bg = g.createLinearGradient(0, 10, 0, 33); bg.addColorStop(0, '#7480F0'); bg.addColorStop(1, '#3A4199');
+    g.fillStyle = bg; g.beginPath(); g.moveTo(-35.5, 31.5); g.lineTo(-27.5, 11); g.lineTo(27.5, 11); g.lineTo(35.5, 31.5); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(-25, 13, 50, 3);
+    for (const bx of [-20, 20]) { g.fillStyle = PAL.navy; g.beginPath(); g.arc(bx, 24, 3, 0, Math.PI * 2); g.fill(); g.fillStyle = '#C9D0DC'; g.beginPath(); g.arc(bx, 24, 1.8, 0, Math.PI * 2); g.fill(); }
+  } else if (which === 'barrel') {
+    c.width = 60 * k; c.height = 70 * k; g.scale(k, k); g.translate(30, 60);   // origin = turret centre
+    // tapered tube
+    g.fillStyle = PAL.navy; g.beginPath(); g.moveTo(-17, 0); g.lineTo(-13, -46); g.lineTo(13, -46); g.lineTo(17, 0); g.closePath(); g.fill();
+    const tube = g.createLinearGradient(-14, 0, 14, 0);
+    tube.addColorStop(0, '#C8FFF0'); tube.addColorStop(0.35, PAL.mint); tube.addColorStop(1, PAL.mintDark);
+    g.fillStyle = tube; g.beginPath(); g.moveTo(-14, 0); g.lineTo(-10.5, -44); g.lineTo(10.5, -44); g.lineTo(14, 0); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(20,16,50,.3)'; g.fillRect(-12.5, -22, 25, 3.5);
+    g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.moveTo(-8, -4); g.lineTo(-6, -40); g.lineTo(-3.5, -40); g.lineTo(-5, -4); g.closePath(); g.fill();
+    // muzzle ring
+    g.fillStyle = PAL.navy; roundRect(g, -16, -56, 32, 13, 6); g.fill();
+    const mz = g.createLinearGradient(-14, 0, 14, 0); mz.addColorStop(0, '#E6FFF8'); mz.addColorStop(0.4, '#5CF0C4'); mz.addColorStop(1, '#18A883');
+    g.fillStyle = mz; roundRect(g, -13.5, -54, 27, 8.5, 4); g.fill();
+    g.fillStyle = '#16204F'; roundRect(g, -8, -55.5, 16, 3, 1.5); g.fill();
   } else {
-    c.width = 60 * k; c.height = 64 * k; g.scale(k, k); g.translate(30, 56);   // origin = barrel pivot
-    g.fillStyle = PAL.navy; roundRect(g, -17, -46, 34, 52, 13); g.fill();
-    const brl = g.createLinearGradient(-15, 0, 15, 0);
-    brl.addColorStop(0, '#B8FFEC'); brl.addColorStop(0.45, PAL.mint); brl.addColorStop(1, PAL.mintDark);
-    g.fillStyle = brl; roundRect(g, -14, -43, 28, 46, 11); g.fill();
-    g.fillStyle = 'rgba(20,16,50,.35)'; g.fillRect(-14, -30, 28, 4); g.fillRect(-14, -16, 28, 4);
-    g.fillStyle = 'rgba(255,255,255,.4)'; roundRect(g, -10, -40, 4, 34, 2); g.fill();
-    g.fillStyle = PAL.navy; roundRect(g, -19, -50, 38, 12, 6); g.fill();
-    const mz = g.createLinearGradient(0, -48, 0, -41); mz.addColorStop(0, '#E6FFF8'); mz.addColorStop(1, '#2FC79F');
-    g.fillStyle = mz; roundRect(g, -16, -48, 32, 7, 4); g.fill();
-    g.fillStyle = '#123'; roundRect(g, -8, -49, 16, 3, 1.5); g.fill();
-    g.fillStyle = PAL.navy; g.beginPath(); g.arc(0, 2, 26, Math.PI, 0); g.fill();
-    const dg = g.createRadialGradient(-8, -8, 2, 0, 0, 26);
-    dg.addColorStop(0, '#E6FFF8'); dg.addColorStop(0.4, PAL.mint); dg.addColorStop(1, PAL.mintDark);
-    g.fillStyle = dg; g.beginPath(); g.arc(0, 2, 23, Math.PI, 0); g.fill();
+    c.width = 64 * k; c.height = 64 * k; g.scale(k, k); g.translate(32, 32);   // the turret ball
+    g.fillStyle = PAL.navy; g.beginPath(); g.arc(0, 0, 25, 0, Math.PI * 2); g.fill();
+    const ball = g.createRadialGradient(-8, -9, 2, 0, 0, 23);
+    ball.addColorStop(0, '#F2FFFB'); ball.addColorStop(0.35, PAL.mint); ball.addColorStop(1, PAL.mintDark);
+    g.fillStyle = ball; g.beginPath(); g.arc(0, 0, 22, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(20,16,50,.22)'; g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, 15, 0.2, Math.PI - 0.2); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.ellipse(-8, -10, 6, 3.5, -0.6, 0, Math.PI * 2); g.fill();
   }
   cannonParts[which] = c;
   return c;
@@ -1515,11 +1524,12 @@ function drawCannon(ctx, st, now) {
   const x = c.x, y = CANNON_Y;
   const rec = easeOut(c.recoil) * 7;
   // base and barrel come from pre-drawn sprites
-  const base = cannonPart('base'), barrel = cannonPart('barrel');
+  const base = cannonPart('base'), barrel = cannonPart('barrel'), ball = cannonPart('ball');
   ctx.drawImage(base, x - 50, y - 2, 100, 50);
-  ctx.save(); ctx.translate(x, y + 6); ctx.rotate(c.ang || 0); ctx.translate(0, rec - 6);
-  ctx.drawImage(barrel, -30, -56, 60, 64);
+  ctx.save(); ctx.translate(x, y + 2); ctx.rotate(c.ang || 0); ctx.translate(0, rec);
+  ctx.drawImage(barrel, -30, -60, 60, 70);
   ctx.restore();
+  ctx.drawImage(ball, x - 32, y + 2 - 32, 64, 64);
   if (st.stunWarn > 0) {
     ctx.strokeStyle = `rgba(255,80,90,${0.5 + 0.5 * Math.sin(now * 30)})`; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(x, y + 6, 58 - st.stunWarn * 20, 0, Math.PI * 2); ctx.stroke();
