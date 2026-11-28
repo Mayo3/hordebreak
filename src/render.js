@@ -160,8 +160,8 @@ export function warmTheme(theme) { background(theme % THEMES.length); }
 export function prewarm(theme) {
   const jobs = [() => background(theme % THEMES.length), () => { cannonPart('base'); cannonPart('barrel'); cannonPart('ball'); },
     () => textImage('FLOOR 1', 62, { stroke: 6, drop: 6, shadow: true })];
-  for (const kind of Object.keys(BLOCK_COL)) jobs.push(() => { for (const c of [1, 0.5, 0.2]) for (const hit of [false, true]) blockBody({ block: kind, r: 20, hp: c, maxHp: 1 }, hit); });
-  for (let n = 1; n <= 60; n += 6) jobs.push(() => { for (let k = n; k < n + 6; k++) { labelSprite(String(k), 16); labelSprite(String(k), 12); } });
+  for (const kind of Object.keys(BLOCK_COL)) jobs.push(() => { for (const c of [1, 0.5, 0.2]) for (const hit of [false, true]) blockBody({ block: kind, r: 17, hp: c, maxHp: 1 }, hit); });
+  for (let n = 1; n <= 60; n += 6) jobs.push(() => { for (let k = n; k < n + 6; k++) { labelSprite(String(k), 14); labelSprite(String(k), 11); } });
   const next = () => { const j = jobs.shift(); if (!j) return; try { j(); } catch { /* ignore */ } setTimeout(next, 30); };
   setTimeout(next, 400);
 }
@@ -911,8 +911,8 @@ function drawBlock(ctx, u, t, theme) {
   if (t < u.slowUntil || t < (u.freezeUntil || 0)) { ctx.fillStyle = 'rgba(190,235,255,.45)'; roundRect(ctx, x, y, s, s, 8); ctx.fill(); }
   if (u.poison) { ctx.fillStyle = `rgba(80,220,90,${0.15 + 0.03 * u.poison})`; roundRect(ctx, x, y, s, s, 8); ctx.fill(); }
   if (u.burnT > 0) { ctx.fillStyle = `rgba(255,150,50,${0.5 + 0.3 * Math.sin(t * 14)})`; ctx.beginPath(); ctx.arc(u.x + Math.sin(t * 11 + u.phase) * 6, y + 2, 5, 0, Math.PI * 2); ctx.fill(); }
-  const fs = u.r >= 18 ? 16 : 12;
-  const label = BLOCK_GLYPH[u.block] && u.r >= 18 ? `${BLOCK_GLYPH[u.block]}${Math.ceil(u.hp)}` : String(Math.ceil(u.hp));
+  const fs = u.r >= 15 ? 14 : 11;
+  const label = BLOCK_GLYPH[u.block] && u.r >= 15 ? `${BLOCK_GLYPH[u.block]}${Math.ceil(u.hp)}` : String(Math.ceil(u.hp));
   drawLabel(ctx, label, fs, u.x, u.y - 2);
 }
 
@@ -1522,12 +1522,12 @@ function drawCannon(ctx, st, now) {
   const x = c.x, y = CANNON_Y;
   const rec = easeOut(c.recoil) * 7;
   // base and barrel come from pre-drawn sprites
-  const base = cannonPart('base'), barrel = cannonPart('barrel'), ball = cannonPart('ball');
-  ctx.drawImage(base, x - 50, y - 2, 100, 50);
-  ctx.save(); ctx.translate(x, y + 2); ctx.rotate(c.ang || 0); ctx.translate(0, rec);
-  ctx.drawImage(barrel, -30, -60, 60, 70);
+  const base = cannonPart('base'), barrel = cannonPart('barrel'), ball = cannonPart('ball'), k = 0.86;
+  ctx.drawImage(base, x - 50 * k, y + 6 - 8 * k, 100 * k, 50 * k);
+  ctx.save(); ctx.translate(x, y + 4); ctx.rotate(c.ang || 0); ctx.translate(0, rec);
+  ctx.drawImage(barrel, -30 * k, -60 * k, 60 * k, 70 * k);
   ctx.restore();
-  ctx.drawImage(ball, x - 32, y + 2 - 32, 64, 64);
+  ctx.drawImage(ball, x - 32 * k, y + 4 - 32 * k, 64 * k, 64 * k);
   if (st.stunWarn > 0) {
     ctx.strokeStyle = `rgba(255,80,90,${0.5 + 0.5 * Math.sin(now * 30)})`; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(x, y + 6, 58 - st.stunWarn * 20, 0, Math.PI * 2); ctx.stroke();

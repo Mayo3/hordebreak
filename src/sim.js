@@ -10,7 +10,7 @@ export const CANNON_Y = 856;
 // rooms: the cannon fires all the time and the block field creeps down; a block at the line costs a heart
 export const DANGER_Y = 612;     // a block that reaches this line costs a heart
 export const TURN_STEP = 22;     // how far blocks move down after each volley
-export const ROW_H = 44;         // vertical spacing of block rows
+export const ROW_H = 37;         // vertical spacing of block rows
 export const CREEP = 4.2;        // how fast the block field creeps down (px per second)
 const INTENT_EVERY = 7;          // seconds between boss moves
 export const LEAK_Y = 902;      // enemies past this line hurt the Core
@@ -255,26 +255,28 @@ export const BLOCKS = {
   absorber: { name: 'Absorber', floor: 5, hpMul: 1.2, w: 1.2, tip: 'Swallows balls until it is cracked (half damage).' },
 };
 export const BLOCK_PATTERNS = ['rows', 'pyramid', 'checker', 'fortress', 'ring', 'columns', 'diamond', 'zigzag'];
-const BCOLS = 9, BCELL = 50, BX0 = W / 2 - (BCOLS - 1) * BCELL / 2, BY0 = 236, BROWS = 8;
+// the block grid: 11 columns, up to 8 rows (smaller blocks, bigger rooms)
+const BCOLS = 11, BCELL = 42, BX0 = W / 2 - (BCOLS - 1) * BCELL / 2, BY0 = 230, BROWS = 8;
+export const BLOCK_R = 17;
 
 function blockCells(name, L) {
-  const cells = [];
+  const cells = [], M = (BCOLS - 1) / 2, last = BCOLS - 1;
   const add = (c, r) => { if (c >= 0 && c < BCOLS && r >= 0 && r < BROWS) cells.push([c, r]); };
-  if (name === 'rows') { for (const r of [0, 1, 3, 4, 6]) for (let c = 0; c < BCOLS; c++) if (L() > 0.18) add(c, r); }
-  else if (name === 'pyramid') { for (let r = 0; r < 6; r++) for (let c = 4 - (5 - r) + 1; c <= 4 + (5 - r) - 1; c++) add(c, r); }
-  else if (name === 'checker') { for (let r = 0; r < 7; r++) for (let c = 0; c < BCOLS; c++) if ((r + c) % 2 === 0) add(c, r); }
-  else if (name === 'fortress') { for (let r = 0; r < 6; r++) for (let c = 1; c < 8; c++) if (r === 0 || r === 5 || c === 1 || c === 7 || (r >= 2 && r <= 3 && c >= 3 && c <= 5)) add(c, r); }
-  else if (name === 'ring') { for (let r = 0; r < 7; r++) for (let c = 0; c < BCOLS; c++) { const d = Math.hypot(c - 4, (r - 3) * 1.1); if (d > 2.2 && d < 3.9) add(c, r); } add(4, 3); }
-  else if (name === 'columns') { for (const c of [0, 1, 4, 7, 8]) for (let r = 0; r < 7; r++) if (L() > 0.12) add(c, r); }
-  else if (name === 'diamond') { for (let r = 0; r < 7; r++) for (let c = 0; c < BCOLS; c++) if (Math.abs(c - 4) + Math.abs(r - 3) <= 3) add(c, r); }
-  else { for (let r = 0; r < 7; r++) { const off = r % 2 ? 0 : 4; for (let c = off; c < off + 5; c++) add(c, r); } }
+  if (name === 'rows') { for (const r of [0, 1, 3, 4, 6, 7]) for (let c = 0; c < BCOLS; c++) if (L() > 0.18) add(c, r); }
+  else if (name === 'pyramid') { for (let r = 0; r < 7; r++) for (let c = M - (6 - r); c <= M + (6 - r); c++) add(c, r); }
+  else if (name === 'checker') { for (let r = 0; r < 8; r++) for (let c = 0; c < BCOLS; c++) if ((r + c) % 2 === 0) add(c, r); }
+  else if (name === 'fortress') { for (let r = 0; r < 7; r++) for (let c = 1; c < last; c++) if (r === 0 || r === 6 || c === 1 || c === last - 1 || (r >= 2 && r <= 4 && c >= M - 1 && c <= M + 1)) add(c, r); }
+  else if (name === 'ring') { for (let r = 0; r < 8; r++) for (let c = 0; c < BCOLS; c++) { const d = Math.hypot(c - M, (r - 3.5) * 1.1); if (d > 2.4 && d < 4.6) add(c, r); } add(M, 3); add(M, 4); }
+  else if (name === 'columns') { for (const c of [0, 1, M - 1, M, M + 1, last - 1, last]) for (let r = 0; r < 8; r++) if (L() > 0.15) add(c, r); }
+  else if (name === 'diamond') { for (let r = 0; r < 8; r++) for (let c = 0; c < BCOLS; c++) if (Math.abs(c - M) + Math.abs(r - 3.5) <= 4.5) add(c, r); }
+  else { for (let r = 0; r < 8; r++) { const off = r % 2 ? 0 : BCOLS - 6; for (let c = off; c < off + 6; c++) add(c, r); } }
   return cells;
 }
 
 // tuned to volley damage: about x1.6 per floor, a little more each room, elites tougher
 export const HP_GROWTH = 2;
 export function blockBaseHp(def) {
-  return 5.5 * Math.pow(HP_GROWTH, def.floor) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.2 : 1);
+  return 4.8 * Math.pow(HP_GROWTH, def.floor) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.2 : 1);
 }
 function pickBlockKind(st, L) {
   const f = st.def.floor;
@@ -286,7 +288,7 @@ function pickBlockKind(st, L) {
 }
 export function mkBlock(st, kind, x, y, hp, extra = {}) {
   const e = mkEnemy(st, 'block', x, y);
-  e.block = kind; e.hp = e.maxHp = Math.max(1, Math.round(hp)); e.r = extra.r || 20; e.bx = x; e.by = y;
+  e.block = kind; e.hp = e.maxHp = Math.max(1, Math.round(hp)); e.r = extra.r || BLOCK_R; e.bx = x; e.by = y;
   Object.assign(e, extra);
   return e;
 }
@@ -295,12 +297,12 @@ function makeBlockField(st) {
   const pat = BLOCK_PATTERNS[Math.floor(L() * BLOCK_PATTERNS.length)];
   let cells = blockCells(pat, L);
   const tutorial = def.floor === 0 && def.room === 0;
-  const want = tutorial ? 14 : Math.min(42, 20 + 3 * def.floor + def.room + (def.type === 'elite' ? 5 : 0) + (def.curses.includes('maze') ? 4 : 0));
+  const want = tutorial ? 18 : Math.min(56, 26 + 3 * def.floor + def.room + (def.type === 'elite' ? 5 : 0) + (def.curses.includes('maze') ? 4 : 0));
   while (cells.length > want) cells.splice(Math.floor(L() * cells.length), 1);
   const base = blockBaseHp(def) * (s.crack || 1) * (tutorial ? 0.6 : def.floor === 0 ? 0.85 : 1);
   st.blockPattern = pat;
   let heart = def.floor >= 5 && L() < 0.6;
-  cells = cells.filter(([, r]) => r <= 5);
+  cells = cells.filter(([, r]) => r <= 7);
   for (const [c, r] of cells) {
     const x = BX0 + c * BCELL, y = BY0 + r * ROW_H;
     if (st.obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < (o.w ? Math.max(o.w, o.h) / 2 : o.r || 20) + 26)) continue;
@@ -780,6 +782,15 @@ function makeObstacles(st) {
       if (clear && gateClear && !(st.mazePath && y > 560)) { out.push(hazardAt(st, FLOOR_HAZARD[def.floor], x, y)); break; }
     }
   }
+  // nothing low on the field may sit close to the cannon: every angle must stay shootable
+  const near = (o) => {
+    if (o.kind === 'deflector' || o.kind === 'ring' || o.kind === 'chest' || o.style === 'vault' || o.kind === 'switch' || o.kind === 'door' || o.y < 600) return false;
+    if ((o.kind === 'bouncer' || o.kind === 'wall') && !o.range) return false;   // one-way: shots pass up through them
+    if (o.range) return true;                                   // sliding walls cross the middle
+    const half = o.len ? o.len / 2 : o.w ? Math.max(o.w, o.h || 0) / 2 : o.r || 20;
+    return Math.hypot(o.x - CANNON_X, o.y - CANNON_Y) - half < 190;
+  };
+  for (let k = out.length - 1; k >= 0; k--) if (near(out[k])) out.splice(k, 1);
   for (const o of out) { o.maxHp = o.hp; o.flash = 0; o.hit = -1; }
   return out;
 }
@@ -837,6 +848,8 @@ function breakCrate(st, o) {
 function updateObstacles(st, dt) {
   st.trapT = (st.trapT || 0) + dt;
   // wall pads patrol up and down their wall
+  const tp = st.topPad;
+  if (tp && tp.amp > 0) { const len = tp.x1 - tp.x0, c = tp.base + Math.sin(st.trapT * tp.spd + tp.ph) * tp.amp; tp.x0 = c - len / 2; tp.x1 = c + len / 2; }
   for (const p of st.pads || []) if (p.amp) { const len = p.y1 - p.y0, c = p.base + Math.sin(st.trapT * p.spd + p.ph) * p.amp; p.y0 = c - len / 2; p.y1 = c + len / 2; }
   for (const o of st.obstacles) {
     if (o.kind === 'spinner') o.ang += o.spd * dt;
@@ -1381,7 +1394,7 @@ export function newStage(run) {
 const CELL = 36, GC = Math.ceil(W / CELL), GR = Math.ceil(H / CELL);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-export function radiusFor(hp) { return Math.min(28, 8.5 + 3.6 * Math.log2(Math.max(1, hp))); }
+export function radiusFor(hp) { return Math.min(24, 7 + 3.1 * Math.log2(Math.max(1, hp))); }
 
 function mkPlayer(st, x, y, hp, o = {}) {
   const s = st.run.stats, R = st.R;
@@ -1390,7 +1403,7 @@ function mkPlayer(st, x, y, hp, o = {}) {
   const ang = o.ang || 0;
   const u = {
     team: 0, x, y, py: y, vx: Math.sin(ang) * sp, vx0: Math.sin(ang) * sp, vy: -Math.cos(ang) * sp, sp, hp, maxHp: hp,
-    r: o.mini ? 6.5 : o.champ ? 27 : radiusFor(hp), mask: o.mask || 0, depth: o.depth || 0,
+    r: o.mini ? 5.5 : o.champ ? 23 : radiusFor(hp), mask: o.mask || 0, depth: o.depth || 0,
     mini: !!o.mini, titan: !!o.titan, champ: !!o.champ, pod: !!o.pod, mom: !!o.mom, charged: o.charged !== undefined ? !!o.charged : R() < s.chargedChance,
     ward: o.ward !== undefined ? !!o.ward : R() < s.wardChance, echo: o.echo !== undefined ? !!o.echo : s.echoAll, bounces: o.bounces || 0,
     burn: o.burn !== undefined ? o.burn : R() < s.burnChance, frost: o.frost !== undefined ? o.frost : R() < s.frostChance,
@@ -2115,12 +2128,12 @@ function collectPickup(st, p) {
 function spawnRow(st) {
   const R = st.R, def = st.def, s = st.run.stats;
   st.rowsLeft--;
-  const n = 4 + Math.floor(R() * 4);
+  const n = 5 + Math.floor(R() * 5);
   const cols = [...Array(BCOLS).keys()].sort(() => R() - 0.5).slice(0, n);
   const base = blockBaseHp(def) * (s.crack || 1) * (1 + 0.08 * (st.rowsMade = (st.rowsMade || 0) + 1));
   for (const c of cols) {
     const x = BX0 + c * BCELL, y = BY0;
-    if (st.enemies.some((e) => !e.dead && Math.abs(e.x - x) < 30 && Math.abs(e.y - y) < 36)) continue;
+    if (st.enemies.some((e) => !e.dead && Math.abs(e.x - x) < 26 && Math.abs(e.y - y) < 30)) continue;
     const kind = pickBlockKind(st, R);
     mkBlock(st, kind, x + (R() - 0.5) * 4, y, base * BLOCKS[kind].hpMul * (0.85 + R() * 0.3));
   }
@@ -2723,7 +2736,8 @@ export function onTopPad(st, x) {
 function makeTopPad(st) {
   const len = 130 * (1 + 0.6 * (st.run.stats.gatePull || 0)) * (st.run.stats.skyPad || 1);
   const c = 120 + st.L() * 300;
-  return { x0: Math.max(LANE_L, c - len / 2), x1: Math.min(LANE_R, c + len / 2) };
+  // it patrols along the ceiling
+  return { x0: Math.max(LANE_L, c - len / 2), x1: Math.min(LANE_R, c + len / 2), base: W / 2, amp: (LANE_R - LANE_L - len) / 2 - 4, spd: 0.35 + st.L() * 0.25, ph: st.L() * 6.28 };
 }
 export function onPad(st, left, y) {
   if (!st.pads) return true;
