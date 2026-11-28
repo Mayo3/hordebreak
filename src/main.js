@@ -1086,9 +1086,8 @@ function handleEventList(s, live) {
       case 'champ': fx.ring(e.x, CANNON_Y - 40, 90, C.gold, 0.5, 8); fx.text(e.x, CANNON_Y - 100, 'CHAMPION!', C.gold, 32, 1.1); fx.addShake(5); if (live) sfx.champ(); break;
       case 'warn': if (live) sfx.warn(); break;
       case 'phase':
-        fx.flash = 0.5; fx.addShake(12);
-        fx.ring(W / 2, FORT_Y - 40, 300, '#C9A8FF', 0.6, 10);
-        if (live) { banner('PHASE ' + e.n, e.n === 3 ? 'FINAL PHASE' : 'BOSS ENRAGED', e.tip + ' The arena shifts!', 'boss', 2200); sfx.shock(); sfx.warn(); vibrate([30, 30, 60]); }
+        fx.addShake(8); fx.ring(st ? st.fort.x : W / 2, FORT_Y - 40, 220, '#C9A8FF', 0.5, 8);
+        if (live) sfx.shock();
         break;
       case 'pickupSpawn': if (live) sfx.coin(); break;
       case 'pickup': {
@@ -1135,7 +1134,7 @@ function handleEventList(s, live) {
       case 'switch': fx.ring(e.x, e.y, 60, '#35E0B8', 0.4, 6); fx.text(e.x, e.y - 26, 'DOOR OPEN!', '#35E0B8', 20); if (live) { sfx.block(); sfx.coin(); } break;
       case 'absorb': fx.burst(e.x, e.y, '#8E97AA', 3, 60, 2.5, 0.3); break;
       case 'padHit': st && (st.padFlash = st.padFlash || {}, st.padFlash[e.top ? 'T' : e.left ? 'L' : 'R'] = performance.now() / 1000 + 0.12); if (live) sfx.pad(); break;
-      case 'arena': fx.flash = 0.6; fx.addShake(14); if (live) sfx.shock(); break;
+      case 'arena': break;
       case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
       case 'crate': {
         const col = e.style === 'hedge' ? '#7CD86A' : e.style === 'ice' ? '#CFEFFF' : e.style === 'flesh' ? '#FF7FA8' : '#E0A35A';

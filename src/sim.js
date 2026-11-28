@@ -303,16 +303,21 @@ function pickBlockKind(st, L) {
 }
 // Block outlines. Balls bounce off the real outline, so shapes play differently:
 // squares bounce straight, circles deflect smoothly, diamonds and triangles throw balls sideways.
-const SHAPE_POLY = {
+// base outlines (clockwise on screen); blocks can be turned to any of a few angles
+export const SHAPE_POLY = {
   square: [[-1, -1], [1, -1], [1, 1], [-1, 1]],
-  diamond: [[0, -1.28], [1.28, 0], [0, 1.28], [-1.28, 0]],
-  triUp: [[0, -1.2], [1.15, 0.9], [-1.15, 0.9]],
-  triDown: [[0, 1.2], [-1.15, -0.9], [1.15, -0.9]],
+  tri: [[0, -1.25], [1.18, 0.82], [-1.18, 0.82]],
 };
-export const BLOCK_SHAPES = Object.keys(SHAPE_POLY).concat(['circle']);
+export const BLOCK_SHAPES = ['square', 'tri', 'circle'];
+export function shapeVerts(shape, rot, r) {
+  const a = (rot || 0) * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+  return SHAPE_POLY[shape].map(([x, y]) => [(x * c - y * sn) * r, (x * sn + y * c) * r]);
+}
 function pickShape(R) {
   const q = R();
-  return q < 0.5 ? 'square' : q < 0.68 ? 'circle' : q < 0.8 ? 'diamond' : q < 0.9 ? 'triUp' : 'triDown';
+  if (q < 0.42) return { shape: 'square', rot: R() < 0.5 ? 0 : 22.5 * Math.floor(R() * 4) };   // 45 = a diamond
+  if (q < 0.6) return { shape: 'circle', rot: 0 };
+  return { shape: 'tri', rot: 30 * Math.floor(R() * 4) };                                       // 60 = pointing down
 }
 // closest point of a block's outline to (px, py): { nx, ny, cx, cy, d } with the normal pointing out to the point
 export function blockContact(e, px, py) {
@@ -321,11 +326,11 @@ export function blockContact(e, px, py) {
     const dx = px - e.x, dy = py - e.y, d = Math.hypot(dx, dy) || 1;
     return { nx: dx / d, ny: dy / d, cx: e.x + dx / d * r, cy: e.y + dy / d * r, d: d - r };
   }
-  const P = SHAPE_POLY[sh];
+  const P = e.poly || (e.poly = shapeVerts(sh, e.rot, r));
   const lx = px - e.x, ly = py - e.y;
   let best = null, inside = true;
   for (let i = 0; i < P.length; i++) {
-    const ax = P[i][0] * r, ay = P[i][1] * r, bx = P[(i + 1) % P.length][0] * r, by = P[(i + 1) % P.length][1] * r;
+    const ax = P[i][0], ay = P[i][1], bx = P[(i + 1) % P.length][0], by = P[(i + 1) % P.length][1];
     const ex = bx - ax, ey = by - ay, len2 = ex * ex + ey * ey;
     const t = Math.max(0, Math.min(1, ((lx - ax) * ex + (ly - ay) * ey) / len2));
     const qx = ax + ex * t, qy = ay + ey * t, d = Math.hypot(lx - qx, ly - qy);
@@ -342,8 +347,10 @@ export function mkBlock(st, kind, x, y, hp, extra = {}) {
   const e = mkEnemy(st, 'block', x, y);
   e.block = kind; e.hp = e.maxHp = Math.max(1, Math.round(hp)); e.r = extra.r || BLOCK_R; e.bx = x; e.by = y;
   Object.assign(e, extra);
-  if (!e.shape) e.shape = e.orbit || e.small || e.block === 'heart' ? 'circle' : pickShape(st.L || st.R);
-  e.br = e.shape === 'circle' ? e.r : e.shape === 'square' ? e.r * 1.42 : e.r * 1.3;
+  if (!e.shape) { const p = e.orbit || e.small || e.block === 'heart' ? { shape: 'circle', rot: 0 } : pickShape(st.L || st.R); e.shape = p.shape; e.rot = p.rot; }
+  if (e.shape === 'diamond') { e.shape = 'square'; e.rot = 45; } else if (e.shape === 'triUp') { e.shape = 'tri'; e.rot = 0; } else if (e.shape === 'triDown') { e.shape = 'tri'; e.rot = 60; }
+  e.poly = e.shape === 'circle' ? null : shapeVerts(e.shape, e.rot, e.r);
+  e.br = e.shape === 'circle' ? e.r : e.shape === 'square' ? e.r * 1.42 : e.r * 1.26;
   return e;
 }
 function makeBlockField(st) {
@@ -2142,14 +2149,7 @@ function enterPhase(st, idx) {
   const ph = BOSSES[st.def.boss].phases[idx];
   st.phase = idx;
   st.bossAtk = [];
-  // the boss transforms: invincible for a moment, every soldier on the field is wiped, firing pauses
-  st.fort.shieldT = 2.6;
-  st.transformUntil = st.t + 2.4;
-  for (const u of st.players) if (!u.dead) { u.dead = true; ev(st, { t: 'pdie', x: u.x, y: u.y, r: u.r }); }
-  st.players = [];
-  for (const e of st.enemies) if (!e.dead) { e.dead = true; ev(st, { t: 'boom', x: e.x, y: e.y, r: e.r + 6, cause: 'clear' }); }
-  st.enemies = [];
-  st.waves = []; st.columns = [];
+  // the boss changes form without stopping play: new defences simply appear
   st.shield = null;
   rebuildArena(st, idx);
   applyDefenses(st, ph.enter || []);
