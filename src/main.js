@@ -499,6 +499,7 @@ function startStage() {
     // mazes and their special rings get the same first-time card
     const mazeKinds = [];
     for (const o of st.obstacles) { if (o.kind === 'deflector') mazeKinds.push('maze'); if (o.kind === 'ring') mazeKinds.push('ring_' + o.type); }
+    if (st.enemies.some((e) => e.stack)) mazeKinds.push('stack');
     const newMaze = [...new Set(mazeKinds)].filter((k) => MAZE_TIPS[k] && !save.tipsShown.includes(k));
     const cards = [...kinds.map((k) => [k, `<div class="t-k">NEW BLOCK</div><div class="t-t">${BLOCKS[k].name.toUpperCase()}</div><div class="t-d">${BLOCKS[k].tip}</div>`]),
       ...newMaze.map((k) => [k, `<div class="t-k">NEW</div><div class="t-t">${MAZE_TIPS[k][0]}</div><div class="t-d">${MAZE_TIPS[k][1]}</div>`])].slice(0, 2);
@@ -643,7 +644,7 @@ function updateHud(force) {
   if (!run) return;
   if (st && !st.creep) $('core').classList.remove('turns');
   if (st && st.creep) {
-    const left = st.enemies.reduce((n, e) => n + (e.block && !e.dead ? 1 : 0), 0);
+    const left = st.enemies.reduce((n, e) => n + (e.block && !e.dead ? (e.stack ? 2 : 1) : 0), 0);
     const key = run.coreHp * 1000 + run.coreMax * 10 + left * 100000 + (st.rowsLeft || 0) * 1e8;
     if (key !== lastCore || force) {
       const core = $('core');
@@ -1074,6 +1075,7 @@ function synHtml(sy, on, known = true) {
 // ---------- events → juice ----------
 const C = { mint: '#35E0B8', coral: '#FF6A4D', gold: '#FFC83D', fire: '#FF8A2E', white: '#FFFFFF', storm: '#B57CFF', blue: '#8FB4FF', green: '#22C97E', ice: '#9BE3FF' };
 const MAZE_TIPS = {
+  stack: ['STACKED BLOCKS', 'Some blocks sit on top of another one. Break the top block and the one underneath is left behind.'],
   maze: ['PAD MAZE', 'Aim along the maze line until the pads light up: your volley bounces pad to pad and doubles at every ring. Other shots pass straight through.'],
   ring_x3: ['TRIPLE RING', 'Makes 2 copies instead of 1.'],
   ring_fire: ['FIRE RING', 'Copies, and sets the balls on fire.'],
@@ -1140,6 +1142,7 @@ function handleEventList(s, live) {
       case 'newRow': if (live) sfx.row(); break;
       case 'slam': if (live) { fx.addShake(14); sfx.shock(); vibrate(40); } break;
       case 'bossHeal': fx.text(st ? st.fort.x : W / 2, FORT_Y + 40, '+' + e.n, '#5CFF9D', 26, 0.8); if (live) sfx.heal(); break;
+      case 'unstack': fx.burst(e.x, e.y, '#E6EAFF', 6, 120, 3, 0.35); if (live) sfx.block(); break;
       case 'intent': {   // the boss's move happens: its name pops at the boss, with a sound for the quiet ones
         const it = INTENTS[e.k];
         if (it) fx.text(st ? st.fort.x : W / 2, FORT_Y + 64, it.label + '!', it.color, 24, 0.9);

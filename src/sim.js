@@ -375,15 +375,35 @@ function makeBlockField(st) {
   st.blockPattern = pat;
   let heart = def.floor >= 5 && L() < 0.6;
   cells = cells.filter(([, r]) => r <= 7);
+  // The room starts with only the formation's bottom START_ROWS rows, in the top rows of the field, so
+  // nothing starts close to the red line; the rest of the picture slides in from the top, a row each
+  // time the field creeps down one (before any random rows). See spawnRow.
+  const rMax = Math.max(0, ...cells.map(([, r]) => r)), first = Math.max(0, rMax - START_ROWS + 1);
+  const queued = new Map();
   for (const [c, r] of cells) {
-    const x = BX0 + c * BCELL, y = BY0 + r * ROW_H;
-    if (st.obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < (o.w ? Math.max(o.w, o.h) / 2 : o.r || 20) + 26)) continue;
     let kind = pickBlockKind(st, L);
     if (heart) { kind = 'heart'; heart = false; }
-    mkBlock(st, kind, x + (L() - 0.5) * 4, y + (L() - 0.5) * 4, base * BLOCKS[kind].hpMul * (0.85 + L() * 0.3));
+    const hp = base * BLOCKS[kind].hpMul * (0.85 + L() * 0.3), jx = (L() - 0.5) * 4, jy = (L() - 0.5) * 4;
+    if (r < first) { if (!queued.has(r)) queued.set(r, []); queued.get(r).push({ c, kind, hp, jx, extra: maybeStack(st, L, base) }); continue; }
+    const x = BX0 + c * BCELL, y = BY0 + (r - first) * ROW_H;
+    if (blockedByObstacle(st, x, y)) continue;
+    mkBlock(st, kind, x + jx, y + jy, hp, maybeStack(st, L, base));
   }
+  st.queuedRows = [...queued.keys()].sort((a, b) => b - a).map((r) => queued.get(r));   // nearest row first
+  st.rowsLeft = (st.rowsLeft || 0) + st.queuedRows.length;
   st.blocksTotal = st.enemies.length;
 }
+const START_ROWS = 4;
+// Stacked blocks: some blocks sit on top of another one, which is left behind when the top one breaks.
+// None in the very first room; more on deeper floors.
+function maybeStack(st, rnd, hp) {
+  const f = st.def.floor;
+  if (f === 0 && st.def.room === 0) return {};
+  if (rnd() >= Math.min(0.25, 0.08 + 0.035 * f)) return {};
+  const kind = pickBlockKind(st, rnd);
+  return { stack: { kind: kind === 'key' ? 'stone' : kind, hp: hp * 0.7 * BLOCKS[kind].hpMul } };
+}
+const blockedByObstacle = (st, x, y) => st.obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < (o.w ? Math.max(o.w, o.h) / 2 : o.r || 20) + 26);
 export function roomTime(def, s) {
   let t = def.type === 'boss' ? 85 + 6 * def.floor : def.type === 'elite' ? 46 + 4 * def.floor : 36 + 3 * def.floor;
   if (def.floor === 0 && def.room <= 1) t += 6;
@@ -2205,14 +2225,26 @@ function collectPickup(st, p) {
 function spawnRow(st) {
   const R = st.R, def = st.def, s = st.run.stats;
   st.rowsLeft--;
-  const n = 5 + Math.floor(R() * 5);
+  if (st.queuedRows && st.queuedRows.length) {   // the next row of the room's formation
+    let n = 0;
+    for (const b of st.queuedRows.shift()) {
+      const x = BX0 + b.c * BCELL, y = BY0;
+      if (blockedByObstacle(st, x, y) || st.enemies.some((e) => !e.dead && Math.abs(e.x - x) < 26 && Math.abs(e.y - y) < 30)) continue;
+      mkBlock(st, b.kind, x + b.jx, y, b.hp, b.extra); n++;
+    }
+    st.blocksTotal = (st.blocksTotal || 0) + n;
+    ev(st, { t: 'newRow' });
+    return;
+  }
+  // rows come in with holes: 3 to 7 of the 11 columns
+  const n = 3 + Math.floor(R() * 5);
   const cols = [...Array(BCOLS).keys()].sort(() => R() - 0.5).slice(0, n);
   const base = blockBaseHp(def) * (s.crack || 1) * (1 + 0.08 * (st.rowsMade = (st.rowsMade || 0) + 1));
   for (const c of cols) {
     const x = BX0 + c * BCELL, y = BY0;
     if (st.enemies.some((e) => !e.dead && Math.abs(e.x - x) < 26 && Math.abs(e.y - y) < 30)) continue;
     const kind = pickBlockKind(st, R);
-    mkBlock(st, kind, x + (R() - 0.5) * 4, y, base * BLOCKS[kind].hpMul * (0.85 + R() * 0.3));
+    mkBlock(st, kind, x + (R() - 0.5) * 4, y, base * BLOCKS[kind].hpMul * (0.85 + R() * 0.3), maybeStack(st, R, base));
   }
   st.blocksTotal = (st.blocksTotal || 0) + n;
   ev(st, { t: 'newRow' });
@@ -2786,6 +2818,12 @@ function updateBlocks(st, dt) {
 function blockDied(st, e, cause) {
   const s = st.run.stats, run = st.run, f = st.def.floor;
   st.blocksBroken++;
+  if (e.stack) {   // the block underneath is left in its place
+    const u = mkBlock(st, e.stack.kind, e.x, e.y, e.stack.hp, { shape: e.shape, rot: e.rot });
+    u.bx = e.bx; u.by = e.by;
+    st.blocksTotal = (st.blocksTotal || 0) + 1;
+    ev(st, { t: 'unstack', x: e.x, y: e.y });
+  }
   st.coins += gainCoins(run, 0.03 * s.coinMult);
   st.surge = Math.min(1, st.surge + (6 / activeCharge(run)) * s.surgeRate);
   if (e.block === 'coin') { const n = 1 + Math.floor(f / 3); st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: e.x, y: e.y, n }); }

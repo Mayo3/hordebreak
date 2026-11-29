@@ -1223,7 +1223,13 @@ function drawBlock(ctx, u, t, theme) {
   const alpha = u.block === 'shift' ? 0.75 + 0.25 * Math.sin(t * 6 + u.phase) : 1;
   if (alpha !== 1) ctx.globalAlpha = alpha;
   const bw = body.w * sc, bh = body.h * sc;
-  ctx.drawImage(body, u.x - (u.r + body.pad) * sc, u.y - (u.r + body.pad) * sc, bw, bh);
+  // a stacked block: the one underneath peeks out below, the top one sits a little higher
+  const lift = u.stack ? 4 : 0;
+  if (u.stack) {
+    const under = blockBody({ block: u.stack.kind, r: u.r, hp: 1, maxHp: 1, shape: u.shape, rot: u.rot }, false);
+    ctx.drawImage(under, u.x - (u.r + under.pad) * sc, u.y + 7 - (u.r + under.pad) * sc, under.w * sc, under.h * sc);
+  }
+  ctx.drawImage(body, u.x - (u.r + body.pad) * sc, u.y - lift - (u.r + body.pad) * sc, bw, bh);
   if (alpha !== 1) ctx.globalAlpha = 1;
   if (u.block === 'charged' && Math.sin(t * 9 + u.phase) > 0.6) { ctx.strokeStyle = '#E6EAFF'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + s / 2); ctx.lineTo(x - 6, y + s / 2 - 5); ctx.moveTo(x + s, y + s / 2); ctx.lineTo(x + s + 6, y + s / 2 + 5); ctx.stroke(); }
   if (u.block === 'magma') { ctx.fillStyle = `rgba(255,220,90,${0.4 + 0.3 * Math.sin(t * 5 + u.phase)})`; ctx.beginPath(); ctx.arc(u.x - 5, u.y + 3, 4, 0, Math.PI * 2); ctx.arc(u.x + 6, u.y - 4, 3, 0, Math.PI * 2); ctx.fill(); }
@@ -1233,7 +1239,7 @@ function drawBlock(ctx, u, t, theme) {
   const fs = u.r >= 15 ? 14 : 11;
   const label = BLOCK_GLYPH[u.block] && u.r >= 15 ? `${BLOCK_GLYPH[u.block]}${Math.ceil(u.hp)}` : String(Math.ceil(u.hp));
   let lx = 0, ly = 0; if (u.shape === 'tri' && u.poly) { for (const [px, py] of u.poly) { lx += px / 3; ly += py / 3; } }
-  drawLabel(ctx, label, fs, u.x + lx * 0.8, u.y - 2 + ly * 0.8);
+  drawLabel(ctx, label, fs, u.x + lx * 0.8, u.y - 2 - lift + ly * 0.8);
 }
 
 // Many balls: each colour is drawn as three shapes (outline, body, shine) instead of one image per ball.
