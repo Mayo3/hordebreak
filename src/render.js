@@ -1993,9 +1993,17 @@ export function cannonPart(which, look = { el: 'base', barrels: 1, heavy: false 
   const k = 3, c = document.createElement('canvas');
   const g = c.getContext('2d');
   // hand-made parts: cannon/base, cannon/barrel(-fire...), cannon/ball(-fire...); boxes match the drawn ones
-  const file = which === 'base' ? art('cannon/base') : art(`cannon/${which}-${look.el}`) || art('cannon/' + which);
+  const file = which === 'base' || which === 'carriage' ? art('cannon/' + which) : art(`cannon/${which}-${look.el}`) || art('cannon/' + which);
+  if (which === 'carriage' && !file) return null;
   if (file) {
-    if (which === 'base') { c.width = 100 * k; c.height = 50 * k; g.scale(k, k); drawArt(g, file, 0, 0, 100, 50); }
+    // with a carriage file the base is the round gun platform: 120 x 84, pivot at (60, 40)
+    if (which === 'base') { const [bw, bh] = art('cannon/carriage') ? [120, 84] : [100, 50]; c.width = bw * k; c.height = bh * k; g.scale(k, k); drawArt(g, file, 0, 0, bw, bh); }
+    else if (which === 'carriage') {
+      c.width = 96 * k; c.height = 96 * k; g.scale(k, k); drawArt(g, file, 0, 0, 96, 96);
+      // its soft shadow on the platform, made once (a canvas filter every frame is slow on Android)
+      const sh = c.shadow = document.createElement('canvas'); sh.width = c.width; sh.height = c.height;
+      const sg = sh.getContext('2d'); sg.drawImage(c, 0, 0); sg.globalCompositeOperation = 'source-in'; sg.fillStyle = 'rgb(20,16,50)'; sg.fillRect(0, 0, sh.width, sh.height);
+    }
     else if (which === 'ball') { c.width = 64 * k; c.height = 64 * k; g.scale(k, k); drawArt(g, file, 0, 0, 64, 64); }
     else {
       // one barrel image (80x70 box, turret centre at 40,60), repeated side by side for multi-shot builds
@@ -2051,13 +2059,19 @@ function drawCannon(ctx, st, now) {
   const rec = easeOut(c.recoil) * 7;
   // base and barrel come from pre-drawn sprites
   const look = cannonLook(st.run.stats);
-  const base = cannonPart('base'), barrel = cannonPart('barrel', look), ball = cannonPart('ball', look), k = 0.86;
-  ctx.drawImage(base, x - 50 * k, y + 6 - 8 * k, 100 * k, 50 * k);
+  const base = cannonPart('base'), barrel = cannonPart('barrel', look), ball = cannonPart('ball', look), carriage = cannonPart('carriage'), k = 0.86;
+  // classic field gun (art files): a round platform, and a wheeled carriage that turns with the barrel
+  if (carriage) ctx.drawImage(base, x - 60 * k, y + 4 - 40 * k, 120 * k, 84 * k);
+  else ctx.drawImage(base, x - 50 * k, y + 6 - 8 * k, 100 * k, 50 * k);
   ctx.save(); ctx.translate(x, y + 4); ctx.rotate(c.ang || 0); ctx.translate(0, rec);
+  if (carriage) {
+    ctx.globalAlpha = 0.3; ctx.drawImage(carriage.shadow, -48 * k + 3, -48 * k + 4, 96 * k, 96 * k); ctx.globalAlpha = 1;
+    ctx.drawImage(carriage, -48 * k, -48 * k - rec * 0.6, 96 * k, 96 * k);
+  }
   ctx.drawImage(barrel, -40 * k, -60 * k, 80 * k, 70 * k);
   if (st.run.stats.sight) { ctx.fillStyle = `rgba(255,60,80,${0.7 + 0.3 * Math.sin(now * 8)})`; ctx.beginPath(); ctx.arc(0, -58 * k, 3, 0, Math.PI * 2); ctx.fill(); }
   ctx.restore();
-  ctx.drawImage(ball, x - 32 * k, y + 4 - 32 * k, 64 * k, 64 * k);
+  if (!carriage) ctx.drawImage(ball, x - 32 * k, y + 4 - 32 * k, 64 * k, 64 * k);
   if (st.stunWarn > 0) {
     ctx.strokeStyle = `rgba(255,80,90,${0.5 + 0.5 * Math.sin(now * 30)})`; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(x, y + 6, 58 - st.stunWarn * 20, 0, Math.PI * 2); ctx.stroke();
@@ -2204,7 +2218,8 @@ export function artTemplates() {
       add('block/' + kind, c, s, s, 'face only: the game adds outline, shadow, cracks and cuts it to circles and triangles');
     }
     for (const id of Object.keys(BOSSES)) add('boss/' + id, bossArt(id), 330, 150, 'stands on the bottom edge');
-    add('cannon/base', cannonPart('base'), 100, 50, 'cannon centre is at (50, 2)');
+    add('cannon/base', cannonPart('base'), 100, 50, 'cannon centre is at (50, 2); with a cannon/carriage file: 120 x 84, centre at (60, 40)');
+    if (cannonPart('carriage')) add('cannon/carriage', cannonPart('carriage'), 96, 96, 'optional wheeled carriage, turns with the aim; pivot at the centre, pointing up');
     for (const el of Object.keys(CANNON_PAL)) {
       const look = { el, barrels: 1, heavy: false }, suf = el === 'base' ? '' : '-' + el;
       add('cannon/barrel' + suf, cannonPart('barrel', look), 80, 70, 'points up; turret centre at (40, 60)');

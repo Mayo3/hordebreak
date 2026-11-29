@@ -225,40 +225,112 @@ def set_view(sc, tilt, shadows):
 
 
 def render_cannon(sc):
-    s = 1 / 25   # game units -> blender units (the stand is 100 units wide = 4 blender units)
-    # stand: 100 x 50 box with the cannon centre at (50, 2): the origin is 23 units above the box centre
+    """A classic field cannon. The carriage (fixed, tilted view, with shadow) is a wooden plank deck with iron
+    straps on two spoked wheels; the barrel (turns with the aim, seen from straight above) is cast iron with a
+    cascabel, trunnions, reinforcing rings and a flared muzzle; its rings, muzzle and the pivot hub take the
+    element colour (mint by default) so upgrades still show. Boxes match the drawn parts in render.js."""
+    s = 1 / 25   # game units -> blender units
+    G = lambda x, y, z=0.0: (x * s, -y * s, z)   # game coords (y down, relative to the pivot) to blender
+    wood = material('cart_wood', '#8A5A33', color2='#6A4024', rough=0.75, noise_bump=0.25, world_scale=True)
+    wood2 = material('cart_wood2', '#9C6A3C', rough=0.7, noise_bump=0.2)
+    iron = material('cart_iron', '#3A3F55', rough=0.4, metal=0.8)
+    bolt = material('cart_bolt', '#C9D0DC', rough=0.3, metal=0.9)
+    # ---- platform (fixed): 120 x 84 box, pivot at (60, 40): a round plank deck with an iron rim on a stone plinth
     clear_objects(); set_view(sc, TILT, True)
-    sc.render.resolution_x, sc.render.resolution_y = 200, 100
-    sc.camera.data.ortho_scale = 100 * s
-    sc.camera.data.shift_y = -23 / 100
-    st = prism('stand', [(x * s, y * s) for x, y in [(-30, 8), (30, 8), (40, 32), (-40, 32)]], 0.45, bevel=0.08)
-    st.data.materials.append(material('stand', '#5A63D8', rough=0.5))
-    place_on_footprint(st, 0.45)
+    sc.render.resolution_x, sc.render.resolution_y = 360, 252
+    sc.camera.data.ortho_scale = 120 * s
+    sc.camera.data.shift_y = (42 - 40) / 120   # box centre (60, 42) vs the pivot
+    stone = material('plinth', '#7C86A8', color2='#5E6888', rough=0.85, noise_bump=0.3)
+    objs = []
+    oct_ = [(math.cos(k * math.pi / 4 + math.pi / 8) * 38 * s, math.sin(k * math.pi / 4 + math.pi / 8) * 30 * s) for k in range(8)]
+    pl = prism('plinth', [(x, y + 2 * s) for x, y in oct_], 0.18, bevel=0.05); pl.data.materials.append(stone); objs.append(pl)
+    for o in objs: place_on_footprint(o, 0.18)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=29 * s, depth=0.2, location=G(0, 2, 0.28))
+    dk = bpy.context.active_object; dk.data.materials.append(wood); bpy.ops.object.shade_smooth()
+    place_on_footprint(dk, 0.38)
+    bpy.ops.mesh.primitive_torus_add(major_radius=29 * s, minor_radius=1.8 * s, major_segments=64, minor_segments=8, location=G(0, 2, 0.38))
+    rim = bpy.context.active_object; rim.data.materials.append(iron); bpy.ops.object.shade_smooth()
+    place_on_footprint(rim, 0.38)
+    for k in range(10):
+        a = k * math.pi / 5
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=1.5 * s, segments=10, ring_count=5, location=G(math.cos(a) * 25.5, 2 + math.sin(a) * 25.5, 0.39))
+        o = bpy.context.active_object; o.scale.z = 0.6; o.data.materials.append(bolt); place_on_footprint(o, 0.39)
     render_to(sc, 'cannon/base')
-    # the barrel and turret ball turn with the aim: rendered from straight above, no baked shadow
+    # ---- carriage (turns with the aim, from straight above): 96 x 96 box centred on the pivot
     set_view(sc, 0, False)
+    clear_objects()
+    sc.render.resolution_x = sc.render.resolution_y = 288
+    sc.camera.data.ortho_scale = 96 * s
+    sc.camera.data.shift_y = 0
+    for side in (-1, 1):
+        ch = prism('cheek', [(x * s, y * s) for x, y in [(side * 12, -14), (side * 19, -14), (side * 19, 12), (side * 15, 26), (side * 8, 26), (side * 12, 12)]], 0.36, bevel=0.05)
+        ch.data.materials.append(wood)
+        # wheel seen from above: a wooden rim in an iron tyre, hub cap pointing out
+        bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=14 * s, depth=9 * s, location=(side * 26 * s, 0, 14 * s), rotation=(0, math.pi / 2, 0))
+        o = bpy.context.active_object; o.data.materials.append(wood2); bpy.ops.object.shade_smooth()
+        bv = o.modifiers.new('Bevel', 'BEVEL'); bv.width = 0.05; bv.segments = 4
+        bpy.ops.mesh.primitive_torus_add(major_radius=14.2 * s, minor_radius=1.8 * s, major_segments=48, minor_segments=8, location=(side * 26 * s, 0, 14 * s), rotation=(0, math.pi / 2, 0))
+        o = bpy.context.active_object; o.scale.x = 2.9; o.data.materials.append(iron); bpy.ops.object.shade_smooth()
+        bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=5.5 * s, depth=4 * s, location=(side * 32 * s, 0, 14 * s), rotation=(0, math.pi / 2, 0))
+        o = bpy.context.active_object; o.data.materials.append(iron); bpy.ops.object.shade_smooth()
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=2.4 * s, depth=46 * s, location=(0, 0, 14 * s), rotation=(0, math.pi / 2, 0))
+    bpy.context.active_object.data.materials.append(iron)
+    tr = prism('trail', [(x * s, y * s) for x, y in [(-9, 14), (9, 14), (5, 40), (-5, 40)]], 0.3, bevel=0.05); tr.data.materials.append(wood)
+    bpy.ops.mesh.primitive_torus_add(major_radius=3.5 * s, minor_radius=1.1 * s, location=(0, -37 * s, 0.32))
+    bpy.context.active_object.data.materials.append(iron)
+    render_to(sc, 'cannon/carriage')
+    # ---- barrel and hub turn with the aim: from straight above, no baked shadow
+    set_view(sc, 0, False)
+    body = material('barrel_iron', '#3E4560', rough=0.32, metal=0.85, coat=0.3)
+    z = 14 * s
+
+    def along(kind, y0, y1, r0, r1, mat, v=32):
+        mid = (y0 + y1) / 2
+        if kind == 'cone': bpy.ops.mesh.primitive_cone_add(vertices=v, radius1=r0 * s, radius2=r1 * s, depth=(y1 - y0) * s, location=(0, mid * s, z), rotation=(-math.pi / 2, 0, 0))
+        else: bpy.ops.mesh.primitive_cylinder_add(vertices=v, radius=r0 * s, depth=(y1 - y0) * s, location=(0, mid * s, z), rotation=(-math.pi / 2, 0, 0))
+        o = bpy.context.active_object; o.data.materials.append(mat); bpy.ops.object.shade_smooth()
+        bv = o.modifiers.new('Bevel', 'BEVEL'); bv.width = 0.02; bv.segments = 3
+        return o
+
+    def ring(y, r, w, mat):
+        bpy.ops.mesh.primitive_torus_add(major_radius=r * s, minor_radius=w * s, major_segments=40, minor_segments=10, location=(0, y * s, z), rotation=(-math.pi / 2, 0, 0))
+        o = bpy.context.active_object; o.data.materials.append(mat); bpy.ops.object.shade_smooth()
+
     for el, col in CANNON_PAL.items():
         suf = '' if el == 'base' else '-' + el
-        # barrel: 80 x 70 box with the turret centre at (40, 60), pointing up the screen
+        trim = material('trim_' + el, col, rough=0.25, metal=0.6, coat=0.5, emit=col if el == 'fire' else None, emit_strength=0.6)
+        # barrel: 80 x 70 box, pivot at (40, 60), muzzle towards the top of the screen
         clear_objects()
-        sc.render.resolution_x, sc.render.resolution_y = 160, 140
+        sc.render.resolution_x, sc.render.resolution_y = 240, 210
         sc.camera.data.ortho_scale = 80 * s
         sc.camera.data.shift_y = 25 / 80
-        bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=14 * s, radius2=10.5 * s, depth=46 * s, location=(0, 23 * s, 0.6))
-        b = bpy.context.active_object; b.rotation_euler = (-math.pi / 2, 0, 0); bpy.ops.object.shade_smooth()
-        b.data.materials.append(material('barrel_' + el, col, rough=0.35, coat=0.4))
-        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=15 * s, depth=10 * s, location=(0, 48 * s, 0.6))
-        mz = bpy.context.active_object; mz.rotation_euler = (-math.pi / 2, 0, 0); bpy.ops.object.shade_smooth()
-        mz.data.materials.append(material('muzzle_' + el, '#2A3070', rough=0.4, metal=0.5))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=4.2 * s, segments=20, ring_count=10, location=(0, -12.5 * s, z))   # cascabel
+        bpy.context.active_object.data.materials.append(body); bpy.ops.object.shade_smooth()
+        along('cone', -9.5, -6, 8, 12.5, body)       # rounded breech
+        along('cyl', -6, 7, 12.5, 0, body)           # reinforce
+        ring(-5.5, 12.4, 1.6, trim); ring(6.5, 12.4, 1.6, trim)
+        along('cone', 7, 44, 11.2, 8, body)          # the chase tapers
+        ring(21, 10.4, 1.3, trim)
+        along('cone', 44, 51, 8, 11, body)           # muzzle swell
+        along('cyl', 51, 55, 11.6, 0, trim)          # muzzle lip
+        for side in (-1, 1):                          # trunnions
+            bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=3.4 * s, depth=7 * s, location=(side * 15 * s, 0, z), rotation=(0, math.pi / 2, 0))
+            bpy.context.active_object.data.materials.append(body); bpy.ops.object.shade_smooth()
         render_to(sc, 'cannon/barrel' + suf)
-        # turret ball: 64 x 64, centred
+        # hub over the pivot: 64 x 64, centred (drawn upright, so its shine never spins)
         clear_objects()
-        sc.render.resolution_x = sc.render.resolution_y = 128
+        sc.render.resolution_x = sc.render.resolution_y = 192
         sc.camera.data.ortho_scale = 64 * s
         sc.camera.data.shift_y = 0
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=22 * s, segments=32, ring_count=16, location=(0, 0, 22 * s))
-        bl = bpy.context.active_object; bpy.ops.object.shade_smooth()
-        bl.data.materials.append(material('ball_' + el, col, rough=0.25, coat=0.6))
+        bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=11.5 * s, depth=5 * s, location=(0, 0, 2.5 * s))
+        o = bpy.context.active_object; o.data.materials.append(body); bpy.ops.object.shade_smooth()
+        bv = o.modifiers.new('Bevel', 'BEVEL'); bv.width = 0.04; bv.segments = 4
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=8.5 * s, segments=32, ring_count=16, location=(0, 0, 4 * s))
+        o = bpy.context.active_object; o.scale.z = 0.75; o.data.materials.append(trim); bpy.ops.object.shade_smooth()
+        for k in range(6):
+            a = k * math.pi / 3
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=1.4 * s, segments=10, ring_count=5, location=(math.cos(a) * 10 * s, math.sin(a) * 10 * s, 5 * s))
+            o = bpy.context.active_object; o.scale.z = 0.6; o.data.materials.append(bolt)
         render_to(sc, 'cannon/ball' + suf)
     set_view(sc, TILT, True)
 
