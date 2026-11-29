@@ -1,6 +1,8 @@
-// Synthesised sound: effects and a small generative soundtrack (no audio files).
+// Sound: effects and a small generative soundtrack, synthesised. A file in assets/sound/ replaces
+// one of them (sfx/<name>, sfx/<name>-<variant>, music/<track>, music/floor-<n>); see assets/README.md.
 // Every effect is rate-limited so big crowds of balls stay pleasant.
-let ac = null, master = null, sfxBus = null, musicBus = null, reverb = null, muted = false;
+import { soundUrl, soundKeys, onAssets } from './assets.js';
+let ac = null, master = null, sfxBus = null, fileBus = null, musicBus = null, reverb = null, muted = false;
 const last = {};
 const MASTER = 0.6;
 
@@ -16,6 +18,7 @@ export function initAudio() {
     sfxBus = ac.createGain(); sfxBus.gain.value = 0.9;
     const soft = ac.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 2800; soft.Q.value = 0.5;
     sfxBus.connect(soft); soft.connect(master);
+    fileBus = ac.createGain(); fileBus.gain.value = 0.8; fileBus.connect(master);   // recorded effects skip the low-pass
     musicBus = ac.createGain(); musicBus.gain.value = 0; musicBus.connect(master);
     // a soft room reverb, generated (no impulse file)
     reverb = ac.createConvolver();
@@ -23,8 +26,34 @@ export function initAudio() {
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
     reverb.buffer = ir;
     const wet = ac.createGain(); wet.gain.value = 0.22; reverb.connect(wet); wet.connect(master);
+    decodeFiles();
     if (music.want) music.play(music.want.name, music.want.opts);
   } catch { ac = null; }
+}
+
+// ---------- sound files ----------
+const buffers = new Map();   // 'sfx/hit' -> AudioBuffer
+let decoding = null;
+function decodeFiles() {
+  if (!ac || decoding) return;
+  const keys = soundKeys();
+  if (!keys.length) return;
+  decoding = Promise.all(keys.map((k) => fetch(soundUrl(k)).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b))
+    .then((buf) => { buffers.set(k, buf); }).catch(() => console.warn('sound file failed to load: ' + soundUrl(k)))))
+    .then(() => { if (music.want && music.cur && music.cur.file && !music.src) { const w = music.want; music.cur = null; music.play(w.name, w.opts); } });
+}
+onAssets(() => { if (ac) decodeFiles(); });
+// plays sfx/<name>-<variant> or sfx/<name> if that file exists; false means use the synthesised one
+const FILE_GAP = { hit: 0.04, pop: 0.035, shot: 0.07, pad: 0.06, gate: 0.05, ring: 0.05, coin: 0.05, clash: 0.03 };
+function playFile(name, variant) {
+  const key = variant !== undefined && soundUrl(`sfx/${name}-${variant}`) ? `sfx/${name}-${variant}` : `sfx/${name}`;
+  if (!soundUrl(key)) return false;
+  const buf = buffers.get(key);
+  if (!buf || !ok('file:' + name, FILE_GAP[name] ?? 0.03)) return true;
+  const s = ac.createBufferSource(); s.buffer = buf;
+  if (FILE_GAP[name]) s.playbackRate.value = 0.94 + Math.random() * 0.12;   // small pitch wobble on frequent sounds
+  s.connect(fileBus); s.start();
+  return true;
 }
 
 export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : MASTER; }
@@ -143,6 +172,11 @@ export const sfx = {
   set() { if (!ac || muted) return; [523, 659, 784, 1046, 1318].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.32, vol: 0.11, delay: i * 0.07, wet: 0.5 })); },
   heal() { if (ok('heal', 0.15)) tone({ type: 'sine', f0: 660, f1: 990, dur: 0.2, vol: 0.09, wet: 0.4 }); },
 };
+// a sound file with the effect's name wins over the synthesised version
+for (const name of Object.keys(sfx)) {
+  const synth = sfx[name];
+  sfx[name] = (...a) => { if (ac && playFile(name, a[0])) return; synth(...a); };
+}
 
 // ---------- music ----------
 // A small step sequencer: drums, bass, chords, an arpeggio and a lead line generated from a seed.
@@ -161,11 +195,15 @@ function mrng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s ^=
 
 export const music = {
   want: null, cur: null, timer: 0, step: 0, next: 0, intensity: 0.5,
+  src: null,
   play(name, opts = {}) {
     this.want = { name, opts };
     if (!ac) return;
     const key = name + '|' + (opts.seed || 0);
     if (this.cur && this.cur.key === key) return;
+    // a music file for this track (music/floor-3, then music/floor) replaces the generated tune
+    const fkey = opts.seed && soundUrl(`music/${name}-${opts.seed}`) ? `music/${name}-${opts.seed}` : soundUrl('music/' + name) ? 'music/' + name : null;
+    if (fkey) return this.playFile(key, fkey);
     const base = TRACKS[name] || TRACKS.floor, R = mrng((opts.seed || 1) * 7919 + name.length);
     const scaleName = opts.scale || (name === 'floor' ? ['minor', 'dorian', 'minor', 'dorian', 'minor', 'minor'][(opts.seed || 0) % 6] : base.scale);
     const tr = { key, name, ...base, scale: SCALES[scaleName], prog: PROGS[scaleName][Math.floor(R() * PROGS[scaleName].length)],
@@ -177,18 +215,38 @@ export const music = {
     tr.acid = Array.from({ length: 16 }, (_, i) => ({ on: i % 4 === 2 || R() < 0.45, deg: [0, 0, 2, 4, 6, 7][Math.floor(R() * 6)], up: R() < 0.25, acc: R() < 0.3 }));
     musicBus.gain.cancelScheduledValues(ac.currentTime);
     musicBus.gain.setTargetAtTime(0, ac.currentTime, 0.15);
+    const old = this.src; this.src = null;
     setTimeout(() => {
+      if (old) old.stop();
+      if (this.cur && this.cur.key !== key && this.want && this.want.name !== name) return;   // something newer took over
       this.cur = tr; this.step = 0; this.next = ac.currentTime + 0.08;
       musicBus.gain.cancelScheduledValues(ac.currentTime);
       musicBus.gain.setTargetAtTime(0.32, ac.currentTime, 0.4);
       if (!this.timer) this.timer = setInterval(() => this.tick(), 25);
     }, this.cur ? 350 : 0);
   },
-  stop() { this.want = null; if (!ac) return; musicBus.gain.setTargetAtTime(0, ac.currentTime, 0.3); setTimeout(() => { if (!this.want) this.cur = null; }, 900); },
+  // loops a decoded music file; until it has decoded the track stays quiet (decodeFiles calls play again)
+  playFile(key, fkey) {
+    const buf = buffers.get(fkey), old = this.src;
+    this.cur = { key, file: true };
+    this.src = null;
+    musicBus.gain.cancelScheduledValues(ac.currentTime);
+    musicBus.gain.setTargetAtTime(0, ac.currentTime, 0.15);
+    if (!buf) { setTimeout(() => { if (old) old.stop(); }, 600); return; }
+    setTimeout(() => {
+      if (old) old.stop();
+      if (!this.cur || this.cur.key !== key) return;
+      const s = ac.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(musicBus); s.start();
+      this.src = s;
+      musicBus.gain.cancelScheduledValues(ac.currentTime);
+      musicBus.gain.setTargetAtTime(0.55, ac.currentTime, 0.4);
+    }, old ? 450 : 0);
+  },
+  stop() { this.want = null; if (!ac) return; musicBus.gain.setTargetAtTime(0, ac.currentTime, 0.3); setTimeout(() => { if (!this.want) { this.cur = null; if (this.src) { this.src.stop(); this.src = null; } } }, 900); },
   setIntensity(x) { this.intensity = Math.max(0, Math.min(1, x)); },
   tick() {
     const tr = this.cur;
-    if (!tr || !ac || ac.state !== 'running') return;
+    if (!tr || tr.file || !ac || ac.state !== 'running') return;
     const sp = 60 / tr.bpm / 4;                         // one 16th
     while (this.next < ac.currentTime + 0.12) { this.playStep(tr, this.step, this.next, sp); this.step++; this.next += sp; }
   },

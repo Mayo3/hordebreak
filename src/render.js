@@ -1,6 +1,11 @@
 // Canvas renderer: arena, units, runes, fort, cannon and all the effects.
-import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, INTENTS, shapeVerts } from './sim.js';
+import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, INTENTS, shapeVerts, BOSSES } from './sim.js';
 import { ITEM_BY_ID, glyphSvg, itemColor } from './items.js';
+import { art as artFile, drawArt, onAssets, ASSET_OPTS, hasArt, loadArt, keepOnly, artLights } from './assets.js';
+
+// hand-made art (assets/art/...) replaces a drawn sprite when its file exists; templates turn it off
+let ignoreArt = false;
+const art = (key) => (ignoreArt ? null : artFile(key));
 
 export const PAL = {
   mint: '#35E0B8', mintDark: '#0F8F7A', mintLight: '#B8FFEC',
@@ -11,14 +16,15 @@ export const PAL = {
 
 // ---------- sprite cache ----------
 const sprites = new Map();
-function sprite(key, size, draw) {
+function sprite(key, size, draw, artKey) {
   let c = sprites.get(key);
   if (!c) {
     c = document.createElement('canvas');
     c.width = c.height = size * 2;
     const g = c.getContext('2d');
     g.scale(2, 2);
-    draw(g, size);
+    const a = artKey && art(artKey);
+    if (a) drawArt(g, a, 0, 0, size, size); else draw(g, size);
     sprites.set(key, c);
   }
   return c;
@@ -124,18 +130,24 @@ function roundRect(g, x, y, w, h, r) {
   g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
 
+const BALL_KINDS = ['p', 'burn', 'frost', 'gold', 'molten', 'steam', 'spectral', 'poison', 'plasma', 'cryo', 'champ', 'titan'];
+const ENEMY_TYPES = ['grunt', 'runner', 'brute', 'bomber', 'splitter', 'warded', 'shield', 'shaman', 'charger', 'summoner', 'ghost', 'mortar'];
 function unitSprite(u) {
-  if (u.team === 0) {
-    const kind = u.champ ? 'champ' : u.golden ? (u.burn ? 'molten' : 'gold') : u.titan ? 'titan' : u.pierce > 0 ? 'spectral' : u.poison && !u.burn && !u.frost ? 'poison' : u.burn && u.frost ? 'steam' : u.burn && u.charged ? 'plasma' : u.frost && u.charged ? 'cryo' : u.burn ? 'burn' : u.frost ? 'frost' : 'p';
+  if (u.team === 0) return ballSprite(u.champ ? 'champ' : u.titan && !u.golden ? 'titan' : ballKind(u));
+  return enemySprite(u.type);
+}
+function ballSprite(kind) {
+  {
     return sprite('b' + kind, kind === 'champ' || kind === 'titan' ? 64 : 34, (g, S) => {
       const C = { champ: ['#FFD24D', '#C27A00', '#FFF4C2'], titan: ['#7FE3FF', '#2C7FBF', '#E2F9FF'], burn: ['#FFB35C', '#C8571E', '#FFE7C2'],
         frost: ['#A8E6FF', '#3D8FC7', '#F0FBFF'], gold: ['#FFD84D', '#C27A00', '#FFF6C2'], molten: ['#FFB21F', '#C2410C', '#FFF0B0'],
         steam: ['#E8F6FF', '#8FA9C8', '#FFFFFF'], spectral: ['#D9C8FF', '#7A5CC8', '#FFFFFF'], poison: ['#9CF27A', '#2E8A3A', '#E8FFD9'], plasma: ['#FF5CD6', '#9B1F86', '#FFD3F4'], cryo: ['#7FD8FF', '#3B4FD9', '#E6FAFF'], p: [PAL.mint, PAL.mintDark, PAL.mintLight] }[kind] || [PAL.mint, PAL.mintDark, PAL.mintLight];
       drawBall(g, S, C[0], C[1], C[2]);
       if (kind === 'champ') { g.fillStyle = '#FFE16B'; g.strokeStyle = '#8A5200'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(22, 12); g.lineTo(25, 4); g.lineTo(29, 9); g.lineTo(32, 2); g.lineTo(35, 9); g.lineTo(39, 4); g.lineTo(42, 12); g.closePath(); g.fill(); g.stroke(); }
-    });
+    }, 'ball/' + kind);
   }
-  const v = u.type;
+}
+function enemySprite(v) {
   return sprite('e' + v, 64, (g, S) => {
     if (v === 'runner') drawBean(g, S, '#FF8A5C', '#B8432A', '#FFD2BD', true, v);
     else if (v === 'bomber') drawBean(g, S, '#8F6BFF', '#4B2FB0', '#D9CCFF', true, v);
@@ -148,13 +160,20 @@ function unitSprite(u) {
     else if (v === 'ghost') drawBean(g, S, '#E8F0FF', '#8E9BEF', '#FFFFFF', true, v);
     else if (v === 'mortar') drawBean(g, S, '#6E5560', '#2E2028', '#B8A0AA', true, v);
     else drawBean(g, S, PAL.coral, PAL.coralDark, PAL.coralLight, true, v);
-  });
+  }, 'enemy/' + v);
 }
 
 // ---------- background ----------
 const bgs = new Map();
 export function blockColors(kind) { return BLOCK_COL[kind] || BLOCK_COL.stone; }
 export function warmTheme(theme) { background(theme % THEMES.length); }
+// the arena picture for a theme is loaded on demand; the previous floor's is freed
+function wantBg(T) {
+  const key = 'bg/' + T.key;
+  if (ignoreArt || !hasArt(key) || artFile(key)) return;
+  keepOnly('bg/', key);
+  loadArt(key).then((img) => { if (img) for (const k of [...bgs.keys()]) if (k.startsWith(THEMES.indexOf(T) + '|')) bgs.delete(k); });
+}
 // Builds the cached pieces a room needs before the first room starts, a little at a time,
 // so the first room after launch does not freeze while they are made.
 export function prewarm(theme) {
@@ -170,12 +189,15 @@ function background(theme) {
   const key = theme + '|' + kk;
   const hit = bgs.get(key);
   if (hit) return hit;
-  if (bgs.size >= 3) bgs.delete(bgs.keys().next().value);
+  if (bgs.size >= 2) bgs.delete(bgs.keys().next().value);   // each one is a full-screen canvas (~8 MB)
   const c = document.createElement('canvas');
   c.width = Math.round(W * kk); c.height = Math.round(H * kk);
   const g = c.getContext('2d');
   g.scale(kk, kk);
   const T = THEMES[theme] || THEMES[0];
+  wantBg(T);
+  const bgFile = art('bg/' + T.key);
+  if (bgFile) { drawArt(g, bgFile, 0, 0, W, H, 'fill'); bgs.set(key, c); return c; }
   // outside lane
   const og = g.createLinearGradient(0, 0, 0, H);
   og.addColorStop(0, T.outA); og.addColorStop(1, T.outB);
@@ -273,6 +295,52 @@ function decorate(g, T) {
   }
 }
 
+// ---------- arena lights ----------
+// The arena pictures are still images; their glowing props (lava seams, crystals, lamps, heart buds ...)
+// are listed in <picture>.lights.json and come alive here, each theme in its own rhythm. Soft additive
+// glows from one cached sprite per colour: a few dozen drawImage calls, skipped on low quality.
+const glowSprites = new Map();
+function glowSprite(col) {
+  let c = glowSprites.get(col);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.18, col); gr.addColorStop(0.5, col + '55'); gr.addColorStop(1, col + '00');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  glowSprites.set(col, c);
+  return c;
+}
+const LIGHT_GAIN = { iron: 0.55, frost: 0.9, meadow: 0.8 };   // how strong each theme's lights are
+const bump = (t, at, w) => Math.exp(-(((t - at) / w) ** 2));
+function lightLevel(theme, i, now) {
+  const ph = hash(i + 1) * 6.283;
+  switch (theme) {
+    case 'ember': return 0.45 + 0.35 * Math.sin(now * 1.3 + ph) + 0.12 * Math.sin(now * 7.1 + ph * 3);   // slow lava breathing
+    case 'storm': return Math.sin(now * 11 + ph) * Math.sin(now * 6.7 + ph * 2) > 0.55 ? 1 : 0.4;           // crystals crackle
+    case 'iron': { const t = (now * 0.8 + ph) % 2; return t < 1 ? 0.15 + 0.85 * bump(t, 0.5, 0.3) : 0.12; } // lamps blink in turn
+    case 'heart': { const t = (now * 1.15 + ph * 0.05) % 1; return 0.3 + 0.7 * Math.max(bump(t, 0.1, 0.05), 0.75 * bump(t, 0.3, 0.06)); } // heartbeat
+    case 'frost': return Math.max(0, Math.sin(now * 1.7 + ph * 5)) ** 10;                                   // the odd twinkle
+    default: return 0.5 + 0.5 * Math.sin(now * 2.6 + ph);                                                  // fireflies
+  }
+}
+function arenaLights(ctx, theme, list, now) {
+  if (!list || QUALITY.low) return;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i], a = lightLevel(theme, i, now);
+    if (a < 0.03) continue;
+    let x = p.x, y = p.y, r = p.r * (0.85 + 0.3 * a);
+    if (theme === 'meadow') { const ph = hash(i + 7) * 6.283; x += Math.sin(now * 0.6 + ph) * 12; y += Math.cos(now * 0.45 + ph * 2) * 10; }
+    ctx.globalAlpha = Math.min(1, a) * (LIGHT_GAIN[theme] || 1);
+    ctx.drawImage(glowSprite(p.c), x - r * 1.5, y - r * 1.5, r * 3, r * 3);
+    if (theme === 'frost' && a > 0.3) {   // a four-point sparkle
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.2; ctx.beginPath();
+      ctx.moveTo(x - r * 1.4 * a, y); ctx.lineTo(x + r * 1.4 * a, y); ctx.moveTo(x, y - r * 1.4 * a); ctx.lineTo(x, y + r * 1.4 * a); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 // ambient particles, one style per floor
 const amb = { key: '', parts: [], last: 0 };
 function ambient(ctx, T, now) {
@@ -325,11 +393,25 @@ function ambient(ctx, T, now) {
 // ---------- obstacles ----------
 const RING_COL = { x2: '#FFC83D', x3: '#FF5FA8', fire: '#FF7A2E', ice: '#7FE0FF', storm: '#A866FF', gold: '#9BE85A' };
 
+// a rendered bar (pad/rail, pad/flipper) drawn at any length: the ends keep their shape, only the middle stretches.
+// The file's box is boxW game units wide; cap = game units at each end that must not stretch.
+function drawBar(g, img, boxW, cap, w, h) {
+  const k = img.naturalWidth / boxW, sc = Math.min(cap, w / 2), srcCap = sc * k, iw = img.naturalWidth, ih = img.naturalHeight;
+  g.drawImage(img, 0, 0, srcCap, ih, 0, 0, sc, h);
+  g.drawImage(img, srcCap, 0, iw - srcCap * 2, ih, sc, 0, w - sc * 2, h);
+  g.drawImage(img, iw - srcCap, 0, srcCap, ih, w - sc, 0, sc, h);
+}
+function flashWhite(g, w, h, a) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(255,255,255,${a})`; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; }
+
+// pads wear the floor's look (end caps, bolts): pad/rail@ember, falling back to pad/rail
+let padTheme = '';
+const padArt = (name) => art(`${name}@${padTheme}`) || art(name);
+
 // ---------- bumper art (drawn once per size, then reused) ----------
 // A rubber bumper rail: glow, outline, glossy mint body, steel end caps, chevrons showing where it sends balls.
 const rails = new Map();
 function railArt(len, dir, hit, gold) {
-  const key = `${Math.round(len)}|${dir}|${hit ? 1 : 0}|${gold ? 1 : 0}`;
+  const key = `${Math.round(len)}|${dir}|${hit ? 1 : 0}|${gold ? 1 : 0}|${padTheme}`;
   let c = rails.get(key);
   if (c) return c;
   if (rails.size > 80) rails.clear();
@@ -337,7 +419,15 @@ function railArt(len, dir, hit, gold) {
   c = document.createElement('canvas'); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); c.w = w; c.h = h; c.pad = pad;
   const g = c.getContext('2d'); g.scale(k, k);
   const x = pad, y = pad;
-  g.shadowColor = gold ? 'rgba(255,200,61,.8)' : 'rgba(124,255,208,.55)'; g.shadowBlur = gold ? 12 : 8;
+  const file = padArt(gold ? 'pad/rail-gold' : 'pad/rail');
+  g.shadowColor = gold ? 'rgba(255,200,61,.8)' : 'rgba(124,255,208,.55)';
+  if (file) {   // rendered rail (136 x 30 box, the same 8-unit margin), stretched to this length, with the glow around it
+    const tmp = document.createElement('canvas'); tmp.width = c.width; tmp.height = c.height;
+    const tg = tmp.getContext('2d'); tg.scale(k, k); drawBar(tg, file, 136, pad + th, w, h); if (hit) flashWhite(tg, w, h, 0.75);
+    g.shadowBlur = (gold ? 12 : 8) * k;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(tmp, 0, 0); g.setTransform(k, 0, 0, k, 0, 0); g.shadowBlur = 0;
+  } else {
+  g.shadowBlur = gold ? 12 : 8;
   g.fillStyle = PAL.navy; roundRect(g, x - 2, y - 2, len + 4, th + 4, (th + 4) / 2); g.fill();
   g.shadowBlur = 0;
   const body = g.createLinearGradient(0, y, 0, y + th);
@@ -349,9 +439,10 @@ function railArt(len, dir, hit, gold) {
     g.fillStyle = '#C9D0DC'; g.beginPath(); g.arc(ex, y + th / 2, th / 2 - 3, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#7D8799'; g.fillRect(ex - 2.5, y + th / 2 - 0.8, 5, 1.6);
   }
+  }
   g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 2; g.lineCap = 'round'; g.lineJoin = 'round';
   const d = dir === 'down' ? 1 : -1;
-  for (let cx = x + th + 6; cx < x + len - th - 2; cx += 16) { g.beginPath(); g.moveTo(cx - 4, y + th / 2 - d * 2); g.lineTo(cx, y + th / 2 + d * 2); g.lineTo(cx + 4, y + th / 2 - d * 2); g.stroke(); }
+  if (dir !== 'none') for (let cx = x + th + 6; cx < x + len - th - 2; cx += 16) { g.beginPath(); g.moveTo(cx - 4, y + th / 2 - d * 2); g.lineTo(cx, y + th / 2 + d * 2); g.lineTo(cx + 4, y + th / 2 - d * 2); g.stroke(); }
   rails.set(key, c);
   return c;
 }
@@ -364,13 +455,23 @@ function drawRail(ctx, cx, cy, len, ang, dir, hit, gold) {
 // maze pad: a gold flipper with bolts
 const flippers = new Map();
 function flipperArt(len, lit) {
-  const key = `${Math.round(len)}|${lit ? 1 : 0}`;
+  const key = `${Math.round(len)}|${lit ? 1 : 0}|${padTheme}`;
   let c = flippers.get(key);
   if (c) return c;
   const th = 13, pad = 10, k = 2.5, w = len + pad * 2, h = th + pad * 2;
   c = document.createElement('canvas'); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); c.w = w; c.h = h;
   const g = c.getContext('2d'); g.scale(k, k);
   const x = pad, y = pad;
+  const file = padArt('pad/flipper');
+  if (file) {   // rendered flipper (140 x 33 box, 10-unit margin) stretched to this length
+    const tmp = document.createElement('canvas'); tmp.width = c.width; tmp.height = c.height;
+    const tg = tmp.getContext('2d'); tg.scale(k, k); drawBar(tg, file, 140, pad + 13, w, h); if (lit) flashWhite(tg, w, h, 0.3);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.shadowColor = lit ? 'rgba(255,220,110,.9)' : 'rgba(20,16,50,.35)'; g.shadowBlur = (lit ? 12 : 4) * k; g.shadowOffsetY = lit ? 0 : 3 * k;
+    g.drawImage(tmp, 0, 0);
+    flippers.set(key, c);
+    return c;
+  }
   g.shadowColor = lit ? 'rgba(255,220,110,.9)' : 'rgba(20,16,50,.35)'; g.shadowBlur = lit ? 12 : 4; g.shadowOffsetY = lit ? 0 : 3;
   g.fillStyle = PAL.navy; roundRect(g, x - 2, y - 2, len + 4, th + 4, 7); g.fill();
   g.shadowBlur = 0; g.shadowOffsetY = 0;
@@ -396,10 +497,14 @@ function ringArt(type, label) {
   g.strokeStyle = PAL.navy; g.lineWidth = 9; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
   g.shadowBlur = 0;
   g.fillStyle = 'rgba(20,22,70,.75)'; g.beginPath(); g.arc(cx, cy, r - 3, 0, Math.PI * 2); g.fill();
-  const ring = g.createLinearGradient(0, cy - r, 0, cy + r);
-  ring.addColorStop(0, shade(col.startsWith('#') ? col : '#FFC83D', 0.45)); ring.addColorStop(1, col);
-  g.strokeStyle = ring; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
-  g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.6; g.beginPath(); g.arc(cx, cy, r + 1, Math.PI * 1.1, Math.PI * 1.6); g.stroke();
+  const file = art('ring/' + type) || art('ring/x2');
+  if (file) drawArt(g, file, 0, 0, w, w);   // rendered hoop, same 46 x 46 box
+  else {
+    const ring = g.createLinearGradient(0, cy - r, 0, cy + r);
+    ring.addColorStop(0, shade(col.startsWith('#') ? col : '#FFC83D', 0.45)); ring.addColorStop(1, col);
+    g.strokeStyle = ring; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.6; g.beginPath(); g.arc(cx, cy, r + 1, Math.PI * 1.1, Math.PI * 1.6); g.stroke();
+  }
   g.font = '14px Lilita, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#FFFFFF';
   g.fillText(label, cx, cy + 1);
   ringArts.set(key, c);
@@ -737,6 +842,8 @@ export function draw(ctx, st, fx, now) {
   if (fx.shake > 0) ctx.translate((Math.random() - 0.5) * fx.shake, (Math.random() - 0.5) * fx.shake);
   const T = THEMES[st.def.theme % THEMES.length];
   ctx.drawImage(background(st.def.theme % THEMES.length), 0, 0, W, H);
+  padTheme = (THEMES[st.def.theme % THEMES.length] || THEMES[0]).key;
+  if (now && art('bg/' + padTheme)) arenaLights(ctx, padTheme, artLights('bg/' + padTheme), now);
   drawObstacles(ctx, st, now);
   if (st.creep) drawDanger(ctx, st, now);
   if (s.iceLine) drawIceLine(ctx, now);
@@ -837,6 +944,10 @@ function blockBody(u, hit) {
   let c = blockBodies.get(key);
   if (c) return c;
   if (blockBodies.size > 500) blockBodies.clear();
+  const tile = ASSET_OPTS.pixel && art('block/' + u.block);
+  if (tile) { c = pixelBlock(u, tile, hit, crack); blockBodies.set(key, c); return c; }
+  const rendered = art(renderedBlockKey(u));
+  if (rendered) { c = renderedBlock(u, rendered, hit, crack); blockBodies.set(key, c); return c; }
   const [c1, c2] = BLOCK_COL[u.block] || BLOCK_COL.stone;
   const pad = u.shape === 'circle' || (u.shape === 'square' && !u.rot) ? 7 : 12, s = u.r * 2, k = 2.2;
   c = document.createElement('canvas');
@@ -865,7 +976,138 @@ function shapePath(g, shape, x, y, s, grow = 0, dy = 0, rot = 0) {
   }
   g.closePath();
 }
+// ---------- rendered (3D) blocks ----------
+// A pre-rendered block per material, shape and turn: block/stone@square-0, block/stone@tri-30, block/stone@circle.
+// The image covers a square box RENDER_BOX times the block's width, centred on the block, shadow included.
+// Squares repeat every 90 degrees and triangles every 120, so only those turns are needed.
+export const RENDER_BOX = 1.6;
+function renderedBlockKey(u) {
+  const shape = u.shape || 'square';
+  if (shape === 'circle') return `block/${u.block}@circle`;
+  const rot = (((u.rot || 0) % (shape === 'tri' ? 120 : 90)) + 360) % (shape === 'tri' ? 120 : 90);
+  return `block/${u.block}@${shape}-${+rot.toFixed(1)}`;
+}
+function renderedBlock(u, img, hit, crack) {
+  const box = u.r * 2 * RENDER_BOX, k = 2.2, c = document.createElement('canvas');
+  c.width = c.height = Math.ceil(box * k); c.w = c.h = box; c.pad = box / 2 - u.r;
+  const g = c.getContext('2d'); g.scale(k, k);
+  g.drawImage(img, 0, 0, box, box);
+  const shape = u.shape || 'square', rot = u.rot || 0, x = c.pad, y = c.pad, s = u.r * 2;
+  // the kind's marks (coin stars, key, hazard stripes, lava cracks ...) on the top face, so kinds stay readable
+  if (!hit && u.block !== 'stone') {
+    const [c1, c2] = BLOCK_COL[u.block] || BLOCK_COL.stone;
+    g.save(); shapePath(g, shape, x, y, s, -1, 0, rot); g.clip(); blockMaterial(g, u.block, x, y + 2, s, c1, c2, true); g.restore();
+  }
+  if (crack) {
+    g.save(); shapePath(g, shape, x, y, s, -1, -2, rot); g.clip();
+    g.strokeStyle = 'rgba(20,16,50,.55)'; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
+    g.moveTo(x + s * 0.3, y); g.lineTo(x + s * 0.45, y + s * 0.38); g.lineTo(x + s * 0.33, y + s * 0.66);
+    if (crack >= 2) { g.moveTo(x + s, y + s * 0.42); g.lineTo(x + s * 0.64, y + s * 0.52); g.lineTo(x + s * 0.72, y + s * 0.9); }
+    g.stroke(); g.restore();
+  }
+  if (hit) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(0, 0, box, box); g.globalCompositeOperation = 'source-over'; }
+  if (u.regen || u.block === 'regrow') { g.fillStyle = '#7CF29A'; g.strokeStyle = PAL.navy; g.lineWidth = 2; g.beginPath(); g.arc(x + s - 5, y + 6, 5, 0, Math.PI * 2); g.fill(); g.stroke(); g.fillStyle = PAL.navy; g.fillRect(x + s - 7.5, y + 5.2, 5, 1.6); g.fillRect(x + s - 5.8, y + 3.5, 1.6, 5); }
+  return c;
+}
+
+// ---------- pixel blocks ----------
+// In pixel mode a block is built at art resolution (1 pixel = PX game units): the material tile is cut to
+// the exact shape pixel by pixel, then gets a 1-pixel outline, a bevel (light top, dark bottom), a drop
+// shadow and pixel cracks. One tile per material covers every shape and rotation.
+const PX = 2, UP = 5;   // game units per art pixel; cache pixels per art pixel
+const tilePixels = new Map();
+function imagePixels(img) {
+  let d = tilePixels.get(img);
+  if (!d) {
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    d = g.getImageData(0, 0, c.width, c.height); tilePixels.set(img, d);
+  }
+  return d;
+}
+function pixelBlock(u, tileImg, hit, crack) {
+  const dmg = crack ? art(`block/${u.block}-${crack}`) : null;
+  const tile = imagePixels(dmg || tileImg);
+  const n = Math.max(6, Math.round(u.r * 2 / PX)), R = n / 2;
+  const shape = u.shape || 'square', rot = u.rot || 0;
+  const E = Math.ceil(R * (shape === 'circle' ? 1 : 1.45)) + 2;          // half-size of the canvas, in art pixels
+  const cw = E * 2, ch = E * 2 + 2, ox = E - R, oy = E - R;                // block box starts at (ox, oy)
+  const verts = shape === 'circle' ? null : shapeVerts(shape === 'square' ? 'square' : 'tri', rot, R);
+  const inside = (x, y) => {
+    const px = x + 0.5 - E, py = y + 0.5 - E;
+    if (!verts) return px * px + py * py <= R * R + 0.3;
+    let c = false;
+    for (let i = 0, j = verts.length - 1; i < verts.length; j = i++) {
+      const [xi, yi] = verts[i], [xj, yj] = verts[j];
+      if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  const mask = new Uint8Array(cw * ch);
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) mask[y * cw + x] = inside(x, y) ? 1 : 0;
+  // square blocks lose their corner pixels, a classic pixel-art rounding
+  if (shape === 'square' && !rot) for (const [x, y] of [[ox, oy], [ox + n - 1, oy], [ox, oy + n - 1], [ox + n - 1, oy + n - 1]]) mask[y * cw + x] = 0;
+  const m = (x, y) => x >= 0 && y >= 0 && x < cw && y < ch && mask[y * cw + x] === 1;
+  const img = new ImageData(cw, ch), d = img.data;
+  const put = (x, y, r, g, b, a = 255) => { const i = (y * cw + x) * 4; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = a; };
+  const NAVY = [29, 33, 71];
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    if (m(x, y)) {
+      if (hit) { put(x, y, 255, 255, 255); continue; }
+      const tx = ((Math.floor((x - ox) * tile.width / n) % tile.width) + tile.width) % tile.width;
+      const ty = ((Math.floor((y - oy) * tile.height / n) % tile.height) + tile.height) % tile.height;
+      const ti = (ty * tile.width + tx) * 4;
+      let r = tile.data[ti], g = tile.data[ti + 1], b = tile.data[ti + 2];
+      const f = !m(x, y - 1) ? 0.3 : !m(x - 1, y) ? 0.12 : !m(x, y + 1) ? -0.28 : !m(x + 1, y) ? -0.12 : 0;
+      if (f > 0) { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; } else if (f < 0) { r *= 1 + f; g *= 1 + f; b *= 1 + f; }
+      put(x, y, r, g, b);
+    } else if (m(x - 1, y) || m(x + 1, y) || m(x, y - 1) || m(x, y + 1)) put(x, y, ...NAVY);
+    else if (m(x, y - 2) || m(x - 1, y - 2) || m(x + 1, y - 2)) put(x, y, 20, 16, 50, 70);   // drop shadow
+  }
+  // cracks: dark pixel lines across the block, only where it is solid
+  if (crack && !dmg && !hit) {
+    const line = (x0, y0, x1, y1) => {
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+      for (let s = 0; s <= steps; s++) { const x = Math.round(x0 + (x1 - x0) * s / steps), y = Math.round(y0 + (y1 - y0) * s / steps); if (m(x, y) && m(x, y - 1)) put(x, y, ...NAVY); }
+    };
+    const P = (fx, fy) => [Math.round(ox + fx * n), Math.round(oy + fy * n)];
+    line(...P(0.3, 0.05), ...P(0.45, 0.42)); line(...P(0.45, 0.42), ...P(0.33, 0.72));
+    if (crack >= 2) { line(...P(0.95, 0.5), ...P(0.62, 0.58)); line(...P(0.62, 0.58), ...P(0.72, 0.95)); }
+  }
+  // regrow badge: a green pixel plus in the top-right corner
+  if (u.regen || u.block === 'regrow') {
+    const bx = Math.round(ox + n - 4), by = Math.round(oy + 1);
+    for (const [x, y] of [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]]) put(bx + x, by + y, 124, 242, 154);
+  }
+  const small = document.createElement('canvas'); small.width = cw; small.height = ch;
+  small.getContext('2d').putImageData(img, 0, 0);
+  const c = document.createElement('canvas'); c.width = cw * UP; c.height = ch * UP;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(small, 0, 0, c.width, c.height);
+  c.w = cw * PX; c.h = ch * PX; c.pad = E * PX - u.r;
+  return c;
+}
+
+// a hand-made block face: the file is cut to the block's shape; shadow, outline, hit flash, cracks
+// and the regrow badge are still drawn on top. 'block/stone-1' and 'block/stone-2' (optional) are the damaged looks.
+function drawBlockFile(g, img, crackImg, x, y, s, hit, crack, regen, shape, rot) {
+  shapePath(g, shape, x + 1, y, s, 1, 5, rot); g.fillStyle = 'rgba(20,16,50,.28)'; g.fill();
+  shapePath(g, shape, x, y, s, 2.5, 1, rot); g.fillStyle = PAL.navy; g.fill();
+  g.save(); shapePath(g, shape, x, y, s, 0, 1, rot); g.clip();
+  const over = shape === 'square' && !rot ? 0 : s * 0.22;   // tilted shapes poke out past the square
+  drawArt(g, crackImg || img, x - over, y + 1 - over, s + over * 2, s + over * 2, 'fill');
+  if (hit) { g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(x - s, y - s, s * 3, s * 3); }
+  if (crack >= 1 && !crackImg) {
+    g.strokeStyle = 'rgba(20,16,50,.6)'; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
+    g.moveTo(x + s * 0.3, y + s * 0.1); g.lineTo(x + s * 0.45, y + s * 0.45); g.lineTo(x + s * 0.35, y + s * 0.7);
+    if (crack >= 2) { g.moveTo(x + s * 0.9, y + s * 0.5); g.lineTo(x + s * 0.62, y + s * 0.58); g.lineTo(x + s * 0.7, y + s * 0.9); }
+    g.stroke();
+  }
+  g.restore();
+  if (regen) { g.fillStyle = '#7CF29A'; g.strokeStyle = PAL.navy; g.lineWidth = 2; g.beginPath(); g.arc(x + s - 5, y + 6, 5, 0, Math.PI * 2); g.fill(); g.stroke(); g.fillStyle = PAL.navy; g.fillRect(x + s - 7.5, y + 5.2, 5, 1.6); g.fillRect(x + s - 5.8, y + 3.5, 1.6, 5); }
+}
 function drawBlockArt(g, kind, x, y, s, c1, c2, hit, crack, regen, shape = 'square', rot = 0) {
+  const file = art('block/' + kind);
+  if (file) return drawBlockFile(g, file, crack ? art(`block/${kind}-${crack}`) : null, x, y, s, hit, crack, regen, shape, rot);
   shapePath(g, shape, x + 1, y, s, 1, 5, rot); g.fillStyle = 'rgba(20,16,50,.28)'; g.fill();
   shapePath(g, shape, x, y, s, 2.5, 1, rot); g.fillStyle = PAL.navy; g.fill();
   shapePath(g, shape, x, y, s, 0, 1, rot); g.fillStyle = hit ? '#FFFFFF' : c2; g.fill();
@@ -897,14 +1139,14 @@ function shade(hex, f) {
   const m = (v) => Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f));
   return `rgb(${m(r)},${m(gg)},${m(b)})`;
 }
-function blockMaterial(g, kind, x, y, s, c1, c2) {
+function blockMaterial(g, kind, x, y, s, c1, c2, overlay = false) {
   const cx = x + s / 2, cy = y + s / 2 - 2;
   const dots = (col, n, seed) => { g.fillStyle = col; let q = seed; for (let i = 0; i < n; i++) { q = (q * 9301 + 49297) % 233280; const px = x + 4 + (q / 233280) * (s - 8); q = (q * 9301 + 49297) % 233280; const py = y + 4 + (q / 233280) * (s - 12); g.beginPath(); g.arc(px, py, 0.9 + (i % 3) * 0.5, 0, Math.PI * 2); g.fill(); } };
   if (kind === 'stone') { dots(shade(c2, -0.1), 9, 7); dots('rgba(255,255,255,.35)', 5, 3); g.fillStyle = shade(c2, 0.05); g.beginPath(); g.moveTo(x + s, y + s * 0.62); g.lineTo(x + s * 0.8, y + s); g.lineTo(x + s, y + s); g.fill(); }
   else if (kind === 'coin') { g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.6; roundRect(g, x + 3.5, y + 3.5, s - 7, s - 12, 5); g.stroke(); g.fillStyle = 'rgba(255,255,255,.8)'; star(g, x + 7, y + 8, 3); star(g, x + s - 8, y + s - 13, 2.2); }
   else if (kind === 'key') { g.strokeStyle = 'rgba(110,60,0,.45)'; g.lineWidth = 2; g.beginPath(); g.arc(x + 8, y + 9, 3.5, 0, Math.PI * 2); g.moveTo(x + 11.5, y + 9); g.lineTo(x + 18, y + 9); g.lineTo(x + 18, y + 12); g.stroke(); }
   else if (kind === 'explosive') { g.fillStyle = 'rgba(40,20,20,.35)'; for (let i = -2; i < 6; i++) { g.beginPath(); g.moveTo(x + i * 9, y + s); g.lineTo(x + i * 9 + 5, y + s); g.lineTo(x + i * 9 + 13, y + s - 9); g.lineTo(x + i * 9 + 8, y + s - 9); g.fill(); } g.fillStyle = '#FFE16B'; g.beginPath(); g.arc(x + s - 7, y + 6, 2.4, 0, Math.PI * 2); g.fill(); }
-  else if (kind === 'magma') { g.fillStyle = shade(c2, -0.25); g.fillRect(x, y, s, s); g.strokeStyle = '#FFB13A'; g.lineWidth = 2.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(x + 4, y + s * 0.35); g.lineTo(x + s * 0.35, y + s * 0.45); g.lineTo(x + s * 0.5, y + s * 0.2); g.moveTo(x + s * 0.35, y + s * 0.45); g.lineTo(x + s * 0.45, y + s * 0.75); g.lineTo(x + s * 0.8, y + s * 0.62); g.lineTo(x + s - 3, y + s * 0.8); g.stroke(); g.strokeStyle = 'rgba(255,240,170,.8)'; g.lineWidth = 0.9; g.stroke(); }
+  else if (kind === 'magma') { if (!overlay) { g.fillStyle = shade(c2, -0.25); g.fillRect(x, y, s, s); } g.strokeStyle = '#FFB13A'; g.lineWidth = 2.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(x + 4, y + s * 0.35); g.lineTo(x + s * 0.35, y + s * 0.45); g.lineTo(x + s * 0.5, y + s * 0.2); g.moveTo(x + s * 0.35, y + s * 0.45); g.lineTo(x + s * 0.45, y + s * 0.75); g.lineTo(x + s * 0.8, y + s * 0.62); g.lineTo(x + s - 3, y + s * 0.8); g.stroke(); g.strokeStyle = 'rgba(255,240,170,.8)'; g.lineWidth = 0.9; g.stroke(); }
   else if (kind === 'ice') { g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.moveTo(x, y + s * 0.55); g.lineTo(x + s * 0.55, y); g.lineTo(x + s * 0.8, y); g.lineTo(x, y + s * 0.8); g.fill(); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x + s * 0.6, y + s * 0.55); g.lineTo(x + s * 0.85, y + s * 0.3); g.moveTo(x + s * 0.7, y + s * 0.65); g.lineTo(x + s * 0.9, y + s * 0.45); g.stroke(); }
   else if (kind === 'armor') { g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.5; roundRect(g, x + 3, y + 3, s - 6, s - 11, 5); g.stroke(); g.fillStyle = shade(c2, -0.15); for (const [px, py] of [[x + 6, y + 6], [x + s - 6, y + 6], [x + 6, y + s - 11], [x + s - 6, y + s - 11]]) { g.beginPath(); g.arc(px, py, 1.9, 0, Math.PI * 2); g.fill(); } }
   else if (kind === 'shift') { g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 1.6; g.setLineDash([3, 3]); g.beginPath(); g.arc(cx, cy, s * 0.36, 0.3, 5.6); g.stroke(); g.setLineDash([]); }
@@ -955,6 +1197,7 @@ function drawBallsBatched(ctx, list, t) {
     if (u.dead) continue;
     if (u.champ || u.titan || u.pod || u.hp >= 3 || (u.hit && t - u.hit < 0.08) || t - u.born < 0.18) { drawUnit(ctx, u, t); continue; }
     const k = ballKind(u);
+    if (art('ball/' + k)) { drawUnit(ctx, u, t); continue; }   // hand-made balls are drawn as images
     let g = batchGroups.get(k); if (!g) { g = []; batchGroups.set(k, g); }
     g.push(u);
   }
@@ -1054,8 +1297,63 @@ function runeImg(id) {
   return img;
 }
 
+// ---------- wall pads built into the walls (wallpad/L@iron, wallpad/R-gold@iron, wallpad/T@iron) ----------
+// Rendered 200 units long with 30 units of picture above and below (left/right of a ceiling pad); only the
+// middle stretches, the brackets at the ends keep their shape. The bounce chevrons sit on the cushion's top.
+const WP_M = 30, WP_CAP = 44, WP_TOP = 9.75;   // margin, unstretched end, how far the cushion top shows above its base
+function drawSliced(ctx, img, vertical, x, y, w, h) {
+  const len = vertical ? h : w, boxLen = 260, k = (vertical ? img.naturalHeight : img.naturalWidth) / boxLen;
+  const cap = Math.min(WP_CAP, len / 2), sc = cap * k, src = boxLen * k, iw = img.naturalWidth, ih = img.naturalHeight;
+  if (vertical) {
+    ctx.drawImage(img, 0, 0, iw, sc, x, y, w, cap);
+    ctx.drawImage(img, 0, sc, iw, src - sc * 2, x, y + cap - 0.5, w, h - cap * 2 + 1);
+    ctx.drawImage(img, 0, src - sc, iw, sc, x, y + h - cap, w, cap);
+  } else {
+    ctx.drawImage(img, 0, 0, sc, ih, x, y, cap, h);
+    ctx.drawImage(img, sc, 0, src - sc * 2, ih, x + cap - 0.5, y, w - cap * 2 + 1, h);
+    ctx.drawImage(img, src - sc, 0, sc, ih, x + w - cap, y, cap, h);
+  }
+}
+function chevrons(ctx, x0, y0, x1, y1, dx, dy, a) {
+  ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const len = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+  ctx.beginPath();
+  for (let t = 18; t < len - 18; t += 16) {
+    const cx = x0 + ux * t, cy = y0 + uy * t;
+    ctx.moveTo(cx - dx * 2 - ux * 4, cy - dy * 2 - uy * 4); ctx.lineTo(cx + dx * 2, cy + dy * 2); ctx.lineTo(cx - dx * 2 + ux * 4, cy - dy * 2 + uy * 4);
+  }
+  ctx.stroke();
+}
+function cushionFlash(ctx, x, y, w, h) {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(200,255,235,.55)'; roundRect(ctx, x, y, w, h, Math.min(w, h) / 2); ctx.fill(); ctx.restore();
+}
+function drawWallPad(ctx, p, now, hit) {
+  const img = art(`wallpad/${p.left ? 'L' : 'R'}${p.gold ? '-gold' : ''}@${padTheme}`);
+  if (!img) return false;
+  const h = p.y1 - p.y0, x = p.left ? -2 : W - 38;
+  drawSliced(ctx, img, true, x, p.y0 - WP_M, 40, h + WP_M * 2);
+  const cx = p.left ? 22 : W - 22, top = p.y0 - WP_TOP, bot = p.y1 - WP_TOP;
+  if (hit) cushionFlash(ctx, cx - 7, top + 2, 14, h - 4);
+  chevrons(ctx, cx, top, cx, bot, p.left ? 1 : -1, 0, 0.55 + 0.25 * Math.sin(now * 4));
+  return true;
+}
+function drawCeilingPad(ctx, p, now, hit) {
+  const img = art(`wallpad/T@${padTheme}`);
+  if (!img) return false;
+  const w = p.x1 - p.x0;
+  drawSliced(ctx, img, false, p.x0 - WP_M, FORT_Y - 60, w + WP_M * 2, 64);
+  const cy = FORT_Y - 6 - 8;
+  if (hit) cushionFlash(ctx, p.x0 + 2, cy - 7, w - 4, 14);
+  chevrons(ctx, p.x0, cy, p.x1, cy, 0, 1, 0.55 + 0.25 * Math.sin(now * 4));
+  return true;
+}
+
 function drawPads(ctx, st, now) {
   if (!st.pads) return;
+  if (art('wallpad/L@' + padTheme)) {   // pads are part of the wall: no dark wash, just the built-in sections
+    for (const p of st.pads) drawWallPad(ctx, p, now, st.padFlash && st.padFlash[p.left ? 'L' : 'R'] > now);
+    return;
+  }
   // plain walls are dark (they absorb soldiers); pads glow
   ctx.fillStyle = 'rgba(20,16,50,.45)';
   ctx.fillRect(LANE_L - 14, FORT_Y, 14, CANNON_Y - FORT_Y); ctx.fillRect(LANE_R, FORT_Y, 14, CANNON_Y - FORT_Y);
@@ -1178,6 +1476,8 @@ function ceilingArt(T) {
   const w = LANE_R - LANE_L, h = 64, k = 2;
   c = document.createElement('canvas'); c.width = w * k; c.height = h * k;
   const g = c.getContext('2d'); g.scale(k, k);
+  const file = art('ceiling/' + T.key);
+  if (file) { drawArt(g, file, 0, 0, w, h, 'fill'); ceilings.set(T.key, c); return c; }
   const gr = g.createLinearGradient(0, 0, 0, 60);
   gr.addColorStop(0, shade(T.wallDark, -0.45)); gr.addColorStop(1, shade(T.wallDark, -0.15));
   g.fillStyle = gr; g.fillRect(0, 0, w, 60);
@@ -1193,10 +1493,12 @@ function drawCeiling(ctx, st, now) {
   // block rooms have no fort: a bouncy ceiling along the top
   const T = THEMES[st.def.theme % THEMES.length];
   ctx.drawImage(ceilingArt(T), LANE_L, FORT_Y - 60, LANE_R - LANE_L, 64);
+  if (now && art('ceiling/' + T.key)) arenaLights(ctx, T.key, artLights('ceiling/' + T.key), now);
   const p = st.topPad;
   if (p) {
     // the only bouncy part of the ceiling
     const hit = st.padFlash && st.padFlash.T > now;
+    if (drawCeilingPad(ctx, p, now, hit)) return;
     ctx.fillStyle = `rgba(124,255,208,${0.12 + 0.07 * Math.sin(now * 4)})`; ctx.fillRect(p.x0, FORT_Y, p.x1 - p.x0, 24);
     drawRail(ctx, (p.x0 + p.x1) / 2, FORT_Y - 6, p.x1 - p.x0, 0, 'down', hit);
   }
@@ -1210,6 +1512,8 @@ export function bossArt(id) {
   const w = 330, h = 150, k = 2;
   const c = document.createElement('canvas'); c.width = w * k; c.height = h * k; c.w = w; c.h = h;
   const g = c.getContext('2d'); g.scale(k, k); g.lineJoin = 'round'; g.lineCap = 'round';
+  const file = art('boss/' + id);
+  if (file) { drawArt(g, file, 0, 0, w, h); bossArts.set(id, c); return c; }
   const cx = w / 2, by = h - 6;                      // bottom centre of the boss
   const N = PAL.navy;
   const grad = (y0, y1, a, b2) => { const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, a); gr.addColorStop(1, b2); return gr; };
@@ -1635,6 +1939,20 @@ export function cannonPart(which, look = { el: 'base', barrels: 1, heavy: false 
   const [cL, cM, cD] = CANNON_PAL[look.el] || CANNON_PAL.base;
   const k = 3, c = document.createElement('canvas');
   const g = c.getContext('2d');
+  // hand-made parts: cannon/base, cannon/barrel(-fire...), cannon/ball(-fire...); boxes match the drawn ones
+  const file = which === 'base' ? art('cannon/base') : art(`cannon/${which}-${look.el}`) || art('cannon/' + which);
+  if (file) {
+    if (which === 'base') { c.width = 100 * k; c.height = 50 * k; g.scale(k, k); drawArt(g, file, 0, 0, 100, 50); }
+    else if (which === 'ball') { c.width = 64 * k; c.height = 64 * k; g.scale(k, k); drawArt(g, file, 0, 0, 64, 64); }
+    else {
+      // one barrel image (80x70 box, turret centre at 40,60), repeated side by side for multi-shot builds
+      c.width = 80 * k; c.height = 70 * k; g.scale(k, k); g.translate(40, 60);
+      const n = look.barrels, gap = n === 1 ? 0 : n === 2 ? 15 : 19, sc = (n === 1 ? 1 : n === 2 ? 0.72 : 0.6) * (look.heavy ? 1.15 : 1);
+      for (let i = 0; i < n; i++) { g.save(); g.translate((i - (n - 1) / 2) * gap, 0); g.scale(sc, n === 1 ? 1 : 0.96); drawArt(g, file, -40, -60, 80, 70); g.restore(); }
+    }
+    cannonParts[ckey] = c;
+    return c;
+  }
   if (which === 'base') {
     c.width = 100 * k; c.height = 50 * k; g.scale(k, k); g.translate(50, 2);   // origin = cannon centre, y = CANNON_Y
     g.fillStyle = 'rgba(30,25,90,.25)'; g.beginPath(); g.ellipse(0, 33, 46, 10, 0, 0, Math.PI * 2); g.fill();
@@ -1807,6 +2125,53 @@ export function drawPreview(canvas, st) {
   if (!st) return;
   draw(c, st, new FX(), 0);
   c.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+// ---------- hand-made art ----------
+function clearArtCaches() {
+  sprites.clear(); blockBodies.clear(); bossArts.clear(); bgs.clear(); ceilings.clear(); rails.clear(); flippers.clear(); ringArts.clear();
+  for (const k of Object.keys(cannonParts)) delete cannonParts[k];
+}
+onAssets(clearArtCaches);
+
+// Every replaceable sprite, drawn the built-in way: tools/art.mjs saves these as PNG templates to paint over.
+// w/h is the sprite's size in game units; the art file can be any resolution with the same shape.
+export function artTemplates() {
+  ignoreArt = true; clearArtCaches();
+  const out = [];
+  const add = (key, c, w, h, note = '') => out.push({ key, canvas: c, w, h, note });
+  try {
+    for (const k of BALL_KINDS) { const S = k === 'champ' || k === 'titan' ? 64 : 34; add('ball/' + k, ballSprite(k), S, S, 'ball fills about 72% of the box'); }
+    for (const v of ENEMY_TYPES) add('enemy/' + v, enemySprite(v), 64, 64);
+    for (const kind of Object.keys(BLOCK_COL)) {
+      const s = 34, k = 4, c = document.createElement('canvas'); c.width = c.height = s * k;
+      const g = c.getContext('2d'); g.scale(k, k);
+      const [c1, c2] = BLOCK_COL[kind];
+      drawBlockArt(g, kind, 0, 0, s, c1, c2, false, 0, false, 'square', 0);
+      add('block/' + kind, c, s, s, 'face only: the game adds outline, shadow, cracks and cuts it to circles and triangles');
+    }
+    for (const id of Object.keys(BOSSES)) add('boss/' + id, bossArt(id), 330, 150, 'stands on the bottom edge');
+    add('cannon/base', cannonPart('base'), 100, 50, 'cannon centre is at (50, 2)');
+    for (const el of Object.keys(CANNON_PAL)) {
+      const look = { el, barrels: 1, heavy: false }, suf = el === 'base' ? '' : '-' + el;
+      add('cannon/barrel' + suf, cannonPart('barrel', look), 80, 70, 'points up; turret centre at (40, 60)');
+      add('cannon/ball' + suf, cannonPart('ball', look), 64, 64, 'turret ball, drawn upright');
+    }
+    add('pad/rail', railArt(120, 'none', false, false), 136, 30, 'bar 120 x 14 with 8 units around it; only the middle is stretched, the 22 units at each end keep their shape');
+    add('pad/rail-gold', railArt(120, 'none', false, true), 136, 30, 'same as pad/rail');
+    add('pad/flipper', flipperArt(120, false), 140, 33, 'bar 120 x 13 with 10 units around it; the 23 units at each end keep their shape');
+    const blank = (w, h) => { const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; return c; };
+    const wp = 'built into the wall, seen like the arena; a 200-unit pad with 30 units of picture past each end; the ' + WP_CAP + ' units at each end keep their shape. Add @<theme> (wallpad/L@ember) per floor look';
+    for (const k of ['L', 'L-gold', 'R', 'R-gold']) add('wallpad/' + k, blank(40, 260), 40, 260, wp + (k[0] === 'L' ? '; covers x -2..38' : '; covers x 502..542'));
+    add('wallpad/T', blank(260, 64), 260, 64, wp + '; ceiling pad, cushion facing down, covers y 108..172');
+    for (const type of Object.keys(RING_COL)) add('ring/' + type, ringArt(type, ''), 46, 46, 'hoop of radius 15, centred; the game adds the dark centre and the number');
+    THEMES.forEach((T, i) => {
+      add('bg/' + T.key, background(i), W, H, 'whole arena incl. walls; play lane is x ' + LANE_L + '-' + LANE_R);
+      add('ceiling/' + T.key, ceilingArt(T), LANE_R - LANE_L, 64, 'top strip of block rooms');
+    });
+  } finally { ignoreArt = false; }
+  clearArtCaches();   // the caches start fresh with art files on
+  return out;
 }
 
 export function easeOut(t) { return 1 - Math.pow(1 - t, 3); }

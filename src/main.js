@@ -5,6 +5,7 @@ import {
 import { CANNONS, CANNON_BY_ID, ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
 import { draw, FX, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
 import { initAudio, sfx, setMuted, isMuted, music } from './audio.js';
+import { loadAssets } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
 const stageEl = $('stage'), canvas = $('game'), ctx = canvas.getContext('2d');
@@ -1287,7 +1288,7 @@ function frame(now) {
 
 titleScreen();
 requestAnimationFrame(frame);
-prewarm(FLOORS[0].theme);
+loadAssets().then(() => prewarm(FLOORS[0].theme));
 
 // hooks for automated tests and screenshots
 window.__hb = {

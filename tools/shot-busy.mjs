@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const puppeteer = require(process.env.PUPPETEER || 'C:/work/CodeVibe/BeeColony/node_modules/puppeteer-core');
+const puppeteer = require(process.env.PUPPETEER || 'puppeteer-core');
 
 const URL = process.argv[2] || 'http://127.0.0.1:8090/';
 const OUT = new globalThis.URL('../shots/', import.meta.url).pathname.replace(/^\/(\w:)/, '$1');

@@ -1,0 +1,1286 @@
+{
+  "options": {
+    "pixel": false
+  },
+  "art": [
+    "ball/burn.png",
+    "ball/champ.png",
+    "ball/cryo.png",
+    "ball/frost.png",
+    "ball/gold.png",
+    "ball/molten.png",
+    "ball/p.png",
+    "ball/plasma.png",
+    "ball/poison.png",
+    "ball/spectral.png",
+    "ball/steam.png",
+    "ball/titan.png",
+    "bg/ember.webp",
+    "bg/frost.webp",
+    "bg/heart.webp",
+    "bg/iron.webp",
+    "bg/meadow.webp",
+    "bg/storm.webp",
+    "block/absorber@circle.png",
+    "block/absorber@square-0.png",
+    "block/absorber@square-22.5.png",
+    "block/absorber@square-45.png",
+    "block/absorber@square-67.5.png",
+    "block/absorber@tri-0.png",
+    "block/absorber@tri-30.png",
+    "block/absorber@tri-60.png",
+    "block/absorber@tri-90.png",
+    "block/armor@circle.png",
+    "block/armor@square-0.png",
+    "block/armor@square-22.5.png",
+    "block/armor@square-45.png",
+    "block/armor@square-67.5.png",
+    "block/armor@tri-0.png",
+    "block/armor@tri-30.png",
+    "block/armor@tri-60.png",
+    "block/armor@tri-90.png",
+    "block/charged@circle.png",
+    "block/charged@square-0.png",
+    "block/charged@square-22.5.png",
+    "block/charged@square-45.png",
+    "block/charged@square-67.5.png",
+    "block/charged@tri-0.png",
+    "block/charged@tri-30.png",
+    "block/charged@tri-60.png",
+    "block/charged@tri-90.png",
+    "block/coin@circle.png",
+    "block/coin@square-0.png",
+    "block/coin@square-22.5.png",
+    "block/coin@square-45.png",
+    "block/coin@square-67.5.png",
+    "block/coin@tri-0.png",
+    "block/coin@tri-30.png",
+    "block/coin@tri-60.png",
+    "block/coin@tri-90.png",
+    "block/explosive@circle.png",
+    "block/explosive@square-0.png",
+    "block/explosive@square-22.5.png",
+    "block/explosive@square-45.png",
+    "block/explosive@square-67.5.png",
+    "block/explosive@tri-0.png",
+    "block/explosive@tri-30.png",
+    "block/explosive@tri-60.png",
+    "block/explosive@tri-90.png",
+    "block/heart@circle.png",
+    "block/heart@square-0.png",
+    "block/heart@square-22.5.png",
+    "block/heart@square-45.png",
+    "block/heart@square-67.5.png",
+    "block/heart@tri-0.png",
+    "block/heart@tri-30.png",
+    "block/heart@tri-60.png",
+    "block/heart@tri-90.png",
+    "block/ice@circle.png",
+    "block/ice@square-0.png",
+    "block/ice@square-22.5.png",
+    "block/ice@square-45.png",
+    "block/ice@square-67.5.png",
+    "block/ice@tri-0.png",
+    "block/ice@tri-30.png",
+    "block/ice@tri-60.png",
+    "block/ice@tri-90.png",
+    "block/key@circle.png",
+    "block/key@square-0.png",
+    "block/key@square-22.5.png",
+    "block/key@square-45.png",
+    "block/key@square-67.5.png",
+    "block/key@tri-0.png",
+    "block/key@tri-30.png",
+    "block/key@tri-60.png",
+    "block/key@tri-90.png",
+    "block/magma@circle.png",
+    "block/magma@square-0.png",
+    "block/magma@square-22.5.png",
+    "block/magma@square-45.png",
+    "block/magma@square-67.5.png",
+    "block/magma@tri-0.png",
+    "block/magma@tri-30.png",
+    "block/magma@tri-60.png",
+    "block/magma@tri-90.png",
+    "block/regrow@circle.png",
+    "block/regrow@square-0.png",
+    "block/regrow@square-22.5.png",
+    "block/regrow@square-45.png",
+    "block/regrow@square-67.5.png",
+    "block/regrow@tri-0.png",
+    "block/regrow@tri-30.png",
+    "block/regrow@tri-60.png",
+    "block/regrow@tri-90.png",
+    "block/shielded@circle.png",
+    "block/shielded@square-0.png",
+    "block/shielded@square-22.5.png",
+    "block/shielded@square-45.png",
+    "block/shielded@square-67.5.png",
+    "block/shielded@tri-0.png",
+    "block/shielded@tri-30.png",
+    "block/shielded@tri-60.png",
+    "block/shielded@tri-90.png",
+    "block/shift@circle.png",
+    "block/shift@square-0.png",
+    "block/shift@square-22.5.png",
+    "block/shift@square-45.png",
+    "block/shift@square-67.5.png",
+    "block/shift@tri-0.png",
+    "block/shift@tri-30.png",
+    "block/shift@tri-60.png",
+    "block/shift@tri-90.png",
+    "block/splitter@circle.png",
+    "block/splitter@square-0.png",
+    "block/splitter@square-22.5.png",
+    "block/splitter@square-45.png",
+    "block/splitter@square-67.5.png",
+    "block/splitter@tri-0.png",
+    "block/splitter@tri-30.png",
+    "block/splitter@tri-60.png",
+    "block/splitter@tri-90.png",
+    "block/stone@circle.png",
+    "block/stone@square-0.png",
+    "block/stone@square-22.5.png",
+    "block/stone@square-45.png",
+    "block/stone@square-67.5.png",
+    "block/stone@tri-0.png",
+    "block/stone@tri-30.png",
+    "block/stone@tri-60.png",
+    "block/stone@tri-90.png",
+    "cannon/ball-fire.png",
+    "cannon/ball-gold.png",
+    "cannon/ball-ice.png",
+    "cannon/ball-poison.png",
+    "cannon/ball-storm.png",
+    "cannon/ball.png",
+    "cannon/barrel-fire.png",
+    "cannon/barrel-gold.png",
+    "cannon/barrel-ice.png",
+    "cannon/barrel-poison.png",
+    "cannon/barrel-storm.png",
+    "cannon/barrel.png",
+    "cannon/base.png",
+    "ceiling/ember.png",
+    "ceiling/frost.png",
+    "ceiling/heart.png",
+    "ceiling/iron.png",
+    "ceiling/meadow.png",
+    "ceiling/storm.png",
+    "pad/flipper.png",
+    "pad/flipper@ember.png",
+    "pad/flipper@frost.png",
+    "pad/flipper@heart.png",
+    "pad/flipper@iron.png",
+    "pad/flipper@meadow.png",
+    "pad/flipper@storm.png",
+    "pad/rail-gold.png",
+    "pad/rail-gold@ember.png",
+    "pad/rail-gold@frost.png",
+    "pad/rail-gold@heart.png",
+    "pad/rail-gold@iron.png",
+    "pad/rail-gold@meadow.png",
+    "pad/rail-gold@storm.png",
+    "pad/rail.png",
+    "pad/rail@ember.png",
+    "pad/rail@frost.png",
+    "pad/rail@heart.png",
+    "pad/rail@iron.png",
+    "pad/rail@meadow.png",
+    "pad/rail@storm.png",
+    "ring/fire.png",
+    "ring/gold.png",
+    "ring/ice.png",
+    "ring/storm.png",
+    "ring/x2.png",
+    "ring/x3.png",
+    "wallpad/L-gold@ember.png",
+    "wallpad/L-gold@frost.png",
+    "wallpad/L-gold@heart.png",
+    "wallpad/L-gold@iron.png",
+    "wallpad/L-gold@meadow.png",
+    "wallpad/L-gold@storm.png",
+    "wallpad/L@ember.png",
+    "wallpad/L@frost.png",
+    "wallpad/L@heart.png",
+    "wallpad/L@iron.png",
+    "wallpad/L@meadow.png",
+    "wallpad/L@storm.png",
+    "wallpad/R-gold@ember.png",
+    "wallpad/R-gold@frost.png",
+    "wallpad/R-gold@heart.png",
+    "wallpad/R-gold@iron.png",
+    "wallpad/R-gold@meadow.png",
+    "wallpad/R-gold@storm.png",
+    "wallpad/R@ember.png",
+    "wallpad/R@frost.png",
+    "wallpad/R@heart.png",
+    "wallpad/R@iron.png",
+    "wallpad/R@meadow.png",
+    "wallpad/R@storm.png",
+    "wallpad/T@ember.png",
+    "wallpad/T@frost.png",
+    "wallpad/T@heart.png",
+    "wallpad/T@iron.png",
+    "wallpad/T@meadow.png",
+    "wallpad/T@storm.png"
+  ],
+  "sound": [],
+  "lights": {
+    "bg/ember": [
+      {
+        "x": 16,
+        "y": -10.6,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 29.6,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 70.1,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 110.4,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 149.2,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 190.3,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 229.2,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 269.3,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 309.1,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 349.9,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 389.6,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 429.5,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 469.8,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 510,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 550.1,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 589.9,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 629.8,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 670,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 709.1,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 750.6,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 790.1,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 829.3,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 869.4,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 909.2,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 16,
+        "y": 949.1,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": -11,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 29.9,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 69.5,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 110.4,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 149.5,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 189.9,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 229.3,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 270.5,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 310.6,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 349.8,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 389.7,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 430.1,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 469.8,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 510.5,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 550.6,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 589.5,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 629.6,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 669.6,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 709.3,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 750.5,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 789,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 829.4,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 870.4,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 910.4,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 524,
+        "y": 950.2,
+        "r": 11,
+        "c": "#FF7A2A"
+      }
+    ],
+    "bg/frost": [
+      {
+        "x": 22.8,
+        "y": 9.6,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 7.7,
+        "y": 100.4,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 7.6,
+        "y": 218.9,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 17.2,
+        "y": 310,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 8.5,
+        "y": 369.4,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 22.5,
+        "y": 486.9,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 23.9,
+        "y": 525.7,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 6.6,
+        "y": 621.5,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 20.2,
+        "y": 646.4,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 22.5,
+        "y": 738.7,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 22.8,
+        "y": 758.9,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 15.6,
+        "y": 811.4,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 24.7,
+        "y": 870.6,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 22.9,
+        "y": 945.4,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 519.3,
+        "y": 15.4,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 523.4,
+        "y": 121,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 528.3,
+        "y": 315.5,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 524,
+        "y": 392.5,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 531.7,
+        "y": 429.5,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 524,
+        "y": 503.7,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 524.2,
+        "y": 585.6,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 534,
+        "y": 602.7,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 522.7,
+        "y": 629.9,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 520.1,
+        "y": 695.9,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 523.6,
+        "y": 899.4,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 522.3,
+        "y": 925.1,
+        "r": 7,
+        "c": "#FFFFFF"
+      }
+    ],
+    "bg/heart": [
+      {
+        "x": 9.3,
+        "y": -3,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 6.1,
+        "y": 18,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 17.3,
+        "y": 46,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 16.2,
+        "y": 109,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 16.4,
+        "y": 354,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 22.4,
+        "y": 396,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 19.5,
+        "y": 613,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 18,
+        "y": 788,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 20.3,
+        "y": 823,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 6.4,
+        "y": 851,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 533.9,
+        "y": -3.1,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 514.8,
+        "y": 353.9,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 522,
+        "y": 759.9,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 533,
+        "y": 843.9,
+        "r": 12,
+        "c": "#FF6E98"
+      }
+    ],
+    "bg/iron": [
+      {
+        "x": 23,
+        "y": 47.1,
+        "r": 12,
+        "c": "#FFB020"
+      },
+      {
+        "x": 23,
+        "y": 206.6,
+        "r": 12,
+        "c": "#FFB020"
+      },
+      {
+        "x": 23,
+        "y": 366.2,
+        "r": 12,
+        "c": "#FFB020"
+      },
+      {
+        "x": 23,
+        "y": 525.5,
+        "r": 12,
+        "c": "#FFB020"
+      },
+      {
+        "x": 23,
+        "y": 685.8,
+        "r": 12,
+        "c": "#FFB020"
+      },
+      {
+        "x": 23,
+        "y": 847.2,
+        "r": 12,
+        "c": "#FFB020"
+      },
+      {
+        "x": 517,
+        "y": 46,
+        "r": 12,
+        "c": "#FFB020"
+      },
+      {
+        "x": 517,
+        "y": 205.8,
+        "r": 12,
+        "c": "#FFB020"
+      },
+      {
+        "x": 517,
+        "y": 366.8,
+        "r": 12,
+        "c": "#FFB020"
+      },
+      {
+        "x": 517,
+        "y": 526.8,
+        "r": 12,
+        "c": "#FFB020"
+      },
+      {
+        "x": 517,
+        "y": 686.1,
+        "r": 12,
+        "c": "#FFB020"
+      },
+      {
+        "x": 517,
+        "y": 846,
+        "r": 12,
+        "c": "#FFB020"
+      }
+    ],
+    "bg/meadow": [
+      {
+        "x": 30,
+        "y": 211.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 30,
+        "y": 291.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 30,
+        "y": 411.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 30,
+        "y": 451.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 30,
+        "y": 531.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 30,
+        "y": 571.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 30,
+        "y": 611.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 30,
+        "y": 731.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 30,
+        "y": 971.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 510,
+        "y": 51.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 510,
+        "y": 91.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 510,
+        "y": 291.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 510,
+        "y": 371.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 510,
+        "y": 451.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 510,
+        "y": 571.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 510,
+        "y": 651.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 510,
+        "y": 691.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 510,
+        "y": 731.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 510,
+        "y": 851.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      }
+    ],
+    "bg/storm": [
+      {
+        "x": 20,
+        "y": 5.8,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 14.8,
+        "y": 193.6,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 19.3,
+        "y": 393.1,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 11.6,
+        "y": 511.4,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 10.2,
+        "y": 565.2,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 10.8,
+        "y": 716.5,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 17.2,
+        "y": 769.8,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 10.1,
+        "y": 909.9,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 11.6,
+        "y": 960,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 521.8,
+        "y": 16.3,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 528.9,
+        "y": 42.3,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 528.1,
+        "y": 87.7,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 528.2,
+        "y": 245.9,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 518.9,
+        "y": 324.5,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 529.7,
+        "y": 359,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 527.8,
+        "y": 409.1,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 527.6,
+        "y": 689.1,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 524.8,
+        "y": 796,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 525.9,
+        "y": 859.8,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 525.5,
+        "y": 875.2,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 521.7,
+        "y": 918.1,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 521.8,
+        "y": 953.3,
+        "r": 15,
+        "c": "#B48CFF"
+      }
+    ],
+    "ceiling/ember": [
+      {
+        "x": 70,
+        "y": 149.5,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 114,
+        "y": 148.8,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 158,
+        "y": 149,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 202,
+        "y": 148.9,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 246,
+        "y": 149.2,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 290,
+        "y": 149.2,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 334,
+        "y": 149,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 378,
+        "y": 148.7,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 422,
+        "y": 149.5,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 466,
+        "y": 148.9,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 510,
+        "y": 149.2,
+        "r": 11,
+        "c": "#FF7A2A"
+      },
+      {
+        "x": 514,
+        "y": 148.9,
+        "r": 11,
+        "c": "#FF7A2A"
+      }
+    ],
+    "ceiling/frost": [
+      {
+        "x": 179.5,
+        "y": 154,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 225.3,
+        "y": 146.6,
+        "r": 7,
+        "c": "#FFFFFF"
+      },
+      {
+        "x": 326.3,
+        "y": 147,
+        "r": 7,
+        "c": "#FFFFFF"
+      }
+    ],
+    "ceiling/heart": [
+      {
+        "x": 27,
+        "y": 146.3,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 174,
+        "y": 139.5,
+        "r": 12,
+        "c": "#FF6E98"
+      },
+      {
+        "x": 489,
+        "y": 146.5,
+        "r": 12,
+        "c": "#FF6E98"
+      }
+    ],
+    "ceiling/iron": [
+      {
+        "x": 136,
+        "y": 151.4,
+        "r": 12,
+        "c": "#FFB020"
+      },
+      {
+        "x": 312,
+        "y": 151.3,
+        "r": 12,
+        "c": "#FFB020"
+      },
+      {
+        "x": 488,
+        "y": 152.4,
+        "r": 12,
+        "c": "#FFB020"
+      }
+    ],
+    "ceiling/meadow": [
+      {
+        "x": 48,
+        "y": 163.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 312,
+        "y": 163.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 444,
+        "y": 163.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      },
+      {
+        "x": 512,
+        "y": 163.5,
+        "r": 5,
+        "c": "#EFFF9A"
+      }
+    ],
+    "ceiling/storm": [
+      {
+        "x": 45.7,
+        "y": 143.5,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 93.2,
+        "y": 146.4,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 438.5,
+        "y": 141.3,
+        "r": 15,
+        "c": "#B48CFF"
+      },
+      {
+        "x": 483.4,
+        "y": 139.9,
+        "r": 15,
+        "c": "#B48CFF"
+      }
+    ]
+  }
+}
