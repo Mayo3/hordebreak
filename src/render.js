@@ -1,6 +1,7 @@
 // Canvas renderer: arena, units, runes, fort, cannon and all the effects.
 import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, INTENTS, shapeVerts, BOSSES } from './sim.js';
 import { ITEM_BY_ID, glyphSvg, itemColor } from './items.js';
+import { drawBands, drawFloorLife } from './scenery.js';
 import { art as artFile, drawArt, onAssets, ASSET_OPTS, hasArt, loadArt, keepOnly, artLights } from './assets.js';
 
 // hand-made art (assets/art/...) replaces a drawn sprite when its file exists; templates turn it off
@@ -197,7 +198,7 @@ function background(theme) {
   const T = THEMES[theme] || THEMES[0];
   wantBg(T);
   const bgFile = art('bg/' + T.key);
-  if (bgFile) { drawArt(g, bgFile, 0, 0, W, H, 'fill'); bgs.set(key, c); return c; }
+  if (bgFile) { drawArt(g, bgFile, 0, 0, W, H, 'fill'); calmFloor(g, T); bgs.set(key, c); return c; }
   // outside lane
   const og = g.createLinearGradient(0, 0, 0, H);
   og.addColorStop(0, T.outA); og.addColorStop(1, T.outB);
@@ -241,6 +242,20 @@ function background(theme) {
   g.fillStyle = bg; g.fillRect(LANE_L, LEAK_Y + 2, LANE_R - LANE_L, H - LEAK_Y);
   bgs.set(key, c);
   return c;
+}
+
+// The arena pictures' floors are bright and busy; the blocks have to win. Flatten the checker and the
+// grout towards one colour, then darken and cool it a little towards the theme's deep tone.
+const FLOOR_CALM = {
+  meadow: ['#76C9AA', '#1E5A48'], ember: ['#E6A17D', '#5A1A14'], frost: ['#C9EBFC', '#2E5D8A'],
+  storm: ['#A6AAE6', '#22255A'], iron: ['#B7BFCB', '#2A303C'], heart: ['#F2A6C4', '#4E0A26'],
+};
+function calmFloor(g, T) {
+  const [flat, deep] = FLOOR_CALM[T.key] || FLOOR_CALM.meadow;
+  g.save(); g.beginPath(); g.rect(LANE_L, 0, LANE_R - LANE_L, LEAK_Y + 1); g.clip();
+  g.globalAlpha = 0.42; g.fillStyle = flat; g.fillRect(LANE_L, 0, LANE_R - LANE_L, LEAK_Y + 1);
+  g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.3; g.fillStyle = deep; g.fillRect(LANE_L, 0, LANE_R - LANE_L, LEAK_Y + 1);
+  g.restore();
 }
 
 // One look per floor, so going deeper feels like travelling somewhere new.
@@ -755,7 +770,7 @@ export function drawBanner(ctx) {
   const t = performance.now() / 1000 - b.t0;
   const out = t > b.ms ? Math.min(1, (t - b.ms) / 0.35) : 0;
   if (out >= 1) { bannerState = null; return; }
-  const fade = 1 - out, top = 330;
+  const fade = 1 - out, top = 330 + VIEW.top;
   const draw = (img, y, a, sc) => { if (!img || a <= 0) return; ctx.globalAlpha = a * fade; const w = img.w * sc, h = img.h * sc; ctx.drawImage(img, W / 2 - w / 2, y - h / 2, w, h); };
   const ka = Math.min(1, t / 0.4);
   draw(b.kick, top + 22 + (1 - easeOut(ka)) * 16, ka, 1);
@@ -836,7 +851,20 @@ function drawDanger(ctx, st, now) {
 }
 
 // ---------- main draw ----------
-export function draw(ctx, st, fx, now) {
+// Bands above and below the room on screens taller than 9:16 (set by main.js layout()).
+export const VIEW = { top: 0, bot: 0 };
+const CEIL_TOP = FORT_Y - 60;   // top edge of the ceiling art in block rooms
+const NO_VIEW = { top: 0, bot: 0 };
+let view = NO_VIEW;
+export function draw(ctx, st, fx, now, v) {
+  view = v || NO_VIEW;
+  if (view.top || view.bot) {
+    ctx.save(); ctx.translate(0, view.top);
+    drawRoom(ctx, st, fx, now);
+    ctx.restore();
+  } else drawRoom(ctx, st, fx, now);
+}
+function drawRoom(ctx, st, fx, now) {
   const s = st.run.stats;
   ctx.save();
   if (fx.shake > 0) ctx.translate((Math.random() - 0.5) * fx.shake, (Math.random() - 0.5) * fx.shake);
@@ -844,6 +872,9 @@ export function draw(ctx, st, fx, now) {
   ctx.drawImage(background(st.def.theme % THEMES.length), 0, 0, W, H);
   padTheme = (THEMES[st.def.theme % THEMES.length] || THEMES[0]).key;
   if (now && art('bg/' + padTheme)) arenaLights(ctx, padTheme, artLights('bg/' + padTheme), now);
+  if (now) drawFloorLife(ctx, padTheme, now, QUALITY.low);
+  // the scenery bands: above the ceiling in block rooms (and above the stage on tall screens), below the stage
+  if (now && (view.top || view.bot || st.noFort)) drawBands(ctx, padTheme, now, -view.top, st.noFort ? CEIL_TOP : 0, H, H + view.bot, QUALITY.low);
   drawObstacles(ctx, st, now);
   if (st.creep) drawDanger(ctx, st, now);
   if (s.iceLine) drawIceLine(ctx, now);
@@ -904,12 +935,12 @@ export function draw(ctx, st, fx, now) {
   if (fx.vignette > 0) {
     const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.75);
     v.addColorStop(0, 'rgba(255,40,60,0)'); v.addColorStop(1, `rgba(255,40,60,${0.55 * fx.vignette})`);
-    ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = v; ctx.fillRect(0, -view.top, W, H + view.top + view.bot);
   }
-  if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${fx.flash * 0.7})`; ctx.fillRect(0, 0, W, H); }
+  if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${fx.flash * 0.7})`; ctx.fillRect(0, -view.top, W, H + view.top + view.bot); }
   if (st.t < (st.transformUntil || 0)) {
     const k = Math.min(1, (st.transformUntil - st.t) / 2.4);
-    ctx.fillStyle = `rgba(40,10,80,${0.35 * k})`; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = `rgba(40,10,80,${0.35 * k})`; ctx.fillRect(0, -view.top, W, H + view.top + view.bot);
     ctx.font = '30px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = PAL.navy;
     const y = CANNON_Y - 120;
     ctx.strokeText('THE BOSS TRANSFORMS…', W / 2, y); ctx.fillStyle = '#C9A8FF'; ctx.fillText('THE BOSS TRANSFORMS…', W / 2, y);
@@ -991,6 +1022,7 @@ function renderedBlock(u, img, hit, crack) {
   const box = u.r * 2 * RENDER_BOX, k = 2.2, c = document.createElement('canvas');
   c.width = c.height = Math.ceil(box * k); c.w = c.h = box; c.pad = box / 2 - u.r;
   const g = c.getContext('2d'); g.scale(k, k);
+  g.drawImage(blockOutline(img, box, k), 0, 0, box, box);
   g.drawImage(img, 0, 0, box, box);
   const shape = u.shape || 'square', rot = u.rot || 0, x = c.pad, y = c.pad, s = u.r * 2;
   // the kind's marks (coin stars, key, hazard stripes, lava cracks ...) on the top face, so kinds stay readable
@@ -1008,6 +1040,25 @@ function renderedBlock(u, img, hit, crack) {
   if (hit) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(0, 0, box, box); g.globalCompositeOperation = 'source-over'; }
   if (u.regen || u.block === 'regrow') { g.fillStyle = '#7CF29A'; g.strokeStyle = PAL.navy; g.lineWidth = 2; g.beginPath(); g.arc(x + s - 5, y + 6, 5, 0, Math.PI * 2); g.fill(); g.stroke(); g.fillStyle = PAL.navy; g.fillRect(x + s - 7.5, y + 5.2, 5, 1.6); g.fillRect(x + s - 5.8, y + 3.5, 1.6, 5); }
   return c;
+}
+
+// A dark rim around a rendered block's solid part (not its soft shadow), so blocks stand off any floor.
+const outlines = new Map();
+function blockOutline(img, box, k) {
+  const id = img.src + '|' + box.toFixed(1) + '|' + k;
+  let o = outlines.get(id);
+  if (o) return o;
+  const n = Math.ceil(box * k), sil = document.createElement('canvas'); sil.width = sil.height = n;
+  const sg = sil.getContext('2d'); sg.drawImage(img, 0, 0, n, n);
+  const d = sg.getImageData(0, 0, n, n), px = d.data;
+  for (let i = 0; i < px.length; i += 4) { const on = px[i + 3] > 170; px[i] = 22; px[i + 1] = 18; px[i + 2] = 56; px[i + 3] = on ? 255 : 0; }
+  sg.putImageData(d, 0, 0);
+  o = document.createElement('canvas'); o.width = o.height = n;
+  const og = o.getContext('2d'), r = 1.4 * k;
+  og.globalAlpha = 0.8;
+  for (let a = 0; a < 8; a++) og.drawImage(sil, Math.cos(a * Math.PI / 4) * r, Math.sin(a * Math.PI / 4) * r);
+  outlines.set(id, o);
+  return o;
 }
 
 // ---------- pixel blocks ----------

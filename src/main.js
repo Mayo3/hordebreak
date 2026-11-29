@@ -3,7 +3,7 @@ import {
   W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
   SIGNATURE, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
 import { CANNONS, CANNON_BY_ID, ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
-import { draw, FX, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
+import { draw, FX, VIEW, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
 import { initAudio, sfx, setMuted, isMuted, music } from './audio.js';
 import { loadAssets } from './assets.js';
 
@@ -24,13 +24,22 @@ setMuted(save.muted);
 
 // ---------- layout ----------
 let scale = 1;
+// The room is 540 x 960. Screens taller than 9:16 (most phones) get a taller stage instead of empty
+// bars: the extra height becomes a band above and below the room, where the HUD sits on animated
+// scenery (see VIEW / drawBands in render.js).
 function layout() {
   const vw = window.innerWidth, vh = window.innerHeight;
-  scale = Math.min(vw / W, vh / 960);
+  const stageH = Math.round(Math.max(960, Math.min(1240, W * vh / vw)));
+  const extra = stageH - 960;
+  VIEW.top = Math.round(extra * 0.35); VIEW.bot = extra - VIEW.top;
+  stageEl.style.height = stageH + 'px';
+  stageEl.style.setProperty('--band-top', VIEW.top + 'px');
+  stageEl.style.setProperty('--band-bot', VIEW.bot + 'px');
+  scale = Math.min(vw / W, vh / stageH);
   stageEl.style.transform = `translate(-50%, -50%) scale(${scale})`;
   // low quality renders at a lower resolution (the biggest win on tablets)
   const k = Math.min(QUALITY.low ? 1.25 : 2.5, scale * (window.devicePixelRatio || 1)) * (QUALITY.res || 1);
-  canvas.width = Math.round(W * k); canvas.height = Math.round(960 * k);
+  canvas.width = Math.round(W * k); canvas.height = Math.round(stageH * k);
   QUALITY.k = k;
   ctx.setTransform(k, 0, 0, k, 0, 0);
 }
@@ -79,7 +88,7 @@ const endDrag = (e) => {
 };
 stageEl.addEventListener('pointerup', endDrag);
 stageEl.addEventListener('pointercancel', endDrag);
-function toLocal(e) { const r = stageEl.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
+function toLocal(e) { const r = stageEl.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale - VIEW.top }; }
 function hideHint() { if (hintShown) { $('hint').classList.add('hidden'); hintShown = false; } }
 
 const keys = new Set();
@@ -1232,7 +1241,7 @@ function frame(now) {
     if (n >= 4) acc = 0;
     if (d.st.result && d.st.endT > 1.5) nextDemoRoom();
     fx.update(real);
-    draw(ctx, d.st, fx, tsec);
+    draw(ctx, d.st, fx, tsec, VIEW);
     return;
   }
 
@@ -1282,7 +1291,7 @@ function frame(now) {
   menuT = live ? 0 : menuT + real;
   if (live || menuT < 0.45) {
     fx.update(real * (mode === 'play' ? timeScale : 1));
-    if (st && mode !== 'title') { draw(ctx, st, fx, tsec); drawBanner(ctx); }
+    if (st && mode !== 'title') { draw(ctx, st, fx, tsec, VIEW); drawBanner(ctx); }
   }
 }
 
