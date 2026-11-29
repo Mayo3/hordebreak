@@ -182,6 +182,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .codex button { aspect-ratio: 1; border-radius: 12px; display: grid; place-items: center; transition: transform .12s; }
 .codex button:active { transform: scale(.9); }
 .codex button svg { width: 100%; height: 100%; }
+.codex button svg.lock-ico { width: 52%; height: 52%; }
 .codex .unk { background: rgba(255, 255, 255, .08); font-size: 26px; opacity: .5; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .12); }
 .codex-count { margin: -8px 0 14px; opacity: .8; }
 /* how to play */

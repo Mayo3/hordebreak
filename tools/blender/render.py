@@ -11,7 +11,7 @@ ART = os.path.join(ROOT, 'assets', 'art')
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 DRAFT = '--draft' in ARGS
 TILT = math.radians(32)
-RENDER_BOX = 1.6          # must match RENDER_BOX in src/render.js
+RENDER_BOX = 2.0          # must match RENDER_BOX in src/render.js
 
 
 def hexcol(h, a=1.0):
@@ -175,7 +175,7 @@ def make_block(kind, shape, turn):
 
 
 def render_blocks(sc, kinds):
-    frame(sc, 2 * RENDER_BOX, 160)
+    frame(sc, 2 * RENDER_BOX, 200)   # 100 px per block radius
     for kind in kinds:
         for shape, turn in block_variants():
             clear_objects(); make_block(kind, shape, turn)

@@ -6,6 +6,7 @@ import { CANNONS, CANNON_BY_ID, ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCou
 import { draw, FX, VIEW, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
 import { initAudio, sfx, setMuted, isMuted, music } from './audio.js';
 import { loadAssets } from './assets.js';
+import { chunkySvg, tileIcon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const stageEl = $('stage'), canvas = $('game'), ctx = canvas.getContext('2d');
@@ -45,6 +46,11 @@ function layout() {
 }
 window.addEventListener('resize', layout);
 layout();
+
+for (const el of document.querySelectorAll('#pauseBtn svg, svg.key-ico, .ms-key svg')) {
+  const keep = ['class', 'width', 'height'].filter((a) => el.hasAttribute(a)).map((a) => `${a}="${el.getAttribute(a)}"`).join(' ');
+  el.outerHTML = chunkySvg(el.innerHTML, 24, keep, { w: 2.4, d: 1.2 });
+}
 
 // ---------- state ----------
 let mode = 'title';      // title | map | play | draft | shop | over | paused | codex | seed
@@ -350,6 +356,10 @@ const NODE_ICON = {
   puzzle: '<svg viewBox="0 0 24 24"><path d="M12 2l8 8-8 12-8-12z"/></svg>',
   locked: '<svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="#fff" stroke-width="2.5" fill="none"/></svg>',
 };
+// door icons in the chunky style (outline, drop shadow, lit gradient)
+for (const k of Object.keys(NODE_ICON)) NODE_ICON[k] = chunkySvg(NODE_ICON[k].replace(/^<svg[^>]*>|<\/svg>$/g, ''), 24);
+const BLIND_ICON = chunkySvg('<path d="M8.6 9.2a3.5 3.5 0 1 1 5.1 3.1c-1.1.6-1.7 1.3-1.7 2.7" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="12" cy="19.2" r="1.9" fill="#fff"/>', 24);
+const LOCK_ICON = chunkySvg('<rect x="5" y="10" width="14" height="11" rx="3" fill="#FFD84D"/><path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10" stroke="#FFD84D" stroke-width="2.6" fill="none"/><circle cx="12" cy="15.5" r="1.6" fill="#8A5600"/>', 24, 'class="lock-ico"');
 const ROOM_LABEL = { battle: 'Battle', treasure: 'Treasure', elite: 'Elite', shop: 'Shop', boss: 'Boss' };
 
 const CURSE_ICON = { darkness: '🌑', maze: '🧱', haste: '💨', blind: '🙈' };
@@ -416,7 +426,7 @@ function renderDoors() {
     const name = blind ? '???' : d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : DOOR_INFO[d.type][0];
     const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.cross ? ({ shop: 'Buy items, keys, hearts', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : DOOR_INFO[d.type][1];
     if (blind) b.classList.add('blind');
-    b.innerHTML = `<div class="dbig">${blind ? '<svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18" fill="#fff">?</text></svg>' : NODE_ICON[d.type] || ''}</div>`
+    b.innerHTML = `<div class="dbig">${blind ? BLIND_ICON : NODE_ICON[d.type] || ''}</div>`
       + `<div class="dt ${d.type}">${name}</div>` + (d.reward && !blind ? `<div class="dr">Reward: ${REWARDS[d.reward]}</div>` : '') + (sub && !blind ? `<div class="dr" style="background:rgba(255,255,255,.08);color:#fff">${sub}</div>` : '');
     b.onclick = () => {
       if (noKey) { toast('<div class="t-k">LOCKED VAULT</div><div class="t-t">YOU NEED A KEY</div><div class="t-d">Keys come from battle rewards, crates, pickups and the shop.</div>', 1800); nope(b); return; }
@@ -689,7 +699,7 @@ function renderStats(force) {
   if (!run) return;
   const s = run.stats, box = $('statsHud');
   if (force || !box.children.length) {
-    box.innerHTML = STAT_ROWS.map(([k, name, ico]) => `<div class="st" id="st_${k}" title="${name}"><svg viewBox="0 0 24 24">${ico}</svg><b></b></div>`).join('');
+    box.innerHTML = STAT_ROWS.map(([k, name, ico]) => `<div class="st" id="st_${k}" title="${name}">${chunkySvg(ico, 24, '', { w: 2.6, d: 1.3 })}<b></b></div>`).join('');
   }
   for (const [k, , , f] of STAT_ROWS) {
     const v = f(s, run), row = $('st_' + k), b = row.querySelector('b');
@@ -884,7 +894,7 @@ function renderShop(animate) {
   const HOURGLASS = '<path d="M14 8h20M14 40h20M16 8c0 10 16 10 16 16S16 30 16 40M32 8c0 10-16 10-16 16s16 6 16 16" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>';
   const full = run.coreHp >= run.coreMax;
   heal.className = 'card mini' + (run.healBought >= 2 || full ? ' sold' : '') + (run.coins < healPrice ? ' cant' : '');
-  heal.innerHTML = `<span class="ic"><svg viewBox="0 0 48 48" width="56" height="56"><rect x="1" y="1" width="46" height="46" rx="12" fill="#FF5A6A"/><path d="M24 38s-13-8.6-13-17.9a7.3 7.3 0 0 1 13-4.5 7.3 7.3 0 0 1 13 4.5C37 29.4 24 38 24 38z" fill="#fff"/></svg></span>
+  heal.innerHTML = `<span class="ic">${tileIcon('<path d="M24 38s-13-8.6-13-17.9a7.3 7.3 0 0 1 13-4.5 7.3 7.3 0 0 1 13 4.5C37 29.4 24 38 24 38z" fill="#fff"/>', '#FF5A6A', '#E8364F', 56)}</span>
     <span class="body"><div class="nm">Heart</div><div class="ds">${full ? 'Your hearts are full' : 'Restore 1 heart'}</div></span>
     <span class="price"><i class="coin-ico"></i>${healPrice}</span>`;
   heal.onclick = () => {
@@ -899,7 +909,7 @@ function renderShop(animate) {
   const keyCard = document.createElement('button');
   const keysLeft = 2 - (run.keysBought || 0);
   keyCard.className = 'card mini' + (keysLeft <= 0 ? ' sold' : '') + (run.coins < kp ? ' cant' : '');
-  keyCard.innerHTML = `<span class="ic"><svg viewBox="0 0 48 48" width="56" height="56"><rect x="1" y="1" width="46" height="46" rx="12" fill="#D69A00"/><circle cx="17" cy="24" r="8" fill="none" stroke="#fff" stroke-width="4"/><path d="M25 24h16M35 24v7M40 24v5" stroke="#fff" stroke-width="4"/></svg></span>
+  keyCard.innerHTML = `<span class="ic">${tileIcon('<circle cx="17" cy="24" r="8" fill="none" stroke="#fff" stroke-width="4"/><path d="M25 24h16M35 24v7M40 24v5" stroke="#fff" stroke-width="4"/>', '#FFB21E', '#D69A00', 56)}</span>
     <span class="body"><div class="nm">Key</div><div class="ds">Opens vaults (${keysLeft} left)</div></span>
     <span class="price"><i class="coin-ico"></i>${kp}</span>`;
   keyCard.onclick = () => {
@@ -910,7 +920,7 @@ function renderShop(animate) {
   const cp = shopPrice(run, 'container');
   const cont = document.createElement('button');
   cont.className = 'card mini' + (run.containerBought ? ' sold' : '') + (run.coins < cp ? ' cant' : '');
-  cont.innerHTML = `<span class="ic"><svg viewBox="0 0 48 48" width="56" height="56"><rect x="1" y="1" width="46" height="46" rx="12" fill="#C2305A"/><path d="M24 36s-11-6.8-13.7-13.6C8.2 17.3 11.5 12 16.6 12c2.9 0 5.2 1.6 7.4 4.4 2.1-2.8 4.4-4.4 7.4-4.4 5.1 0 8.4 5.3 6.3 10.4C35 29.2 24 36 24 36z" fill="#fff"/><path d="M24 18v12M18 24h12" stroke="#C2305A" stroke-width="3.5" stroke-linecap="round"/></svg></span>
+  cont.innerHTML = `<span class="ic">${tileIcon('<path d="M24 36s-11-6.8-13.7-13.6C8.2 17.3 11.5 12 16.6 12c2.9 0 5.2 1.6 7.4 4.4 2.1-2.8 4.4-4.4 7.4-4.4 5.1 0 8.4 5.3 6.3 10.4C35 29.2 24 36 24 36z" fill="#fff"/><path d="M24 18v12M18 24h12" stroke="#C2305A" stroke-width="3.5" stroke-linecap="round"/>', '#E0457A', '#C2305A', 56)}</span>
     <span class="body"><div class="nm">Time Crystal</div><div class="ds">+2 s on every timer, all run</div></span>
     <span class="price"><i class="coin-ico"></i>${cp}</span>`;
   cont.onclick = () => {
@@ -1010,7 +1020,7 @@ function openCodex() {
     const b = document.createElement('button');
     const unlocked = isUnlocked(it.id), seen = unlocked && save.seen.includes(it.id);
     b.className = seen ? '' : unlocked ? 'unk' : 'lock';
-    b.innerHTML = seen ? iconSvg(it, 48) : unlocked ? '?' : '🔒';
+    b.innerHTML = seen ? iconSvg(it, 48) : unlocked ? '?' : LOCK_ICON;
     b.onclick = () => {
       $('codexDetail').innerHTML = seen
         ? `${it.name} ${it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name}</span>`).join(' ')}<small>${it.desc}</small>`

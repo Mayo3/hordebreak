@@ -1011,7 +1011,7 @@ function shapePath(g, shape, x, y, s, grow = 0, dy = 0, rot = 0) {
 // A pre-rendered block per material, shape and turn: block/stone@square-0, block/stone@tri-30, block/stone@circle.
 // The image covers a square box RENDER_BOX times the block's width, centred on the block, shadow included.
 // Squares repeat every 90 degrees and triangles every 120, so only those turns are needed.
-export const RENDER_BOX = 1.6;
+export const RENDER_BOX = 2.0;
 function renderedBlockKey(u) {
   const shape = u.shape || 'square';
   if (shape === 'circle') return `block/${u.block}@circle`;

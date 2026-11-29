@@ -1,5 +1,6 @@
 // Item pool, tags, sets and how items change the run's stats.
 // Pure data + functions: no DOM, so the balance bot can use it in Node.
+import { chunkyGlyph, tileIcon } from './icons.js';
 
 export const TAGS = {
   gate:  { name: 'Split', color: '#4D8BFF', set: 'Splitmaster', bonus: '15% of splits make 1 more copy' },
@@ -569,19 +570,13 @@ export function itemColor(item) {
   return item.tags.length ? TAGS[item.tags[0]].color : '#7C86AE';
 }
 
-let iconSeq = 0;
-// Just the white glyph, no tile (used for the rune sigils on the battlefield).
+// Just the glyph, no tile (used for the rune sigils on the battlefield), in the chunky style.
 export function glyphSvg(item, size = 48) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="${size}" height="${size}"><g transform="translate(4 4) scale(.833)">${G[item.id] || ''}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="${size}" height="${size}"><g transform="translate(5 4) scale(.79)">${chunkyGlyph(G[item.id] || '', { vb: 48, w: 5, d: 2.6 })}</g></svg>`;
 }
 
 export function iconSvg(item, size = 48) {
   const c1 = itemColor(item);
   const c2 = item.tags[1] ? TAGS[item.tags[1]].color : c1;
-  const gid = 'g' + item.id + (iconSeq++);
-  return `<svg viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true">
-    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
-    <rect x="1" y="1" width="46" height="46" rx="12" fill="url(#${gid})"/>
-    <rect x="1" y="1" width="46" height="22" rx="12" fill="#fff" opacity=".14"/>
-    <g transform="translate(4 4) scale(.833)">${G[item.id] || ''}</g></svg>`;
+  return tileIcon(G[item.id] || '', c1, c2, size);
 }
