@@ -16,22 +16,30 @@ function lattice(seed) {
     return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
   };
 }
-// w x h pixels, cx x cy noise cells for the first octave; paint(v, v2, u, t) -> [r, g, b, a] (0..255)
+// w x h pixels, cx x cy noise cells for the first octave; paint(v, v2, u, t) -> [r, g, b, a] (0..255).
+// Returns a job that fills the texture a few rows at a time (run(until) works until that time), so
+// building one never stalls a frame; see prepareScenery.
 function noiseTex(w, h, cx, cy, seed, paint, oct = 4) {
   const n1 = lattice(seed), n2 = lattice(seed + 17);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'), img = g.createImageData(w, h), d = img.data;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let v = 0, v2 = 0, amp = 0.5, f = 1;
-    for (let o = 0; o < oct; o++) {
-      const u = (x / w) * cx * f, t = (y / h) * cy * f;
-      v += n1(u, t, cx * f, cy * f) * amp; v2 += n2(u, t, cx * f, cy * f) * amp; amp /= 2; f *= 2;
-    }
-    const [r, gg, b, a] = paint(v / 0.9375, v2 / 0.9375, x / w, y / h);
-    const i = (y * w + x) * 4; d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = a;
-  }
-  g.putImageData(img, 0, 0);
-  return c;
+  let y = 0;
+  return {
+    c, done: false,
+    run(until) {
+      for (; y < h && performance.now() < until; y++) for (let x = 0; x < w; x++) {
+        let v = 0, v2 = 0, amp = 0.5, f = 1;
+        for (let o = 0; o < oct; o++) {
+          const u = (x / w) * cx * f, t = (y / h) * cy * f;
+          v += n1(u, t, cx * f, cy * f) * amp; v2 += n2(u, t, cx * f, cy * f) * amp; amp /= 2; f *= 2;
+        }
+        const [r, gg, b, a] = paint(v / 0.9375, v2 / 0.9375, x / w, y / h);
+        const i = (y * w + x) * 4; d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = a;
+      }
+      if (y >= h && !this.done) { g.putImageData(img, 0, 0); this.done = true; }
+      return this.done;
+    },
+  };
 }
 const hex = (s) => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
 function ramp(stops, v) {   // stops: [[pos, '#rrggbb'], ...]
@@ -81,14 +89,46 @@ const LOOKS = {
     speed: [16, 24], edge: ['#661638', '#A8305E', '#FF6E98'], glow: '#FF3F78', bubble: '#FF9AB8',
   },
 };
-const texCache = new Map();
-function tex(key, which) {
+// Textures are built in the background, ~6 ms at a time, the theme asked for first. A band whose
+// texture is not ready yet shows a plain fill for those few frames instead of freezing the game.
+const jobs = new Map(), queue = [];
+let pumping = false;
+function job(key, which) {
   const id = key + '/' + which;
-  if (!texCache.has(id)) texCache.set(id, LOOKS[key][which]());
-  return texCache.get(id);
+  if (!jobs.has(id)) jobs.set(id, LOOKS[key][which]());
+  return jobs.get(id);
+}
+function pump() {
+  if (pumping) return;
+  pumping = true;
+  const tick = () => {
+    const until = performance.now() + 6;
+    while (queue.length && performance.now() < until) if (queue[0].run(until)) queue.shift();
+    if (queue.length) setTimeout(tick, 16); else pumping = false;
+  };
+  setTimeout(tick, 0);
+}
+export function prepareScenery(key, urgent = false) {
+  if (!LOOKS[key]) return;
+  for (const which of ['over', 'base']) {
+    const j = job(key, which);
+    if (j.done) continue;
+    const at = queue.indexOf(j);
+    if (at >= 0) { if (!urgent) continue; queue.splice(at, 1); }
+    if (urgent) queue.unshift(j); else queue.push(j);
+  }
+  pump();
+}
+export function prepareAllScenery() { for (const key of Object.keys(LOOKS)) prepareScenery(key); }
+function tex(key, which) {
+  const j = job(key, which);
+  if (j.done) return j.c;
+  if (!queue.includes(j)) prepareScenery(key, true);
+  return null;
 }
 // a texture scrolled sideways across a band (x offset wraps), stretched to the band's height
 function scroll(ctx, img, x0, y, h, off) {
+  if (!img) return;
   const w = img.width * TS;
   let x = -(((off % w) + w) % w);
   for (; x < W; x += w) ctx.drawImage(img, x0 + x, y, w, h);
@@ -97,15 +137,14 @@ function scroll(ctx, img, x0, y, h, off) {
 // ---------- bands ----------
 const bubbles = [];
 let bubbleKey = '';
-function glow(ctx, x, y, r, col, a) {
-  const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
-  gr.addColorStop(0, col); gr.addColorStop(1, col + '00');
-  ctx.globalAlpha = a; ctx.fillStyle = gr; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.globalAlpha = 1;
+function glow(ctx, x, y, r, col, a) {   // a cached soft sprite, no new gradient per frame
+  ctx.globalAlpha = a; ctx.drawImage(soft(col), x - r * 1.4, y - r * 1.4, r * 2.8, r * 2.8); ctx.globalAlpha = 1;
 }
 function band(ctx, key, L, y, h, now, dir, low, side) {
   if (h <= 0) return;
   ctx.save();
   ctx.beginPath(); ctx.rect(0, y, W, h); ctx.clip();
+  ctx.fillStyle = L.edge[0]; ctx.fillRect(0, y, W, h);   // shows only until the textures are built
   scroll(ctx, tex(key, 'base'), 0, y, h, now * L.speed[0] * dir);
   scroll(ctx, tex(key, 'over'), 0, y, h, now * L.speed[1] * dir + (side ? 200 : 0));
   // theme touches

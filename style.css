@@ -81,7 +81,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 #surgeBtn.ready .ring .bg { fill: rgba(120, 70, 0, .8); }
 #surgeBtn:active { transform: scale(.92); }
 
-#hint { position: absolute; left: 0; right: 0; top: 600px; text-align: center; z-index: 4; pointer-events: none; transition: opacity .4s; }
+#hint { position: absolute; left: 0; right: 0; top: calc(600px + var(--band-top, 0px)); text-align: center; z-index: 4; pointer-events: none; transition: opacity .4s; }
 #hint .hand { width: 64px; height: 64px; margin: 0 auto; animation: handSwipe 1.8s ease-in-out infinite; }
 #hint .hand svg { fill: #fff; stroke: var(--navy); stroke-width: 3; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, .3)); }
 .hint-txt { margin-top: 10px; font-size: 22px; text-shadow: 0 3px 0 var(--navy), 0 0 12px rgba(0, 0, 0, .4); -webkit-text-stroke: 1px var(--navy); }
@@ -173,7 +173,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .over-title.win { color: var(--gold); }
 .screen.show .over-title { animation: logoIn .8s var(--ease-back) both; }
 .over-sub { font-size: 22px; margin: 6px 0 20px; opacity: .9; }
-.over-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; margin-bottom: 18px; }
+.over-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; width: 100%; margin-bottom: 18px; }
 .over-stats div { background: rgba(255, 255, 255, .1); border-radius: 16px; padding: 10px 6px; text-align: center; }
 .over-stats b { display: block; font-size: 30px; color: var(--gold); } .over-stats span { font-size: 13px; opacity: .8; }
 .over-stats .rec b { color: var(--mint); }
@@ -444,3 +444,12 @@ body.lowfx *, body.lowfx *::before, body.lowfx *::after { animation-iteration-co
 #core.low .core-fill { background: linear-gradient(90deg, #FF3B5C, #FF7A5C) !important; }
 #core.low { animation: timerPulse .5s ease-in-out infinite alternate; }
 @keyframes timerPulse { from { transform: scale(1); } to { transform: scale(1.06); } }
+
+/* Codex: the title and tabs stay at the top, the item grid / synergy list scrolls, and the detail panel
+   and BACK stay pinned at the bottom (the 142-item grid is taller than any phone). */
+#codexScreen { justify-content: flex-start; padding-top: 22px; padding-bottom: 18px; }
+#codexScreen > .screen-title, #codexScreen > .tabs, #codexScreen > .codex-count, #codexScreen > .codex-detail, #codexScreen > #codexBack { flex: none; }
+#codexGrid, #codexSets, #codexSyn { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; align-content: start; padding: 2px; }
+#codexScreen .codex-detail { margin: 12px 0; }
+#codexSyn { max-height: none; }
+.help { touch-action: pan-y; overscroll-behavior: contain; }

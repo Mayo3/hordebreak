@@ -1,7 +1,7 @@
 // Canvas renderer: arena, units, runes, fort, cannon and all the effects.
 import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, INTENTS, shapeVerts, BOSSES } from './sim.js';
 import { ITEM_BY_ID, glyphSvg, itemColor } from './items.js';
-import { drawBands, drawFloorLife } from './scenery.js';
+import { drawBands, drawFloorLife, prepareScenery, prepareAllScenery } from './scenery.js';
 import { art as artFile, drawArt, onAssets, ASSET_OPTS, hasArt, loadArt, keepOnly, artLights } from './assets.js';
 
 // hand-made art (assets/art/...) replaces a drawn sprite when its file exists; templates turn it off
@@ -167,7 +167,7 @@ function enemySprite(v) {
 // ---------- background ----------
 const bgs = new Map();
 export function blockColors(kind) { return BLOCK_COL[kind] || BLOCK_COL.stone; }
-export function warmTheme(theme) { background(theme % THEMES.length); }
+export function warmTheme(theme) { prepareScenery(THEMES[theme % THEMES.length].key, true); background(theme % THEMES.length); }
 // the arena picture for a theme is loaded on demand; the previous floor's is freed
 function wantBg(T) {
   const key = 'bg/' + T.key;
@@ -178,6 +178,8 @@ function wantBg(T) {
 // Builds the cached pieces a room needs before the first room starts, a little at a time,
 // so the first room after launch does not freeze while they are made.
 export function prewarm(theme) {
+  prepareScenery(THEMES[theme % THEMES.length].key, true);
+  setTimeout(prepareAllScenery, 2500);   // the other floors' scenery, a little at a time
   const jobs = [() => background(theme % THEMES.length), () => { cannonPart('base'); cannonPart('barrel'); cannonPart('ball'); for (const id of ['gatekeeper', 'broodmother']) bossArt(id); },
     () => textImage('FLOOR 1', 62, { stroke: 6, drop: 6, shadow: true })];
   for (const kind of Object.keys(BLOCK_COL)) jobs.push(() => { for (const c of [1, 0.5, 0.2]) for (const hit of [false, true]) blockBody({ block: kind, r: 17, hp: c, maxHp: 1, shape: 'square', rot: 0 }, hit); });
@@ -902,7 +904,7 @@ function drawRoom(ctx, st, fx, now) {
 
   drawActives(ctx, st, now);
   drawCannon(ctx, st, now);
-  if (false && st.def.boss && st.intent && !st.result && INTENTS[st.intent]) {
+  if (st.def.boss && st.intent && !st.result && st.fort && st.fort.hp > 0 && INTENTS[st.intent]) {
     // the boss's next move, shown before you shoot
     const it = INTENTS[st.intent], y = FORT_Y + 26, soon = st.intentT < 2, pulse = soon ? 1 + 0.06 * Math.sin(now * 12) : 1;
     ctx.save(); ctx.translate(W / 2, y); ctx.scale(pulse, pulse);

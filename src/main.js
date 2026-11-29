@@ -1,7 +1,7 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
   W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
-  SIGNATURE, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
+  INTENTS, SIGNATURE, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
 import { CANNONS, CANNON_BY_ID, ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
 import { draw, FX, VIEW, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
 import { initAudio, sfx, setMuted, isMuted, music } from './audio.js';
@@ -95,7 +95,13 @@ const endDrag = (e) => {
 stageEl.addEventListener('pointerup', endDrag);
 stageEl.addEventListener('pointercancel', endDrag);
 function toLocal(e) { const r = stageEl.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale - VIEW.top }; }
-function hideHint() { if (hintShown) { $('hint').classList.add('hidden'); hintShown = false; } }
+let hintTimer = 0;
+function hideHint() {
+  if (!hintShown) return;
+  const el = $('hint');
+  if (!el.classList.contains('hidden') && !save.aimHint) { save.aimHint = true; persist(); }   // seen it: never again
+  el.classList.add('hidden'); hintShown = false; clearTimeout(hintTimer);
+}
 
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
@@ -482,18 +488,23 @@ function startStage() {
   if (st.puzzle) { banner(kick, st.puzzle.name.toUpperCase(), st.puzzle.tip + (save.puzzleHint ? '' : ' · drag to aim, release to shoot'), 'boss', 2600); if (!save.puzzleHint) { save.puzzleHint = true; persist(); } }
   else banner(kick, def.name.toUpperCase(), def.type === 'elite' ? 'Tougher blocks, bigger reward' : '', def.type);
   hintShown = true; hideHint();
+  // first room ever: show how to aim once the room banner has gone
+  clearTimeout(hintTimer);
+  if (!save.aimHint && !st.puzzle) hintTimer = setTimeout(() => { if (mode === 'play' && !drag) { $('hint').classList.remove('hidden'); hintShown = true; hintTimer = setTimeout(hideHint, 8000); } }, 1900);
   if (st.blocksTotal) {
-    save.blockTips = save.blockTips || [];
-    const kinds = [...new Set(st.enemies.filter((e) => e.block).map((e) => e.block))].filter((k) => BLOCKS[k].tip && !save.blockTips.includes(k));
+    // first-time cards for new block kinds and maze pieces, at most two per room so they don't pile up.
+    // (tipsShown replaces the old blockTips, which marked tips as seen without ever showing them)
+    save.tipsShown = save.tipsShown || [];
+    const kinds = [...new Set(st.enemies.filter((e) => e.block).map((e) => e.block))].filter((k) => BLOCKS[k].tip && !save.tipsShown.includes(k));
     // mazes and their special rings get the same first-time card
     const mazeKinds = [];
     for (const o of st.obstacles) { if (o.kind === 'deflector') mazeKinds.push('maze'); if (o.kind === 'ring') mazeKinds.push('ring_' + o.type); }
-    const newMaze = [...new Set(mazeKinds)].filter((k) => MAZE_TIPS[k] && !save.blockTips.includes(k));
-    if (kinds.length || newMaze.length) {
-      save.blockTips.push(...kinds, ...newMaze); persist();
-      const cards = [...kinds.map((k) => `<div class="t-k">NEW BLOCK</div><div class="t-t">${BLOCKS[k].name.toUpperCase()}</div><div class="t-d">${BLOCKS[k].tip}</div>`),
-        ...newMaze.map((k) => `<div class="t-k">NEW</div><div class="t-t">${MAZE_TIPS[k][0]}</div><div class="t-d">${MAZE_TIPS[k][1]}</div>`)];
-      void cards;
+    const newMaze = [...new Set(mazeKinds)].filter((k) => MAZE_TIPS[k] && !save.tipsShown.includes(k));
+    const cards = [...kinds.map((k) => [k, `<div class="t-k">NEW BLOCK</div><div class="t-t">${BLOCKS[k].name.toUpperCase()}</div><div class="t-d">${BLOCKS[k].tip}</div>`]),
+      ...newMaze.map((k) => [k, `<div class="t-k">NEW</div><div class="t-t">${MAZE_TIPS[k][0]}</div><div class="t-d">${MAZE_TIPS[k][1]}</div>`])].slice(0, 2);
+    if (cards.length) {
+      save.tipsShown.push(...cards.map(([k]) => k)); persist();
+      setTimeout(() => { if (mode === 'play') for (const [, html] of cards) toast(html, 3400); }, save.aimHint ? 1900 : 10500);
     }
   }
 
@@ -981,6 +992,7 @@ function endRun(won, quit = false) {
   }
   mode = 'over';
   hud(false);
+  toastQueue.length = 0; clearTimeout(toastTimer); $('toast').classList.add('hidden');   // no leftover tip cards over the results
   save.current = null;
   markSeen(run.items);
   persist();
@@ -989,7 +1001,10 @@ function endRun(won, quit = false) {
   const syns = activeSynergies(run.items, run.active).map((id) => SYN_BY_ID[id].name);
   const def = run.floor < FLOORS.length ? roomDef(run) : null;
   $('overSub').textContent = won ? (run.floorsMax < FLOORS.length ? `You cleared all ${run.floorsMax} floors!` : 'The Heart has fallen!')
-    : def ? `Out of time on floor ${run.floor + 1}, room ${run.room + 1}` : '';
+    : !def ? ''
+    : quit ? `Ended on floor ${run.floor + 1}, ${def.type === 'boss' ? 'at the boss' : `room ${run.room + 1}`}`
+    : def.type === 'boss' ? `Fell to ${BOSSES[run.bossOrder[run.floor]].name} on floor ${run.floor + 1}`
+    : `Overrun on floor ${run.floor + 1}, room ${run.room + 1}`;
   // score: floors and bosses count most, then blocks, hearts left and synergies
   const score = (won ? run.floorsMax : run.floor) * 1000 + (run.bossesBeaten || []).length * 1500 + (run.totalKills || 0) * 5 + (won ? run.coreHp * 300 : 0) + syns.length * 400;
   const today = new Date().toISOString().slice(0, 10);
@@ -1125,7 +1140,12 @@ function handleEventList(s, live) {
       case 'newRow': if (live) sfx.row(); break;
       case 'slam': if (live) { fx.addShake(14); sfx.shock(); vibrate(40); } break;
       case 'bossHeal': fx.text(st ? st.fort.x : W / 2, FORT_Y + 40, '+' + e.n, '#5CFF9D', 26, 0.8); if (live) sfx.heal(); break;
-      case 'intent': break;
+      case 'intent': {   // the boss's move happens: its name pops at the boss, with a sound for the quiet ones
+        const it = INTENTS[e.k];
+        if (it) fx.text(st ? st.fort.x : W / 2, FORT_Y + 64, it.label + '!', it.color, 24, 0.9);
+        if (live) { if (e.k === 'guard' || e.k === 'fortify') sfx.clash(); else if (e.k === 'summon') sfx.row(); else if (e.k === 'shuffle') sfx.zap(); }
+        break;
+      }
       case 'turn': if (live && e.step > 0) sfx.block(); break;
       case 'pushBack': fx.text(e.x, e.y - 20, 'PUSH BACK', '#7FE0FF', 18, 0.6); break;
       case 'secondwindX': if (live) { toast('<div class="t-k">SECOND WIND</div><div class="t-t" style="color:#5CFF9D">STILL STANDING!</div>', 2000); sfx.heal(); fx.flash = 0.6; } break;

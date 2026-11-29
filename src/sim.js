@@ -2255,12 +2255,12 @@ function advanceBlocks(st, dy) {
 }
 
 // ---------------- boss intents ----------------
-// Every turn the boss shows what it will do after your next volley, so you can plan around it.
+// The boss shows its next move and a countdown above the field, so you can plan around it.
 export const INTENTS = {
   summon:  { label: 'SUMMON', desc: 'A new row of blocks', color: '#FF9E3D' },
   slam:    { label: 'SLAM', desc: 'All blocks drop 2 steps', color: '#FF5A6A' },
-  guard:   { label: 'GUARD', desc: 'Takes half damage', color: '#7FB2FF' },
-  heal:    { label: 'HEAL', desc: 'Heals 10%', color: '#5CFF9D' },
+  guard:   { label: 'GUARD', desc: 'Takes 40% less damage', color: '#7FB2FF' },
+  heal:    { label: 'HEAL', desc: 'Heals 6%', color: '#5CFF9D' },
   fortify: { label: 'FORTIFY', desc: 'Blocks +40% HP', color: '#C9D0DC' },
   shuffle: { label: 'SHUFFLE', desc: 'Blocks teleport', color: '#C38BFF' },
 };
