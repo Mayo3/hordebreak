@@ -3,7 +3,7 @@ import {
   W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, rawFloorCurses, DMG_LABEL, ELITE_MODS, PUZZLES, REWARDS, chooseDoor, previewDoor, shopStock, doorDanger, refreshLife, healLife, lowLife, newRun, newStage, step, draftOptions, addItem, roomReward, roomCoins, rewardCoins, doorPayout, gainCoins,
   INTENTS, SIGNATURE, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS, forceArena } from './sim.js';
 import { CANNONS, CANNON_BY_ID, ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS, ITEM_NEEDS, ELEMENT_OF } from './items.js';
-import { draw, FX, VIEW, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
+import { draw, FX, VIEW, THEMES, drawPreview, QUALITY, warmTheme, showBanner, clearBanner, drawBanner, prewarm, blockColors } from './render.js';
 import { initAudio, sfx, setMuted, setVolumes, music, setSoundFloor } from './audio.js';
 import { loadAssets } from './assets.js';
 import { chunkySvg, tileIcon } from './icons.js';
@@ -122,7 +122,11 @@ $('surgeBtn').addEventListener('pointerdown', (e) => { e.stopPropagation(); init
 document.addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) sfx.click(); });
 
 // ---------- screens ----------
-function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); }
+function show(id) {
+  for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id);
+  // a menu screen is slightly see-through: a room banner still fading out would show through it
+  if (id) clearBanner();
+}
 function hud(on) { $('hud').classList.toggle('hidden', !on); $('bottomHud').classList.toggle('hidden', !on); $('statsHud').classList.toggle('hidden', !on); if (on) renderStats(true); }
 
 function titleScreen() {
@@ -1433,7 +1437,7 @@ window.__hb = {
   arena(name) { forceArena(name); },
   preview(floor = 0, room = 2, seed = 4242, boss = null) {
     run = newRun(seed, { floorsMax: FLOORS.length });
-    run.floor = floor; run.room = room; run.cur = null;
+    run.floor = floor; run.room = room; run.cur = null; refreshLife(run);
     if (boss) run.bossOrder[floor] = boss;   // with room STEPS - 1: fight this boss
     show('mapScreen'); startStage();
   },

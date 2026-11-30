@@ -2739,7 +2739,7 @@ export const INTENTS = {
   heal:    { label: 'HEAL', desc: 'Heals 6%', color: '#5CFF9D' },
   fortify: { label: 'FORTIFY', desc: 'Blocks +40% HP', color: '#C9D0DC' },
   shuffle: { label: 'SHUFFLE', desc: 'Blocks teleport', color: '#C38BFF' },
-  barrage: { label: 'BARRAGE', desc: 'Drops blocks into the middle of the field', color: '#FF7A2E' },
+  barrage: { label: 'BARRAGE', desc: 'Drops blocks mid-field', color: '#FF7A2E' },
 };
 const BOSS_INTENTS = {
   gatekeeper: ['summon', 'fortify', 'slam', 'barrage'],

@@ -880,6 +880,8 @@ export function showBanner(kicker, title, sub, type, ms, win) {
     sub: sub ? textImage(sub, 20, { stroke: 4, drop: 2 }) : null,
   };
 }
+// drop the banner at once (a menu screen opening over the field)
+export function clearBanner() { bannerState = null; }
 export function drawBanner(ctx) {
   const b = bannerState;
   if (!b) return;
@@ -2082,7 +2084,10 @@ function drawMachineCard(ctx, st, now) {
   if (it) {
     ctx.font = '16px Lilita, sans-serif'; ctx.fillStyle = it.color; ctx.fillText(it.label, 12, by + 28);
     ctx.font = '13px Lilita, sans-serif'; ctx.fillStyle = soon ? '#FF9AA6' : 'rgba(255,255,255,.8)'; ctx.fillText(Math.max(0, Math.ceil(st.intentT)) + 's', -46, by + 28);
-    ctx.font = '10px Lilita, sans-serif'; ctx.fillStyle = '#E6EAFF'; ctx.fillText(it.desc, 0, by + 46);
+    // the move's description, shrunk until it fits the card
+    let fs = 10; ctx.font = fs + 'px Lilita, sans-serif';
+    while (fs > 7 && ctx.measureText(it.desc).width > w - 14) { fs -= 0.5; ctx.font = fs + 'px Lilita, sans-serif'; }
+    ctx.fillStyle = '#E6EAFF'; ctx.fillText(it.desc, 0, by + 46, w - 12);
   }
   ctx.textBaseline = 'alphabetic'; ctx.restore();
 }
