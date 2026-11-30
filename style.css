@@ -418,6 +418,9 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .door .dbig svg { width: 56px; height: 56px; fill: #fff; }
 .door .dt { font-size: 18px; }
 .door .dt.elite { color: #FF8A80; } .door .dt.boss { color: #C9A8FF; } .door .dt.puzzle { color: #C9A8FF; } .door .dt.shop { color: #8FE8FF; } .door .dt.treasure { color: var(--gold); }
+.door .dd { font: 800 11px system-ui, sans-serif; letter-spacing: .06em; margin-top: 4px; color: #FFB0B8; }
+.door .dd i { font-style: normal; opacity: .25; }
+.door .dd.d1 { color: #9CF2B8; } .door .dd.d2 { color: #FFE08A; } .door .dd.d3 { color: #FF9A6A; } .door .dd.d4 { color: #FF6A7A; }
 .door .dr { font: 700 12px system-ui, sans-serif; padding: 3px 9px; border-radius: 9px; background: rgba(255,200,61,.2); color: #FFE08A; }
 .doors.one .door { max-width: 190px; }
 

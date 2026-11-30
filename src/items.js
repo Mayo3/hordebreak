@@ -108,6 +108,8 @@ export const UNLOCKS = [
   { id: 'vampire', hint: 'Complete the Fortress set' }, { id: 'magnetgate', hint: 'Complete the Tempest set' },
   { id: 'permafrost', hint: 'Complete the Glacier set' }, { id: 'laststand', hint: 'Lose 3 runs' },
   { id: 'coupon', hint: 'Buy 5 items in shops' }, { id: 'glass', hint: 'Clear a floor without a leak' },
+  { id: 'earthquake', hint: 'Clear the field 25 times (all runs)' }, { id: 'brushfire', hint: 'Beat the floor 2 boss' },
+  { id: 'aftershock', hint: 'Beat the floor 3 boss' }, { id: 'faultline', hint: 'Beat the floor 4 boss' },
 ];
 export const LOCKED_AT_START = UNLOCKS.map((u) => u.id);
 export const UNLOCK_HINT = Object.fromEntries(UNLOCKS.map((u) => [u.id, u.hint]));
@@ -255,14 +257,16 @@ export const SPLIT_ITEMS = new Set(['hotglass', 'prism', 'jackpot', 'fork', 'mul
   'echochamber', 'bloodpact', 'pipefit', 'pressure', 'plumbing', 'cluster', 'lucky', 'gamblersdie']);
 
 // Boosters for an element are offered only once the run has a source of it (no "+1 fire damage" without fire balls).
-export const ELEMENT_OF = { fire: 'fire balls', frost: 'ice balls', storm: 'lightning', giant: 'Giant Balls' };
+export const ELEMENT_OF = { fire: 'fire balls', frost: 'ice balls', storm: 'lightning', giant: 'Giant Balls', quake: 'the Tremor Core' };
 export const ITEM_NEEDS = { hotter: 'fire', wildfire: 'fire', deepfreeze: 'frost', permafrost: 'frost',
-  voltage: 'storm', thunder: 'storm', chain: 'storm', chargepads: 'storm', oath: 'giant', bigbang: 'giant' };
+  voltage: 'storm', thunder: 'storm', chain: 'storm', chargepads: 'storm', oath: 'giant', bigbang: 'giant',
+  brushfire: 'fire', faultline: 'quake', aftershock: 'quake' };
 export function hasElement(s, el) {
   if (el === 'fire') return s.burnChance > 0 || !!s.fireBall || !!s.hotBarrel || !!s.wallFire;
   if (el === 'frost') return s.frostChance > 0 || !!s.iceBall || !!s.cryoBarrel || !!s.frostPads || !!s.coldSnap || !!s.frostPulse;
   if (el === 'storm') return s.chargedChance > 0 || !!s.stormBall || s.zapOnDeath > 0 || !!s.teslaEvery || s.gateZap > 0 || !!s.wallZap;
   if (el === 'giant') return !!s.titanEvery;
+  if (el === 'quake') return !!s.quakeEvery;
   return true;
 }
 export function itemAllowed(it, s) { const el = ITEM_NEEDS[it.id]; return !el || !s || hasElement(s, el); }
@@ -276,6 +280,14 @@ export function itemQuality(it) {
   it.quality = Math.max(0, Math.min(4, q));
   return it.quality;
 }
+
+// ---- spreading fire and earthquakes ----
+ITEMS.push(
+  { id: 'brushfire', name: 'Brushfire', rarity: 'uncommon', tags: ['fire'], desc: 'Burning blocks set the blocks next to them on fire.', apply: (s) => { s.brushfire += 1; } },
+  { id: 'earthquake', name: 'Tremor Core', rarity: 'rare', tags: ['titan'], desc: 'Every 8 s an earthquake hits every block on the field for 20% of a normal block\'s HP.', apply: (s) => { s.quakeEvery = 8; } },
+  { id: 'faultline', name: 'Fault Line', rarity: 'uncommon', tags: ['titan'], desc: 'Earthquakes come 40% more often and hit 50% harder.', apply: (s) => { s.quakeFast *= 0.6; s.quakeDmg *= 1.5; } },
+  { id: 'aftershock', name: 'Aftershock', rarity: 'uncommon', tags: ['titan'], desc: 'Clearing the field, or breaking a boss part, sets off an earthquake.', apply: (s) => { s.aftershock = true; } },
+);
 
 // ---- curse wards: each cancels a curse for the rest of the run ----
 ITEMS.push(
@@ -311,7 +323,7 @@ export function baseStats() {
     frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
     luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
     zapDmg: 2, floorBounces: 0, springs: false, life: 7, brittle: 1, extraBars: 0, twinPads: false, skyPad: 1, frostPads: false, chargePads: false, boostPads: false, goldPads: false, slideBars: false, growBars: false, freshBounce: 0, perpetual: false, longBarrel: false, scatterEvery: 0, spinUp: false, magazineEvery: 0, hotBarrel: false, cryoBarrel: false, fireBall: false, iceBall: false, stormBall: false, spectral: 0, poisonBall: false, bigBall: 0, barWidth: 1, cluster: false, comet: false, phantom: false, toxic: false, timeBonus: 0, timeMult: 1, crack: 1, blockDmg: 0, wreck: false, shrapnel: false, timeThief: false, overclock: false, recycle: 0, cap: 320, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
-    stepMul: 1, volleyBonus: 0, sight: 0, wobble: 0, frenzy: 0, lastBreath: false, bonusHearts: 0, graceTurns: 0, mazeFirst: 0, mazeBoost: 0, extraMaze: 0, mazeRings: 0, mazeAll: 0, mazeRuns: 1, wardCurses: [], wardAll: false,
+    stepMul: 1, volleyBonus: 0, sight: 0, wobble: 0, frenzy: 0, lastBreath: false, bonusHearts: 0, graceTurns: 0, mazeFirst: 0, mazeBoost: 0, extraMaze: 0, mazeRings: 0, mazeAll: 0, mazeRuns: 1, wardCurses: [], wardAll: false, brushfire: 0, quakeEvery: 0, quakeFast: 1, quakeDmg: 0.2, aftershock: false, quakeFire: false,
   };
 }
 
@@ -343,6 +355,8 @@ export function activeSets() { return []; }
 export const SYNERGIES = [
   { id: 'waterworks', name: 'Waterworks', god: true, needs: [{ any: ['pipefit'] }, { any: ['pressure'] }, { any: ['plumbing'] }],
     desc: 'Every maze ring makes 2 copies, and balls can pass each ring twice. GOD SYNERGY', apply: (s) => { s.mazeAll += 1; s.mazeRuns = 2; } },
+  { id: 'magmaquake', name: 'Magma Quake', needs: [{ any: ['earthquake'] }, { any: ['brushfire'] }],
+    desc: 'Earthquakes set every block they hit on fire.', apply: (s) => { s.quakeFire = true; } },
   { id: 'palace', name: 'Pinball Palace', needs: [{ any: ['scaffold'] }, { any: ['slidebars', 'growbars', 'widebars'] }],
     desc: '+2 more bounce bars in every room, and bars split balls 1 more time.', apply: (s) => { s.extraBars += 2; s.wallSplits += 1; } },
   { id: 'prismpads', name: 'Prism Pads', needs: [{ any: ['frostpads'] }, { any: ['chargepads'] }, { any: ['firewall'] }],
@@ -439,6 +453,10 @@ export function computeStats(itemIds, active, cannon) {
 
 // ---- icons: 48x48 SVG drawn in white on a tag-coloured tile ----
 const G = {
+  brushfire: '<path d="M24 6c6 7 10 12 10 19a10 10 0 0 1-20 0c0-4 2-7 4-9 0 4 2 6 4 6-1-6 0-11 2-16z" fill="#fff"/><path d="M10 40c4-5 7-5 10 0M28 40c4-5 7-5 10 0" stroke="#FFC83D" stroke-width="3.5" fill="none" stroke-linecap="round"/>',
+  earthquake: '<path d="M6 30h8l4-8 5 14 5-18 4 12h10" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 40h32" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M16 12l3 4M32 12l-3 4M24 8v5" stroke="#FFC83D" stroke-width="3" stroke-linecap="round"/>',
+  faultline: '<path d="M6 36h36" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M26 6l-6 12h8l-8 12 3-1-3 7" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 42l4-4M38 42l-4-4" stroke="#FFC83D" stroke-width="3" stroke-linecap="round"/>',
+  aftershock: '<circle cx="24" cy="24" r="5" fill="#FFC83D"/><circle cx="24" cy="24" r="11" fill="none" stroke="#fff" stroke-width="3.5"/><circle cx="24" cy="24" r="18" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="6 5"/>',
   lantern: '<path d="M18 10h12M20 10v-3h8v3" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/><rect x="14" y="12" width="20" height="26" rx="5" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M24 20c4 4 4 8 0 12c-4-4-4-8 0-12z" fill="#FFC83D"/><path d="M16 42h16" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>',
   compass: '<circle cx="24" cy="24" r="17" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M24 10l5 14h-10z" fill="#FF5A6A"/><path d="M24 38l-5-14h10z" fill="#fff"/><circle cx="24" cy="24" r="2.5" fill="#1D2147"/>',
   stillcharm: '<path d="M14 8h20M14 40h20" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M16 8c0 10 8 12 8 16s-8 6-8 16M32 8c0 10-8 12-8 16s8 6 8 16" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M19 36h10l-5-6z" fill="#FFC83D"/><path d="M8 24h4M36 24h4" stroke="#FF5A6A" stroke-width="3.5" stroke-linecap="round"/>',

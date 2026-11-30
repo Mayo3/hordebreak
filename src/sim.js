@@ -151,12 +151,12 @@ export const BOSSES = {
   // A siege gatehouse on wheels. Its hull shrugs off half of every hit; the core behind the portcullis takes double,
   // but the gate only lifts now and then (or for good once its plank plates are smashed). Its two towers each run
   // one move: break the Launcher and it stops summoning rows, break the Ram and it stops slamming.
-  gatekeeper: { name: 'Brakk the Gatekeeper', tip: 'Only broken parts hurt it: smash the plank plates and both towers', phases: [
+  gatekeeper: { name: 'Brakk the Gatekeeper', tip: 'Smash the plank plates first: the towers can only be hurt while the plates are down', phases: [
     { enter: ['mplates'] },
     { at: 0.66, tip: 'Brakk bolts on fresh planks!', enter: ['mplates', 'row', 'bars'], core: { closed: 5 } },
     { at: 0.33, tip: 'The gate jams half open... Brakk rams harder!', enter: ['mplates', 'row', 'sweeper', 'frenzy'], core: { open: 3, closed: 4 } },
   ], machine: {
-    w: 240, hull: 0.4, hp: 1.35, sway: [0, 35, 60],
+    w: 240, hull: 0.4, hp: 1.35, sway: [0, 35, 60], guard: 'plates',
     core: { mode: 'timer', w: 56, mult: 2.2, open: 2.4, closed: 5.5, cover: 'lift' },
     plates: { n: 3, gap: 34, y: FORT_Y + 22, kind: 'gk_plate', hp: 1.6 },
     parts: [{ kind: 'gk_launcher', dx: -92, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'summon', name: 'Launcher', hp: 4.5 },
@@ -164,122 +164,122 @@ export const BOSSES = {
   } },
   // An armoured beetle. Its wing shells part now and then to show the egg sac (the core); eggs circle it and
   // hatch into blocks if left alone. Its jaws run its slam and its heal.
-  broodmother: { name: 'Mother Skrell', tip: 'Break its jaws to hurt it; shoot the eggs before they hatch', phases: [
+  broodmother: { name: 'Mother Skrell', tip: 'Its jaws can only be hurt while the shells are open; shoot the eggs before they hatch', phases: [
     { enter: ['eggs', 'row'] },
     { at: 0.66, tip: 'The brood stirs: more eggs!', enter: ['eggs', 'row', 'bumpers'], core: { closed: 4.5 } },
     { at: 0.33, tip: 'Mother Skrell shrieks!', enter: ['eggs', 'row', 'frenzy'], core: { open: 3, closed: 4 } },
   ], machine: {
-    w: 250, hull: 0.4, hp: 1.5, sway: [0, 40, 60], hatch: 8, eggKind: 'bm_egg', every: 5.5,
+    w: 250, hull: 0.4, hp: 1.5, sway: [0, 40, 60], guard: 'open', hatch: 8, eggKind: 'bm_egg', every: 5.5,
     core: { mode: 'timer', w: 64, mult: 2.2, open: 2.4, closed: 5.5, cover: 'split' }, art: { slide: 40, coreY: 0.5, glow: '255,160,80', smoke: [-70, 60] },
     parts: [{ kind: 'bm_jaw_l', dx: -70, y: FORT_Y + 30, r: 24, role: 'pod', intent: 'slam', name: 'Left Jaw', hp: 4.5 },
       { kind: 'bm_jaw_r', dx: 70, y: FORT_Y + 30, r: 24, role: 'pod', intent: 'heal', name: 'Right Jaw', hp: 4.5 }],
   } },
   // Twin windmill towers on one wagon. Only one door is open at a time and they swap; each twin's banner runs a move.
-  twins: { name: 'Kessa & Vex, the Twin Wardens', tip: 'Break the twin banners to hurt them: they come back, so break them again', phases: [
+  twins: { name: 'Kessa & Vex, the Twin Wardens', tip: 'Only the banner on the side of the open door can be hurt: follow the door', phases: [
     { enter: ['row'] },
     { at: 0.66, tip: 'The twins swap faster!', enter: ['row', 'bars', 'shield'], core: { swap: 3.2 } },
     { at: 0.33, tip: 'Vex goes wild!', enter: ['row', 'spinner', 'frenzy'], core: { swap: 2.4 } },
   ], machine: {
-    w: 245, hull: 0.3, hp: 1.7, sway: [0, 30, 50], every: 5.5,
+    w: 245, hull: 0.3, hp: 1.7, sway: [0, 30, 50], guard: 'side', every: 5.5,
     core: { mode: 'alternate', dx: 68, w: 42, mult: 1.9, swap: 4, cover: 'split' }, art: { slide: 30, coreY: 0.73, smoke: [-95, 95] },
     parts: [{ kind: 'tw_kessa', dx: -36, y: FORT_Y + 32, r: 22, role: 'pod', intent: 'guard', name: "Kessa's Banner", hp: 4 },
       { kind: 'tw_vex', dx: 36, y: FORT_Y + 32, r: 22, role: 'pod', intent: 'summon', name: "Vex's Banner", hp: 4 }],
   } },
   // A furnace tank. The furnace doors part when it vents; its spinning blades fight for it and are rebuilt.
-  warden: { name: 'Varrok the Warden', tip: 'Break its spinning blades to hurt it: they grow back', phases: [
+  warden: { name: 'Varrok the Warden', tip: 'Its blades can only be hurt while the furnace vents', phases: [
     { enter: ['bars'] },
     { at: 0.66, tip: 'The blades start spinning!', enter: ['spinner', 'row'], core: { closed: 4.8 } },
     { at: 0.33, tip: 'Varrok overheats!', enter: ['spinner', 'row', 'sweeper', 'frenzy'], core: { open: 3, closed: 4 } },
   ], machine: {
-    w: 250, hull: 0.4, hp: 1.4, sway: [0, 35, 55],
+    w: 250, hull: 0.4, hp: 1.4, sway: [0, 35, 55], guard: 'open',
     core: { mode: 'timer', w: 60, mult: 2.2, open: 2.2, closed: 5.5, cover: 'split' }, art: { slide: 32, coreY: 0.64, glow: '255,140,60', smoke: [-80, 80] },
     parts: [{ kind: 'wd_blade', dx: -105, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'guard', name: 'Left Blade', hp: 4, regrow: 18 },
       { kind: 'wd_blade', dx: 105, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'fortify', name: 'Right Blade', hp: 4, regrow: 18 }],
   } },
   // A volcano forge. A basalt crust seals its magma heart while any of its three valves holds; they reseal in time.
-  pyre: { name: 'Ignar the Pyre Lord', tip: 'Break the three valves to hurt it: they reseal in time', phases: [
+  pyre: { name: 'Ignar the Pyre Lord', tip: 'Break all three valves at once: only then does the crust crack and it gets hurt', phases: [
     { enter: ['magmaWall', 'row'] },
     { at: 0.66, tip: 'The pyre roars!', enter: ['magmaWall', 'row', 'bumpers'] },
     { at: 0.33, tip: 'Firestorm!', enter: ['magmaWall', 'row', 'shield', 'frenzy'], core: { regrow: 11 } },
   ], machine: {
-    w: 245, hull: 0.35, hp: 1.6, sway: [0, 20, 35], every: 5.5,
+    w: 245, hull: 0.35, hp: 1.6, sway: [0, 20, 35], guard: 'set', every: 5.5,
     core: { mode: 'parts', group: 'valve', w: 64, mult: 2.0, cover: 'fade' }, art: { coreY: 0.2, glow: '255,140,60', smoke: [-50, 50] },
     parts: [-110, 0, 110].map((dx, i) => ({ kind: 'py_valve', dx, y: FORT_Y + (i === 1 ? 40 : 30), r: 22, role: 'valve', name: 'Valve', hp: 3.4, regrow: 10, worth: 0.02 })),
   } },
   // An ice crab. Its ice plates bend shots away; break them all and the frost dome over its heart thaws, until they refreeze.
-  frostking: { name: 'Rimeclaw the Frost King', tip: 'Smash the ice plates and claws to hurt it: they refreeze', phases: [
+  frostking: { name: 'Rimeclaw the Frost King', tip: 'Smash the ice plates first: the claws can only be hurt while the ice is gone', phases: [
     { enter: ['iceWall'] },
     { at: 0.66, tip: 'A blizzard howls!', enter: ['iceWall', 'row', 'spinner'] },
     { at: 0.33, tip: 'Rimeclaw freezes solid!', enter: ['row', 'shield', 'sweeper', 'frenzy'] },
   ], machine: {
-    w: 256, hull: 0.35, hp: 1.35, sway: [0, 35, 55],
+    w: 256, hull: 0.35, hp: 1.35, sway: [0, 35, 55], guard: 'shell',
     core: { mode: 'parts', group: 'ice', w: 66, mult: 2.3, cover: 'fade' }, art: { coreY: 0.62, glow: '160,230,255', smoke: [-90, 90] },
     parts: [...[-54, -18, 18, 54].map((dx) => ({ kind: 'fk_ice', dx, y: FORT_Y + 22, r: 17, shape: 'square', role: 'ice', name: '', hp: 1.8, regrow: 12, worth: 0 })),
       { kind: 'fk_claw', dx: -118, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'slam', name: 'Left Claw', hp: 4.5 },
       { kind: 'fk_claw', dx: 118, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'fortify', name: 'Right Claw', hp: 4.5 }],
   } },
   // A floating totem. Its eye opens only while it discharges; its lightning rods charge it faster while they stand.
-  stormidol: { name: 'The Storm Idol of Zul', tip: 'Break the lightning rods to hurt it: they grow back', phases: [
+  stormidol: { name: 'The Storm Idol of Zul', tip: 'Its rods can only be hurt while it discharges; standing rods make it charge faster', phases: [
     { enter: ['charged'] },
     { at: 0.66, tip: 'The idol opens a black hole!', enter: ['charged', 'hole', 'row'], core: { charge: 7 } },
     { at: 0.33, tip: 'The storm breaks!', enter: ['orbit2', 'row', 'shield', 'frenzy'], core: { charge: 6, open: 3.5 } },
   ], machine: {
-    w: 150, hull: 0.35, hp: 1.35, sway: [0, 45, 70],
+    w: 150, hull: 0.35, hp: 1.35, sway: [0, 45, 70], guard: 'open',
     core: { mode: 'charge', w: 56, mult: 2.4, charge: 8, open: 3, cover: 'iris' }, art: { coreY: 0.33, glow: '160,180,255', smoke: [-40, 40] },
     parts: [{ kind: 'si_rod', dx: -110, y: FORT_Y + 28, r: 22, role: 'rod', name: 'Rod', hp: 3, regrow: 15, worth: 0.03 },
       { kind: 'si_rod', dx: 110, y: FORT_Y + 28, r: 22, role: 'rod', name: 'Rod', hp: 3, regrow: 15, worth: 0.03 }],
   } },
   // A haunted lantern tower. It jumps between three spots and leaves ghost copies; only the real one can be hurt.
-  shade: { name: 'Nyx the Shade', tip: 'Break the wisps of the real lantern: watch where it jumps', phases: [
+  shade: { name: 'Nyx the Shade', tip: 'Its wisps flicker in and out: hit them while they are solid, and watch where it jumps', phases: [
     { enter: ['shifters'] },
     { at: 0.66, tip: 'The shadows multiply!', enter: ['shifters', 'hole', 'row'], core: { jump: 4.5 } },
     { at: 0.33, tip: 'Nyx curses the field!', enter: ['orbit2', 'row', 'frenzy'], core: { jump: 3.6 } },
   ], machine: {
-    w: 110, hull: 0.55, hp: 1.05,
+    w: 110, hull: 0.55, hp: 1.05, guard: 'flicker',
     core: { mode: 'decoy', w: 60, mult: 2, spots: [-140, 0, 140], jump: 6, cover: 'fade' }, art: { coreY: 0.45, glow: '200,160,255', smoke: [-20, 20] },
     parts: [{ kind: 'ny_wisp', dx: -52, y: FORT_Y + 30, r: 18, role: 'pod', intent: 'shuffle', name: 'Wisp', hp: 3.5 },
       { kind: 'ny_wisp', dx: 52, y: FORT_Y + 30, r: 18, role: 'pod', intent: 'heal', name: 'Wisp', hp: 3.5 }],
   } },
   // A stone golem torso. Its chest opens only while both fists are broken - and they grow back.
-  colossus: { name: 'Ograth the Colossus', tip: 'Break its fists to hurt it: they grow back', phases: [
+  colossus: { name: 'Ograth the Colossus', tip: 'Its fists can only be hurt for a few seconds after it makes a move', phases: [
     { enter: ['plates'] },
     { at: 0.66, tip: 'Ograth pounds the ground!', enter: ['row', 'bars'], core: { regrow: 14 } },
     { at: 0.33, tip: 'Ograth goes berserk!', enter: ['row', 'spinner', 'sweeper', 'frenzy'] },
   ], machine: {
-    w: 245, hull: 0.35, hp: 1.35, sway: [0, 30, 50],
+    w: 245, hull: 0.35, hp: 1.35, sway: [0, 30, 50], guard: 'react',
     core: { mode: 'parts', group: 'arm', w: 70, mult: 2.4, cover: 'split' }, art: { slide: 36, coreY: 0.55, glow: '120,255,200', smoke: [-90, 90] },
     parts: [{ kind: 'co_fist', dx: -128, y: FORT_Y + 34, r: 30, role: 'arm', intent: 'slam', name: 'Left Fist', hp: 4, regrow: 16, worth: 0.04 },
       { kind: 'co_fist', dx: 128, y: FORT_Y + 34, r: 30, role: 'arm', intent: 'fortify', name: 'Right Fist', hp: 4, regrow: 16, worth: 0.04 }],
   } },
   // Clockwork. A gear shield spins in front of its mainspring: only the gap lets hits through.
-  siege: { name: 'Gearheart the Siege Engine', tip: 'Break its pistons to hurt it: they are rebuilt', phases: [
+  siege: { name: 'Gearheart the Siege Engine', tip: 'Only the piston on the side of the gear gap can be hurt', phases: [
     { enter: ['bars'] },
     { at: 0.66, tip: 'Armour plates deployed!', enter: ['row', 'spinner'], core: { speed: 1.1 } },
     { at: 0.33, tip: 'Overdrive!', enter: ['row', 'spinner', 'sweeper', 'frenzy'], core: { speed: 1.4 } },
   ], machine: {
-    w: 245, hull: 0.3, hp: 1.35, sway: [0, 25, 40],
+    w: 245, hull: 0.3, hp: 1.35, sway: [0, 25, 40], guard: 'gap',
     core: { mode: 'gap', w: 40, mult: 2.4, range: 60, speed: 0.85, cover: 'spin' }, art: { coreY: 0.53, glow: '255,190,90', smoke: [-130, 130], coverFront: true },
     parts: [{ kind: 'sg_piston', dx: -118, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'slam', name: 'Left Piston', hp: 4.5 },
       { kind: 'sg_piston', dx: 118, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'fortify', name: 'Right Piston', hp: 4.5 }],
   } },
   // A living hive mound. Its great eye blinks open now and then; brood sacs feed it rows and healing, and grow back.
-  hive: { name: 'Queen Murkla of the Hive', tip: 'Pop the brood sacs to hurt it: they grow back', phases: [
+  hive: { name: 'Queen Murkla of the Hive', tip: 'The brood sacs can only be hurt while its eye is open', phases: [
     { enter: ['wall', 'regen'] },
     { at: 0.66, tip: 'The hive hardens its shell!', enter: ['orbit2', 'row', 'regen', 'shield'], core: { closed: 4.2 } },
     { at: 0.33, tip: 'The Queen rages!', enter: ['wall', 'row', 'regen', 'frenzy'], core: { open: 2.6, closed: 3.6 } },
   ], machine: {
-    w: 260, hull: 0.4, hp: 0.95, sway: [0, 30, 50],
+    w: 260, hull: 0.4, hp: 0.95, sway: [0, 30, 50], guard: 'open',
     core: { mode: 'timer', w: 64, mult: 2.4, open: 2.4, closed: 4.5, cover: 'iris' }, art: { coreY: 0.6, glow: '255,200,80', smoke: [-80, 80] },
     parts: [{ kind: 'hv_sac', dx: -112, y: FORT_Y + 30, r: 24, role: 'pod', intent: 'summon', name: 'Brood Sac', hp: 4, regrow: 18 },
       { kind: 'hv_sac', dx: 112, y: FORT_Y + 30, r: 24, role: 'pod', intent: 'heal', name: 'Brood Sac', hp: 4, regrow: 18 }],
   } },
   // The last machine: a vast heart in an iron cage. It can be hurt only on the beat, which quickens as it weakens.
-  heart: { name: 'The Heart of the Horde', tip: 'Cut the pumps to hurt it: they grow back', phases: [
+  heart: { name: 'The Heart of the Horde', tip: 'The pumps can only be hurt on the beat', phases: [
     { enter: ['orbit', 'plates'] },
     { at: 0.66, tip: 'The Heart beats faster!', enter: ['orbit2', 'row', 'spinner'], core: { period: 2.0, window: 0.65 } },
     { at: 0.33, tip: 'The Heart bleeds!', enter: ['orbit2', 'row', 'hole', 'regen', 'shield', 'sweeper', 'frenzy'], core: { period: 1.6, window: 0.6 } },
   ], machine: {
-    w: 230, hull: 0.4, hp: 1.0, sway: [0, 25, 45],
+    w: 230, hull: 0.4, hp: 1.0, sway: [0, 25, 45], guard: 'open',
     core: { mode: 'pulse', w: 100, mult: 2.4, period: 2.4, window: 0.8, cover: 'fade' }, art: { coreY: 0.55, glow: '255,90,110', smoke: [-110, 110] },
     parts: [{ kind: 'ht_pump', dx: -125, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'heal', name: 'Pump', hp: 5, regrow: 20 },
       { kind: 'ht_pump', dx: 125, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'summon', name: 'Pump', hp: 5, regrow: 20 }],
@@ -333,8 +333,8 @@ export const BLOCKS = {
   coin:     { name: 'Coin Block', floor: 0, hpMul: 0.8, w: 1.2, tip: 'Drops coins when destroyed.' },
   key:      { name: 'Key Block', floor: 2, hpMul: 1.5, w: 0.035, tip: 'Drops a key when destroyed.' },
   explosive:{ name: 'Explosive', floor: 1, hpMul: 0.7, w: 1.6, tip: 'Blows up and damages the blocks around it.' },
-  magma:    { name: 'Magma', floor: 1, hpMul: 1, w: 1.6, tip: 'Sets balls that touch it on fire.' },
-  ice:      { name: 'Ice', floor: 2, hpMul: 1, w: 1.8, tip: 'Slippery: balls glance off at odd angles.' },
+  magma:    { name: 'Magma', floor: 1, hpMul: 1, w: 1.6, tip: 'Sets balls that touch it on fire. Ice does double damage to it.' },
+  ice:      { name: 'Ice', floor: 2, hpMul: 1, w: 1.8, tip: 'Slippery: balls glance off at odd angles. Fire does double damage to it.' },
   armor:    { name: 'Armoured', floor: 2, hpMul: 1.2, w: 1.5, tip: 'Weak hits barely scratch it: hits of 2+ damage, fire and lightning hurt it fully.' },
   shift:    { name: 'Shifting', floor: 3, hpMul: 1, w: 1.4, tip: 'Teleports every few seconds: a pink ring shows where it will land.' },
   charged:  { name: 'Charged', floor: 3, hpMul: 1, w: 1.4, tip: 'Zaps balls that come close.' },
@@ -716,6 +716,15 @@ export function roomCoins(floor, type) {
 }
 export const rewardCoins = (floor) => 4 + 2 * floor;
 export function roomReward(run) { return roomCoins(run.floor, roomDef(run).type); }
+// How dangerous a door's room is, 1-4 (shown as pips on the map): later rooms, elites, their twists and curses add up.
+export function doorDanger(run, d) {
+  if (SIDE_ROOMS.includes(d.type)) return 0;
+  if (d.type === 'boss') return 4;
+  let k = d.type === 'elite' ? 3 : 1 + (run.room >= 3 ? 1 : 0);
+  if (d.mod === 'swift' || d.mod === 'mending') k++;
+  if (floorCurses(run).includes('haste') || floorCurses(run).includes('darkness')) k++;
+  return Math.min(4, k);
+}
 // What a door pays when its room is cleared (not counting coins from blocks): shown on the map.
 export function doorPayout(run, d) {
   if (SIDE_ROOMS.includes(d.type) && d.type !== 'puzzle') return null;
@@ -2089,13 +2098,31 @@ function updateFormations(st, dt) {
   if (stepped) ev(st, { t: 'formStep' });
 }
 
+// An earthquake: every block on the field (boss parts too) takes a share of a normal block's HP.
+export function quake(st, k = 1) {
+  const s = st.run.stats, dmg = Math.max(1, blockBaseHp(st.def) * s.quakeDmg * k);
+  for (const e of st.enemies) {
+    if (e.dead || !e.block) continue;
+    hurtEnemy(st, e, dmg, 'quake');
+    if (s.quakeFire && !e.dead) { e.burnT = 3; e.burnTick = e.burnTick || 0.6; }
+  }
+  ev(st, { t: 'quake', fire: !!s.quakeFire });
+}
+
 // ---------------- special enemy behaviour ----------------
 function updateBurns(st, dt) {
   const s = st.run.stats;
   for (const e of st.enemies) {
     if (e.dead || !(e.burnT > 0)) continue;
     e.burnT -= dt; e.burnTick -= dt;
-    if (e.burnTick <= 0) { e.burnTick = 0.6; hurtEnemy(st, e, s.burnDmg, 'burn'); }
+    if (e.burnTick <= 0) {
+      e.burnTick = 0.6; hurtEnemy(st, e, s.burnDmg, 'burn');
+      // Brushfire: each burn tick may catch a neighbour (more copies, more likely)
+      if (s.brushfire && e.block) for (const o of st.enemies) {
+        if (o === e || o.dead || !o.block || o.burnT > 0 || Math.hypot(o.x - e.x, o.y - e.y) > 54) continue;
+        if (st.R() < 0.35 * s.brushfire) { o.burnT = 3; o.burnTick = 0.6; ev(st, { t: 'spread', x: o.x, y: o.y }); }
+      }
+    }
   }
   const f = st.fort;
   if (f.burns && f.burns.length) {
@@ -2189,13 +2216,18 @@ function spawnGroup(st, forced, turret) {
 }
 
 // ---------------- damage ----------------
+// a block hit by the element it is weak to (shown now and then, not on every hit)
+function weakHit(st, e, kind) { if (st.t - (e.weakT || -9) > 0.6) { e.weakT = st.t; ev(st, { t: 'weak', kind, x: e.x, y: e.y }); } }
 // damage causes grouped for the end-of-run breakdown
-export const DMG_SOURCE = { burn: 'fire', fire: 'fire', fire2: 'fire', blast: 'explosions', zap: 'lightning', ice: 'ice', poison: 'poison', thorn: 'thorns', meteor: 'other' };
+export const DMG_SOURCE = { quake: 'quake', burn: 'fire', fire: 'fire', fire2: 'fire', blast: 'explosions', zap: 'lightning', ice: 'ice', poison: 'poison', thorn: 'thorns', meteor: 'other' };
 export const DMG_LABEL = { balls: ['Ball hits', '#35E0B8'], maze: ['Maze copies', '#FFC83D'], fire: ['Fire', '#FF8A2E'], lightning: ['Lightning', '#B57CFF'],
-  explosions: ['Explosive blocks', '#FF6B4A'], ice: ['Ice', '#7FD8FF'], poison: ['Poison', '#7FE07A'], thorns: ['Thorns', '#C9D0DC'], other: ['Other', '#8E97C8'] };
+  explosions: ['Explosive blocks', '#FF6B4A'], quake: ['Earthquakes', '#C8A26A'], ice: ['Ice', '#7FD8FF'], poison: ['Poison', '#7FE07A'], thorns: ['Thorns', '#C9D0DC'], other: ['Other', '#8E97C8'] };
 function hurtEnemy(st, e, dmg, cause) {
   if (e.dead || e.phased) return;
   if (e.part && st.bossGuard) dmg *= st.bossGuard;   // a guarding boss's parts take less
+  if (e.block === 'ice' && (cause === 'burn' || cause === 'fire' || cause === 'fire2')) { dmg *= 2; weakHit(st, e, 'melt'); }
+  else if (e.block === 'magma' && cause === 'ice') { dmg *= 2; weakHit(st, e, 'quench'); }
+  if (e.part && st.machine && !partOpen(st, e)) { if (st.t - (e.pingT || -9) > 0.35) { e.pingT = st.t; ev(st, { t: 'ping', x: e.x, y: e.y }); } return; }
   // the run's damage breakdown (only what the block actually loses, no overkill)
   if (e.block && dmg > 0) {
     const k = cause === 'fight' ? (st.hitMaze ? 'maze' : 'balls') : DMG_SOURCE[cause] || 'other';
@@ -2643,9 +2675,11 @@ function spawnRow(st) {
     return;
   }
   // rows come in with holes: 3 to 7 of the 11 columns on floor 1, fuller on later floors (up to 10)
-  const n = Math.min(10, 3 + Math.floor(def.floor * 0.8) + Math.floor(R() * 5));
+  // (a boss sends lighter rows, but all the time)
+  const n = def.boss ? 2 + Math.floor(R() * 4) : Math.min(10, 3 + Math.floor(def.floor * 0.8) + Math.floor(R() * 5));
   const cols = [...Array(BCOLS).keys()].sort(() => R() - 0.5).slice(0, n);
-  const base = blockBaseHp(def) * (s.crack || 1) * (1 + 0.08 * (st.rowsMade = (st.rowsMade || 0) + 1));
+  st.rowsMade = (st.rowsMade || 0) + 1;
+  const base = blockBaseHp(def) * (s.crack || 1) * (def.boss ? 0.8 : 1 + 0.08 * st.rowsMade);   // boss rows don't snowball
   for (const c of cols) {
     const x = BX0 + c * BCELL, y = BY0;
     if (!fitsLane(st, x, y, BLOCK_R * 1.42) || st.enemies.some((e) => !e.dead && Math.abs(e.x - x) < 26 && Math.abs(e.y - y) < 30)) continue;
@@ -2660,7 +2694,8 @@ function creep(st, dt) {
   // cleared the field early: the next row comes straight away
   if (st.rowsLeft > 0 && st.noFort && !st.enemies.some((e) => e.block && !e.dead)) {
     // cleared the whole field before the next row: a bonus, and the next row comes in straight away
-    st.fieldClears = (st.fieldClears || 0) + 1;
+    st.fieldClears = (st.fieldClears || 0) + 1; st.run.fieldClears = (st.run.fieldClears || 0) + 1;
+    if (s.aftershock && s.quakeEvery) st.pendingQuake = true;   // the next row gets shaken as it lands
     const n = gainCoins(st.run, (5 + 2 * st.def.floor) * s.coinMult);
     st.coins += n;
     ev(st, { t: 'fieldClear', n, k: st.fieldClears });
@@ -2670,11 +2705,13 @@ function creep(st, dt) {
   const grace = Math.max(1, 3 - 0.4 * st.def.floor) + 4 * (s.graceTurns || 0) + (st.def.floor === 0 && st.def.room === 0 ? 4 : 0);
   if (st.creepT < grace || st.t < (st.timeFreezeUntil || 0)) return;
   // later floors keep the field full: while it is thin, the next rows slide in faster
-  const live = st.rowsLeft > 0 && st.def.floor >= 1 ? st.enemies.reduce((n, e) => n + (e.block && !e.dead && !e.fixed ? 1 : 0), 0) : 99;
+  const live = (st.rowsLeft > 0 || st.def.boss) && (st.def.floor >= 1 || st.def.boss) ? st.enemies.reduce((n, e) => n + (e.block && !e.dead && !e.fixed ? 1 : 0), 0) : 99;
   const fill = live < 8 + 4 * st.def.floor ? 1 + 0.3 * st.def.floor : 1;
   const dy = fill * CREEP * (1.06 + 0.11 * st.def.floor) * s.stepMul * (st.def.boss ? 0.75 : st.def.type === 'elite' ? ((st.def.mod && ELITE_MODS[st.def.mod].creep) || 1.15) : 1) * (st.def.curses.includes('haste') ? 1.25 : 1) * dt;
   advanceBlocks(st, dy);
-  if (st.rowsLeft > 0) { st.rowAcc = (st.rowAcc || 0) + dy; if (st.rowAcc >= ROW_H) { st.rowAcc -= ROW_H; spawnRow(st); } }
+  // a boss keeps sending rows for the whole fight; other rooms run out
+  const crowded = st.def.boss && live >= 22 + 3 * st.def.floor;   // a boss stops sending rows while the field is full
+  if ((st.rowsLeft > 0 || st.def.boss) && !crowded) { st.rowAcc = (st.rowAcc || 0) + dy; if (st.rowAcc >= ROW_H) { st.rowAcc -= ROW_H; spawnRow(st); } }
 }
 function advanceBlocks(st, dy) {
   const run = st.run, s = run.stats;
@@ -2729,7 +2766,7 @@ export function pickIntent(st) {
 }
 function doIntent(st, k) {
   const R = st.R, f = st.def.floor, fort = st.fort;
-  if (st.machine) st.machine.act[k] = 1;   // the pod that runs this move kicks
+  if (st.machine) { st.machine.act[k] = 1; st.machine.vulnUntil = st.t + 4.5; }   // the pod that runs this move kicks (and a reacting boss opens up)
   const hp = blockBaseHp(st.def) * (0.75 + 0.15 * st.phase);
   if (k === 'summon') {
     const n = 4 + st.phase + Math.min(2, Math.floor(f / 2));
@@ -2829,6 +2866,25 @@ function buildPlates(st) {
   M.exposed = false;
   ev(st, { t: 'plates', x: st.fort.x, y: P.y });
 }
+// Each boss has its own rule for when its parts can be hurt (machine.guard):
+//   plates  pods only while the plank plates are down        open  only while the core is open (timer / charge / pulse)
+//   side    only the part on the side of the open door       gap   only the part on the side of the gear's gap
+//   shell   others only while every 'ice' part is broken     flicker  parts phase in and out
+//   react   only for a few seconds after a boss move         set   always, but breaks count only when the whole set is down
+export function partOpen(st, e) {
+  const M = st.machine;
+  if (!M || !e.part) return true;
+  if (M.trans > 0) return false;
+  const rule = M.def.guard, alive = (role) => st.enemies.some((o) => o.part === role && !o.dead);
+  if (rule === 'plates') return e.part === 'plate' || !alive('plate');
+  if (rule === 'open') return M.openK > 0.6 || M.exposed;
+  if (rule === 'side') return (e.dx < 0 ? 0 : 1) === M.alt && M.openK > 0.6;
+  if (rule === 'gap') return Math.abs(M.gapX) > 12 && Math.sign(M.gapX) === Math.sign(e.dx);
+  if (rule === 'shell') return e.part === 'ice' || !alive('ice');
+  if (rule === 'flicker') return Math.sin(st.t * 2.2 + e.dx * 0.05) > -0.15;
+  if (rule === 'react') return st.t < (M.vulnUntil || 0);
+  return true;
+}
 // what a hit at x on the machine is worth (0 while it changes form)
 function machineHit(st, x) {
   const M = st.machine, f = st.fort, c = M.core;
@@ -2861,6 +2917,7 @@ function updateMachine(st, dt) {
     M.decoys = c.spots.filter((_, i) => i !== M.spot).map((s) => W / 2 + s);
     f.x += (f.bx - f.x) * Math.min(1, dt * 12);
   } else f.x = f.bx + Math.sin(st.t * 0.5 * (st.bossSpeed || 1)) * ((d.sway || [0, 40, 60])[st.phase] || 0);
+  for (const e of st.enemies) if (e.part) e.immune = !partOpen(st, e);
   for (const e of st.enemies) if (e.part && !e.dead) { e.x = e.bx = f.x + e.dx; e.y = e.y0 + (e.part === 'pod' ? 10 * (M.act[e.intent] || 0) : 0); }
   M.coreFlash = Math.max(0, M.coreFlash - dt * 4);
   for (const k in M.act) M.act[k] = Math.max(0, M.act[k] - dt * 2);
@@ -2907,10 +2964,15 @@ function machinePartDown(st, e) {
   const M = st.machine;
   if (!M) return;
   const p = e.spec;
-  const units = e.part === 'plate' ? (M.def.plates.hp || 1.4) : (p && p.hp) || 3;
+  let units = e.part === 'plate' ? (M.def.plates.hp || 1.4) : (p && p.hp) || 3;
+  if (M.def.guard === 'set') {   // nothing until the whole set is down, then all of it at once (and a bit more)
+    const rest = st.enemies.filter((o) => o !== e && !o.dead && o.part === e.part);
+    units = rest.length ? 0 : (M.def.parts || []).filter((q) => (q.role || 'pod') === e.part).reduce((a, q) => a + (q.hp || 3), 0) * 1.3;
+  }
   const lost = st.fort.maxHp * M.share * units;
   st.fort.hp -= lost; st.fort.flash = 1; st.fort.shake = 1; st.bossDmg = (st.bossDmg || 0) + lost;
   ev(st, { t: 'partHit', x: e.x, y: e.y, n: Math.round(lost) });
+  if (st.run.stats.aftershock && st.run.stats.quakeEvery) st.pendingQuake = true;
   if (e.part === 'plate') {
     if (!st.enemies.some((o) => o !== e && !o.dead && o.part === 'plate')) { M.exposed = true; M.plateT = 12; ev(st, { t: 'coreExposed', x: st.fort.x }); }
     return;
@@ -3041,6 +3103,8 @@ export function step(st, dt, input) {
   }
 
   // item timers
+  if (st.pendingQuake) { st.pendingQuake = false; quake(st, 0.6); }
+  if (s.quakeEvery && !st.result) { st.quakeT = (st.quakeT ?? s.quakeEvery * s.quakeFast) - dt; if (st.quakeT <= 0) { st.quakeT = s.quakeEvery * s.quakeFast; quake(st); } }
   if (s.teslaEvery) { st.teslaT -= dt; if (st.teslaT <= 0) { st.teslaT = s.teslaEvery; zap(st, st.cannon.x, CANNON_Y - 50, s.zapDmg, 2 + s.zapChain, 420); } }
   if (s.tempest) {
     st.tempestT -= dt;
@@ -3339,6 +3403,8 @@ function blockHit(st, u, e, c) {
     u.dead = true; st.pDeaths.push([u, 'silent']); ev(st, { t: 'absorbed', x: e.x, y: e.y });
     return true;
   }
+  // elements: a burning ball melts ice blocks, a frosty ball quenches magma blocks (double damage)
+  if (dmg > 0 && ((u.burn && e.block === 'ice') || (u.frost && e.block === 'magma'))) { dmg *= 2; weakHit(st, e, u.burn ? 'melt' : 'quench'); }
   st.hitMaze = !!u.maze;
   if (dmg > 0) hurtEnemy(st, e, dmg, 'fight');
   st.hitMaze = false;

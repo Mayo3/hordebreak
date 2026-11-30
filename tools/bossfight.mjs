@@ -17,7 +17,7 @@ function botAim(st, R) {
     const t = traceRay(st, a);
     let v = (t.blockHits || 0) * 2 + (st.def.boss && t.end === 'top' && Math.abs(t.x - st.fort.x) < st.fort.w / 2 ? 5 : 0);
     // machine bosses are hurt only through their parts: shots that pass a part are worth the most
-    if (st.machine) for (const e of st.enemies) if (e.part && !e.dead && t.pts.some((p) => p && Math.hypot(p[0] - e.x, p[1] - e.y) < (e.br || e.r) + 10)) v += 3;
+    if (st.machine) for (const e of st.enemies) if (e.part && !e.dead && !e.immune && t.pts.some((p) => p && Math.hypot(p[0] - e.x, p[1] - e.y) < (e.br || e.r) + 10)) v += 3;
     if (t.end === 'blocked' && !t.blockHits) v -= 1;
     for (const e of st.enemies) if (e.block && !e.dead && e.y > 480 && t.pts.some((p) => p && Math.hypot(p[0] - e.x, p[1] - e.y) < 40)) v += 2;
     if (v > bv) { bv = v; best = a; }

@@ -1378,6 +1378,21 @@ function drawBlockNow(ctx, u, t) {
   ctx.drawImage(body, u.x - (u.r + body.pad) * sc, u.y - lift - (u.r + body.pad) * sc, bw, bh);
   if (alpha !== 1) ctx.globalAlpha = 1;
   if (shake) ctx.translate(-shake, 0);
+  // about to reach the red line (within a row): a pulsing red glow, stronger the closer it is
+  if (!u.fixed && !u.orbit && u.y + u.r > DANGER_Y - 44) {
+    const k = Math.min(1, (u.y + u.r - (DANGER_Y - 44)) / 44), a = (0.35 + 0.45 * k) * (0.7 + 0.3 * Math.sin(t * 10));
+    ctx.save(); ctx.strokeStyle = `rgba(255,70,90,${a.toFixed(2)})`; ctx.lineWidth = 3 + 2 * k;
+    ctx.beginPath(); ctx.arc(u.x, u.y - lift, (u.br || u.r) + 4, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+  }
+  // a boss part that can't be hurt right now: dimmed, with a turning dashed shield ring
+  if (u.immune) {
+    const rr = (u.br || u.r) + 6;
+    ctx.save();
+    ctx.fillStyle = 'rgba(20,24,70,.45)'; ctx.beginPath(); ctx.arc(u.x, u.y - lift, rr - 4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(190,225,255,.85)'; ctx.lineWidth = 3; ctx.setLineDash([7, 5]); ctx.lineDashOffset = -t * 20;
+    ctx.beginPath(); ctx.arc(u.x, u.y - lift, rr, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
   if (u.block === 'charged' && Math.sin(t * 9 + u.phase) > 0.6) { ctx.strokeStyle = '#E6EAFF'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + s / 2); ctx.lineTo(x - 6, y + s / 2 - 5); ctx.moveTo(x + s, y + s / 2); ctx.lineTo(x + s + 6, y + s / 2 + 5); ctx.stroke(); }
   if (u.block === 'magma') { ctx.fillStyle = `rgba(255,220,90,${0.4 + 0.3 * Math.sin(t * 5 + u.phase)})`; ctx.beginPath(); ctx.arc(u.x - 5, u.y + 3, 4, 0, Math.PI * 2); ctx.arc(u.x + 6, u.y - 4, 3, 0, Math.PI * 2); ctx.fill(); }
   if (t < u.slowUntil || t < (u.freezeUntil || 0)) { ctx.fillStyle = 'rgba(190,235,255,.45)'; roundRect(ctx, x, y, s, s, 8); ctx.fill(); }
