@@ -1,5 +1,5 @@
 // Game simulation. No DOM: the browser and the Node balance bot both run it.
-import { ITEMS, ITEM_BY_ID, RARITY, computeStats, tagCounts, activeSets, activeSynergies , itemQuality } from './items.js';
+import { ITEMS, ITEM_BY_ID, RARITY, computeStats, tagCounts, activeSets, activeSynergies , itemQuality, itemAllowed, wardUseful } from './items.js';
 
 const activeCharge = (run) => (ITEM_BY_ID[run.active] ? ITEM_BY_ID[run.active].charge : 48);
 
@@ -90,7 +90,9 @@ function rollCurses(seed) {
     return pool.slice(0, n);
   });
 }
-export const floorCurses = (run) => (run.curses ? run.curses[run.floor] || [] : []);
+// the floor's curses minus the ones your items ward off
+export const rawFloorCurses = (run) => (run.curses ? run.curses[run.floor] || [] : []);
+export const floorCurses = (run) => rawFloorCurses(run).filter((c) => !(run.stats && (run.stats.wardAll || (run.stats.wardCurses || []).includes(c))));
 
 export const CROSS_STEP = 3;   // room index (0-based) where the crossroads appears
 
@@ -112,7 +114,7 @@ export function makeDoors(run) {
     let roll = R() * tot, type = 'battle';
     for (const k in w) { roll -= w[k]; if (roll <= 0) { type = k; break; } }
     let reward = type === 'battle' ? battleReward() : type === 'treasure' || type === 'locked' ? 'item' : null;
-    if (type === 'elite') reward = R() < 0.3 ? 'item' : 'coins';
+    if (type === 'elite') { R(); reward = 'item'; }   // elites always pay an item from a better pool (the roll keeps seeds stable)
     if (doors.some((d) => d.type === type && (type !== 'battle' || d.reward === reward))) continue;
     doors.push({ type, reward });
   }
@@ -140,7 +142,7 @@ export const BOSSES = {
   gatekeeper: { name: 'Brakk the Gatekeeper', tip: 'A gatehouse on wheels: smash its plates, hit the core', phases: [
     { enter: ['mplates'] },
     { at: 0.66, tip: 'Brakk bolts on fresh planks!', enter: ['mplates', 'row', 'bars'], core: { closed: 5 } },
-    { at: 0.33, tip: 'The gate jams half open... Brakk rams harder!', enter: ['mplates', 'row', 'frenzy'], core: { open: 3, closed: 4 } },
+    { at: 0.33, tip: 'The gate jams half open... Brakk rams harder!', enter: ['mplates', 'row', 'sweeper', 'frenzy'], core: { open: 3, closed: 4 } },
   ], machine: {
     w: 240, hull: 0.4, hp: 1.35, sway: [0, 35, 60],
     core: { mode: 'timer', w: 56, mult: 2.2, open: 2.4, closed: 5.5, cover: 'lift' },
@@ -155,7 +157,7 @@ export const BOSSES = {
     { at: 0.66, tip: 'The brood stirs: more eggs!', enter: ['eggs', 'row', 'bumpers'], core: { closed: 4.5 } },
     { at: 0.33, tip: 'Mother Skrell shrieks!', enter: ['eggs', 'row', 'frenzy'], core: { open: 3, closed: 4 } },
   ], machine: {
-    w: 250, hull: 0.4, hp: 1.65, sway: [0, 40, 60], hatch: 8, eggKind: 'bm_egg', every: 5.5,
+    w: 250, hull: 0.4, hp: 1.5, sway: [0, 40, 60], hatch: 8, eggKind: 'bm_egg', every: 5.5,
     core: { mode: 'timer', w: 64, mult: 2.2, open: 2.4, closed: 5.5, cover: 'split' }, art: { slide: 40, coreY: 0.5, glow: '255,160,80', smoke: [-70, 60] },
     parts: [{ kind: 'bm_jaw_l', dx: -70, y: FORT_Y + 30, r: 24, role: 'pod', intent: 'slam', name: 'Left Jaw', hp: 4.5 },
       { kind: 'bm_jaw_r', dx: 70, y: FORT_Y + 30, r: 24, role: 'pod', intent: 'heal', name: 'Right Jaw', hp: 4.5 }],
@@ -163,7 +165,7 @@ export const BOSSES = {
   // Twin windmill towers on one wagon. Only one door is open at a time and they swap; each twin's banner runs a move.
   twins: { name: 'Kessa & Vex, the Twin Wardens', tip: 'Two towers, one open door: hit the open one', phases: [
     { enter: ['row'] },
-    { at: 0.66, tip: 'The twins swap faster!', enter: ['row', 'bars'], core: { swap: 3.2 } },
+    { at: 0.66, tip: 'The twins swap faster!', enter: ['row', 'bars', 'shield'], core: { swap: 3.2 } },
     { at: 0.33, tip: 'Vex goes wild!', enter: ['row', 'spinner', 'frenzy'], core: { swap: 2.4 } },
   ], machine: {
     w: 245, hull: 0.3, hp: 1.7, sway: [0, 30, 50], every: 5.5,
@@ -175,7 +177,7 @@ export const BOSSES = {
   warden: { name: 'Varrok the Warden', tip: 'Hit the furnace while it vents; its blades grow back', phases: [
     { enter: ['bars'] },
     { at: 0.66, tip: 'The blades start spinning!', enter: ['spinner', 'row'], core: { closed: 4.8 } },
-    { at: 0.33, tip: 'Varrok overheats!', enter: ['spinner', 'row', 'frenzy'], core: { open: 3, closed: 4 } },
+    { at: 0.33, tip: 'Varrok overheats!', enter: ['spinner', 'row', 'sweeper', 'frenzy'], core: { open: 3, closed: 4 } },
   ], machine: {
     w: 250, hull: 0.4, hp: 1.4, sway: [0, 35, 55],
     core: { mode: 'timer', w: 60, mult: 2.2, open: 2.2, closed: 5.5, cover: 'split' }, art: { slide: 32, coreY: 0.64, glow: '255,140,60', smoke: [-80, 80] },
@@ -186,7 +188,7 @@ export const BOSSES = {
   pyre: { name: 'Ignar the Pyre Lord', tip: 'Break all three valves to crack the crust', phases: [
     { enter: ['magmaWall', 'row'] },
     { at: 0.66, tip: 'The pyre roars!', enter: ['magmaWall', 'row', 'bumpers'] },
-    { at: 0.33, tip: 'Firestorm!', enter: ['magmaWall', 'row', 'frenzy'], core: { regrow: 11 } },
+    { at: 0.33, tip: 'Firestorm!', enter: ['magmaWall', 'row', 'shield', 'frenzy'], core: { regrow: 11 } },
   ], machine: {
     w: 245, hull: 0.35, hp: 1.6, sway: [0, 20, 35], every: 5.5,
     core: { mode: 'parts', group: 'valve', w: 64, mult: 2.0, cover: 'fade' }, art: { coreY: 0.2, glow: '255,140,60', smoke: [-50, 50] },
@@ -196,7 +198,7 @@ export const BOSSES = {
   frostking: { name: 'Rimeclaw the Frost King', tip: 'Smash the ice plates before they refreeze', phases: [
     { enter: ['iceWall'] },
     { at: 0.66, tip: 'A blizzard howls!', enter: ['iceWall', 'row', 'spinner'] },
-    { at: 0.33, tip: 'Rimeclaw freezes solid!', enter: ['row', 'frenzy'] },
+    { at: 0.33, tip: 'Rimeclaw freezes solid!', enter: ['row', 'shield', 'sweeper', 'frenzy'] },
   ], machine: {
     w: 256, hull: 0.35, hp: 1.35, sway: [0, 35, 55],
     core: { mode: 'parts', group: 'ice', w: 66, mult: 2.3, cover: 'fade' }, art: { coreY: 0.62, glow: '160,230,255', smoke: [-90, 90] },
@@ -208,7 +210,7 @@ export const BOSSES = {
   stormidol: { name: 'The Storm Idol of Zul', tip: 'Break the rods to slow its charge; hit the eye when it discharges', phases: [
     { enter: ['charged'] },
     { at: 0.66, tip: 'The idol opens a black hole!', enter: ['charged', 'hole', 'row'], core: { charge: 7 } },
-    { at: 0.33, tip: 'The storm breaks!', enter: ['orbit2', 'row', 'frenzy'], core: { charge: 6, open: 3.5 } },
+    { at: 0.33, tip: 'The storm breaks!', enter: ['orbit2', 'row', 'shield', 'frenzy'], core: { charge: 6, open: 3.5 } },
   ], machine: {
     w: 150, hull: 0.35, hp: 1.35, sway: [0, 45, 70],
     core: { mode: 'charge', w: 56, mult: 2.4, charge: 8, open: 3, cover: 'iris' }, art: { coreY: 0.33, glow: '160,180,255', smoke: [-40, 40] },
@@ -230,7 +232,7 @@ export const BOSSES = {
   colossus: { name: 'Ograth the Colossus', tip: 'Break both fists to open its chest', phases: [
     { enter: ['plates'] },
     { at: 0.66, tip: 'Ograth pounds the ground!', enter: ['row', 'bars'], core: { regrow: 14 } },
-    { at: 0.33, tip: 'Ograth goes berserk!', enter: ['row', 'spinner', 'frenzy'] },
+    { at: 0.33, tip: 'Ograth goes berserk!', enter: ['row', 'spinner', 'sweeper', 'frenzy'] },
   ], machine: {
     w: 245, hull: 0.35, hp: 1.35, sway: [0, 30, 50],
     core: { mode: 'parts', group: 'arm', w: 70, mult: 2.4, cover: 'split' }, art: { slide: 36, coreY: 0.55, glow: '120,255,200', smoke: [-90, 90] },
@@ -241,7 +243,7 @@ export const BOSSES = {
   siege: { name: 'Gearheart the Siege Engine', tip: 'Time your shots through the gap in the spinning gear', phases: [
     { enter: ['bars'] },
     { at: 0.66, tip: 'Armour plates deployed!', enter: ['row', 'spinner'], core: { speed: 1.1 } },
-    { at: 0.33, tip: 'Overdrive!', enter: ['row', 'spinner', 'frenzy'], core: { speed: 1.4 } },
+    { at: 0.33, tip: 'Overdrive!', enter: ['row', 'spinner', 'sweeper', 'frenzy'], core: { speed: 1.4 } },
   ], machine: {
     w: 245, hull: 0.3, hp: 1.35, sway: [0, 25, 40],
     core: { mode: 'gap', w: 40, mult: 2.4, range: 60, speed: 0.85, cover: 'spin' }, art: { coreY: 0.53, glow: '255,190,90', smoke: [-130, 130], coverFront: true },
@@ -251,7 +253,7 @@ export const BOSSES = {
   // A living hive mound. Its great eye blinks open now and then; brood sacs feed it rows and healing, and grow back.
   hive: { name: 'Queen Murkla of the Hive', tip: 'Hit the eye while it is open; pop the brood sacs', phases: [
     { enter: ['wall', 'regen'] },
-    { at: 0.66, tip: 'The hive hardens its shell!', enter: ['orbit2', 'row', 'regen'], core: { closed: 4.2 } },
+    { at: 0.66, tip: 'The hive hardens its shell!', enter: ['orbit2', 'row', 'regen', 'shield'], core: { closed: 4.2 } },
     { at: 0.33, tip: 'The Queen rages!', enter: ['wall', 'row', 'regen', 'frenzy'], core: { open: 2.6, closed: 3.6 } },
   ], machine: {
     w: 260, hull: 0.4, hp: 0.95, sway: [0, 30, 50],
@@ -263,7 +265,7 @@ export const BOSSES = {
   heart: { name: 'The Heart of the Horde', tip: 'Strike on the beat; cut the pumps that feed it', phases: [
     { enter: ['orbit', 'plates'] },
     { at: 0.66, tip: 'The Heart beats faster!', enter: ['orbit2', 'row', 'spinner'], core: { period: 2.0, window: 0.65 } },
-    { at: 0.33, tip: 'The Heart bleeds!', enter: ['orbit2', 'row', 'hole', 'regen', 'frenzy'], core: { period: 1.6, window: 0.6 } },
+    { at: 0.33, tip: 'The Heart bleeds!', enter: ['orbit2', 'row', 'hole', 'regen', 'shield', 'sweeper', 'frenzy'], core: { period: 1.6, window: 0.6 } },
   ], machine: {
     w: 230, hull: 0.4, hp: 1.0, sway: [0, 25, 45],
     core: { mode: 'pulse', w: 100, mult: 2.4, period: 2.4, window: 0.8, cover: 'fade' }, art: { coreY: 0.55, glow: '255,90,110', smoke: [-110, 110] },
@@ -385,7 +387,7 @@ function blockCells(name, L) {
 // tuned to volley damage: about x1.6 per floor, a little more each room, elites tougher
 export const HP_GROWTH = 2;
 export function blockBaseHp(def) {
-  return 7.2 * Math.pow(HP_GROWTH, def.floor) * (def.floor >= 4 ? Math.pow(1.35, def.floor - 3) : 1) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.2 : 1);
+  return 7.2 * (1.1 + 0.06 * def.floor) * Math.pow(HP_GROWTH, def.floor) * (def.floor >= 4 ? Math.pow(1.35, def.floor - 3) : 1) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.45 : 1);
 }
 // every floor has a signature: its own kind of block shows up much more often (even before its usual floor)
 export const SIGNATURE = [
@@ -625,6 +627,7 @@ const QUALITY_WEIGHTS = {
   locked:   [0, 0, 40, 45, 15],
   shop:     [12, 40, 32, 14, 2],
   chest:    [6, 30, 40, 20, 4],
+  elite:    [0, 8, 40, 40, 12],
   rune:     [12, 40, 32, 14, 2],
   ability:  [12, 40, 35, 13, 0],
 };
@@ -639,11 +642,12 @@ export function draftOptions(run, kind, n = 3) {
   for (let k = 0; k < n; k++) {
     let cands = ITEMS.filter((i) => run.pool.includes(i.id) && (i.rune || !run.items.includes(i.id)) && i.id !== run.active && !picks.includes(i) && (kind !== 'rune' || i.rune)
       // at most one ability per choice; the start choice is 1 ability + 2 items
-      && !i.active);
+      && !i.active && itemAllowed(i, run.stats) && wardUseful(i, run));
     if (!cands.length) break;
     // synergy nudge: one option usually shares a tag you already own
     if (k === 0 && Object.keys(owned).length && R() < 0.2) {
-      const syn = cands.filter((i) => i.tags.some((t) => owned[t]));
+      // (never a top-tier item: those come only from a top-tier roll)
+      const syn = cands.filter((i) => itemQuality(i) < 4 && i.tags.some((t) => owned[t]));
       if (syn.length) cands = syn;
     }
     // roll a tier; if nothing is left in it, step down (then up) to the nearest tier that has items
@@ -658,10 +662,25 @@ export function draftOptions(run, kind, n = 3) {
   return picks.map((i) => i.id);
 }
 
-export function roomReward(run) {
-  const t = roomDef(run).type;
-  if (t === 'puzzle') return 4 + run.floor;
-  return t === 'boss' ? 10 + 2 * run.floor : t === 'elite' ? 6 + 2 * run.floor : 2 + Math.floor(run.floor / 2);
+// Coins for clearing a room, and the extra coins a "Coins" door reward pays.
+export function roomCoins(floor, type) {
+  if (type === 'puzzle') return 4 + floor;
+  return type === 'boss' ? 10 + 2 * floor : type === 'elite' ? 14 + 4 * floor : 2 + Math.floor(floor / 2);
+}
+export const rewardCoins = (floor) => 4 + 2 * floor;
+export function roomReward(run) { return roomCoins(run.floor, roomDef(run).type); }
+// What a door pays when its room is cleared (not counting coins from blocks): shown on the map.
+export function doorPayout(run, d) {
+  if (SIDE_ROOMS.includes(d.type) && d.type !== 'puzzle') return null;
+  let coins = roomCoins(run.floor, d.type);
+  const parts = [];
+  if (d.reward === 'coins') coins += rewardCoins(run.floor);
+  parts.push(`${coins} coins`);
+  if (d.type === 'boss') parts.push('Rare item', '+1 heart');
+  else if (d.type === 'elite') parts.push('Rare item');
+  else if (d.reward === 'item') parts.push('Item');
+  else if (d.reward && d.reward !== 'coins') parts.push(REWARDS[d.reward]);
+  return parts.join(' + ');
 }
 
 // Shop prices rise with each floor; Coupon discounts everything.
@@ -923,6 +942,10 @@ function layoutObstacles(st, name, y) {
     out.push({ kind: 'spinner', x: 150 + R() * 240, y: y + 60, len: 120, ang: R() * 3, spd: 1.4 * (R() < 0.5 ? 1 : -1) });
   } else if (name === 'hole') {
     out.push({ kind: 'hole', x: R() < 0.5 ? 120 : 420, y: y + 70, r: 24 });
+  } else if (name === 'saw') {
+    // a saw blade running along a rail across the middle: it cuts balls that touch it
+    const sy = 560 + R() * 30;
+    out.push({ kind: 'saw', x: W / 2, y: sy, r: 19, w: 38, h: 38, bx: W / 2, range: 150 + R() * 40, speed: 0.7 + R() * 0.4 + 0.08 * f, phase: R() * 6.28, spin: 0 });
   } else if (name === 'spikes') {
     out.push({ kind: 'spikes', x: R() < 0.5 ? 130 : 410, y: y + 90, w: 90, h: 22 });
   } else if (name === 'portals') {
@@ -994,6 +1017,10 @@ function bonusCoin(st, n) {
   st.bonusCoins = got + give;
   return give;
 }
+// Maze rings give less the more they have given in this room: the first ~SOFT copies come freely,
+// after that each copy is less likely (half as likely at SOFT, a third at 2 x SOFT...).
+export function mazeSoft(st) { return Math.round((90 + 30 * st.def.floor) * (st.run.stats.mazeAll ? 2 : 1)); }
+function mazeRoll(st) { const k = mazeSoft(st); return st.R() < k / (k + (st.mazeMade || 0)); }
 function ringPass(st, u, o) {
   const s = st.run.stats;
   const seen = (u.rc && u.rc[o.rid]) || 0;
@@ -1005,10 +1032,12 @@ function ringPass(st, u, o) {
   else if (o.type === 'storm') u.charged = true;
   else if (o.type === 'gold') { st.mazeGold = (st.mazeGold || 0) + 1; if (st.mazeGold % 25 === 0 && bonusCoin(st, 1)) { st.coins += gainCoins(st.run, 1); ev(st, { t: 'coin', x: o.x, y: o.y, n: 1 }); } }
   if (o.last && s.mazeBoost && !u.mzBoosted) { u.mzBoosted = true; u.sp *= 1 + 0.25 * s.mazeBoost; u.vx *= 1 + 0.25 * s.mazeBoost; u.vx0 = u.vx; if (!u.champ) { u.hp += s.mazeBoost; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); } }
+  // past the room's soft limit each copy is a dice roll (see mazeSoft)
   const copies = 1 + s.mazeAll + (o.first ? s.mazeFirst : 0) + (o.type === 'x3' ? 1 : 0);
   let made = 0;
   const group = [u];
   for (let c = 0; c < copies; c++) {
+    if (!mazeRoll(st)) continue;
     const k = (c + 1) * 0.035;
     const b = copySoldier(st, u, u.x - u.vx * k, u.y - u.vy * k);
     if (!b) break;
@@ -1043,7 +1072,7 @@ export function switchDoor(sx, sy, door) {
 function hazardAt(st, type, x, y) {
   const f = st.def.floor;
   if (type === 'hedge') return { kind: 'crate', style: 'hedge', x, y, w: 74, h: 34, hp: 5 + 2 * f };
-  if (type === 'lava') return { kind: 'lava', x, y, w: 120, h: 64 };
+  if (type === 'lava') return { kind: 'lava', x, y, w: 92, h: 52 };
   if (type === 'icepillar') return { kind: 'crate', style: 'ice', x, y, w: 50, h: 56, hp: 16 + 4 * f };
   if (type === 'pylon') return { kind: 'pylon', x, y, r: 18, zapT: 2 + st.L() * 2 };
   if (type === 'piston') return { kind: 'wall', style: 'metal', x, y, w: 110, h: 24, bx: x, range: 170, speed: 1.3, phase: st.L() * 6.28 };
@@ -1064,13 +1093,21 @@ function keepLaneOpen(st, obs) {
   });
 }
 
+const isHelpful = (o) => ['bouncer', 'deflector', 'ring', 'chest', 'switch', 'door', 'portal', 'boost'].includes(o.kind) || o.style === 'vault' || (o.kind === 'crate' && !o.style) || o.phasePiece;
+// keep at most the room's trap budget, the floor's own hazard first
+function capTraps(st) {
+  const traps = st.obstacles.filter((o) => !isHelpful(o)).sort((a, b) => (b.trap ? 1 : 0) - (a.trap ? 1 : 0));
+  const drop = new Set(traps.slice(st.trapCap || 0));
+  // a pair of bumpers counts as one trap
+  if (drop.size) st.obstacles = st.obstacles.filter((o) => !drop.has(o));
+}
 function makeObstacles(st) {
   const R = st.L, def = st.def, out = [];
   const tutorial = def.floor === 0 && def.room === 0;
   if (tutorial) out.push(...layoutObstacles(st, 'bars', ROW_A));
   if (!tutorial && def.type !== 'boss') {
     // field obstacles arrive with the floors, like the block types
-    const pool = ['bars', 'pinball', 'bumpers', 'spinner', 'mover', ...(def.floor >= 1 ? ['spikes', 'portals', 'hole'] : []), ...(def.floor >= 2 ? ['spinner', 'hole'] : [])];
+    const pool = ['bars', 'pinball', 'bumpers', 'spinner', 'mover', ...(def.floor >= 1 ? ['spikes', 'portals', 'hole', 'saw'] : []), ...(def.floor >= 2 ? ['spinner', 'hole', 'saw'] : [])];
     const pick = pool[Math.floor(R() * pool.length)];
     out.push(...layoutObstacles(st, pick, ROW_A));
     // a second trap lower down, from the second room on
@@ -1080,7 +1117,7 @@ function makeObstacles(st) {
     }
     // pad mazes: from the second room on, about every other room (every room with Extra Rings)
     const s = st.run.stats;
-    if ((def.floor > 0 || def.room >= 1) && (s.extraMaze || R() < 0.5 + 0.05 * def.floor) && (!st.walls || st.walls.maze)) {
+    if ((def.floor > 0 || def.room >= 1) && (s.extraMaze || R() < 0.38 + 0.05 * def.floor) && (!st.walls || st.walls.maze)) {
       const pads = def.floor >= 2 || R() < 0.35 ? 3 : 2;
       const rings = Math.min(pads + 1, 2 + (def.floor >= 2 ? 1 : 0) + s.mazeRings);
       const m = makePadMaze(st, pads, rings, R() < 0.5);
@@ -1113,32 +1150,6 @@ function makeObstacles(st) {
     const left = R() < 0.5;
     out.push(...portalPair(left ? 80 : 460, 700, left ? 400 : 140, 300));
   }
-  // pads: boosters help, tar and spikes hurt
-  if (!tutorial) {
-    const pads = [];
-    if (R() < 0.55) pads.push('boost');
-    if (def.floor >= 1 && R() < 0.35 + 0.08 * def.floor) pads.push(R() < 0.5 ? 'tar' : 'spikes');
-    if (def.type === 'elite' && R() < 0.5) pads.push('spikes');
-    for (const kind of st.mazePath ? [] : pads) {
-      for (let tries = 0; tries < 14; tries++) {
-        const y = [ROW_A, ROW_B, 740][tries % 3] + (R() - 0.5) * 10, x = 90 + R() * 360;
-        const clear = out.every((o) => Math.abs(o.y - y) > 55 || Math.abs(o.x - x) > (o.w || 2 * o.r) / 2 + 60);
-        const gateClear = SLOTS.every(([gx, gy]) => Math.hypot(gx - x, gy - y) > RUNE_R + 40);
-        if (clear && gateClear) { out.push(kind === 'boost' ? { kind, x, y, r: 26 } : { kind, x, y, w: kind === 'tar' ? 110 : 80, h: kind === 'tar' ? 56 : 30 }); break; }
-      }
-    }
-  }
-  // the floor's own hazard
-  const n = tutorial ? 0 : def.type === 'elite' ? 2 : def.type === 'boss' ? (def.floor === 0 ? 0 : 1) : 1;
-  for (let k = 0; k < n; k++) {
-    for (let tries = 0; tries < 12; tries++) {
-      const y = [ROW_B, ROW_A][tries % 2] + (R() - 0.5) * 10;
-      const x = 100 + R() * 340;
-      const clear = out.every((o) => Math.abs(o.y - y) > 60 || Math.abs(o.x - x) > (o.w || 2 * o.r) / 2 + 75);
-      const gateClear = SLOTS.every(([gx, gy]) => Math.abs(gy - y) > RUNE_R + 26 || Math.abs(gx - x) > RUNE_R + 70);
-      if (clear && gateClear && !(st.mazePath && y > 560)) { out.push(hazardAt(st, FLOOR_HAZARD[def.floor], x, y)); break; }
-    }
-  }
   // nothing low on the field may sit close to the cannon: every angle must stay shootable
   const near = (o) => {
     if (o.kind === 'deflector' || o.kind === 'ring' || o.kind === 'chest' || o.style === 'vault' || o.kind === 'switch' || o.kind === 'door' || o.y < 600) return false;
@@ -1147,10 +1158,42 @@ function makeObstacles(st) {
     const half = o.len ? o.len / 2 : o.w ? Math.max(o.w, o.h || 0) / 2 : o.r || 20;
     return Math.hypot(o.x - CANNON_X, o.y - CANNON_Y) - half < 190;
   };
+  // trap spots: the low band beside the walls (below the danger line, clear of the cannon),
+  // or the gap just above the danger line for things that move or sit flat
+  const trapSpot = (high) => high ? [90 + R() * 360, 560 + R() * 30] : [(R() < 0.5 ? 70 + R() * 70 : 470 - R() * 70), 625 + R() * 70];
+  // pads: boosters help, tar and spikes hurt
+  if (!tutorial) {
+    const pads = [];
+    if (R() < 0.55) pads.push('boost');
+    if (def.floor >= 1 && R() < 0.35 + 0.08 * def.floor) pads.push(R() < 0.5 ? 'tar' : 'spikes');
+    if (def.type === 'elite' && R() < 0.5) pads.push('spikes');
+    for (const kind of st.mazePath ? [] : pads) {
+      for (let tries = 0; tries < 14; tries++) {
+        const [x, y] = kind === 'boost' ? [90 + R() * 360, [ROW_A, ROW_B, 740][tries % 3] + (R() - 0.5) * 10] : trapSpot(false);
+        const clear = out.every((o) => Math.abs(o.y - y) > 55 || Math.abs(o.x - x) > (o.w || 2 * o.r) / 2 + 60);
+        const gateClear = SLOTS.every(([gx, gy]) => Math.hypot(gx - x, gy - y) > RUNE_R + 40);
+        const o = kind === 'boost' ? { kind, x, y, r: 26 } : { kind, x, y, w: kind === 'tar' ? 90 : 76, h: kind === 'tar' ? 48 : 26 };
+        if (clear && gateClear && !near(o)) { out.push(o); break; }
+      }
+    }
+  }
+  // the floor's own hazard
+  const n = tutorial ? 0 : def.type === 'elite' ? 2 : def.type === 'boss' ? (def.floor === 0 ? 0 : 1) : 1;
+  for (let k = 0; k < n; k++) {
+    for (let tries = 0; tries < 16; tries++) {
+      const type = FLOOR_HAZARD[def.floor];
+      const [x, y] = trapSpot(type === 'piston' || (type === 'lava' && tries % 3 === 2));
+      const o = hazardAt(st, type, x, y);
+      o.trap = true;
+      const clear = out.every((q) => Math.abs(q.y - y) > 50 || Math.abs(q.x - x) > (q.w || 2 * q.r) / 2 + (o.w || 2 * o.r) / 2 + 20);
+      const gateClear = o.range || SLOTS.every(([gx, gy]) => Math.abs(gy - y) > RUNE_R + 26 || Math.abs(gx - x) > RUNE_R + 70);
+      if (clear && gateClear && !near(o) && !(st.mazePath && y > 600)) { out.push(o); break; }
+    }
+  }
   for (let k = out.length - 1; k >= 0; k--) if (near(out[k])) out.splice(k, 1);
-  // no traps: rooms are blocks plus the helpful geometry (bounce bars, pad mazes, boost pads, vaults)
-  const helpful = (o) => ['bouncer', 'deflector', 'ring', 'chest', 'switch', 'door'].includes(o.kind) || o.style === 'vault' || (o.kind === 'crate' && !o.style);
-  for (let k = out.length - 1; k >= 0; k--) if (!helpful(out[k])) out.splice(k, 1);
+  // traps: none in the first rooms, then a few more with every floor (elites get one extra)
+  st.trapCap = tutorial ? 0 : Math.min(4, (def.floor === 0 ? 0 : 1 + Math.floor(def.floor / 2)) + (def.type === 'elite' ? 1 : 0));
+  if (!st.trapCap) for (let k = out.length - 1; k >= 0; k--) if (!isHelpful(out[k])) out.splice(k, 1);
   for (const o of out) { o.maxHp = o.hp; o.flash = 0; o.hit = -1; }
   return out;
 }
@@ -1213,6 +1256,7 @@ function updateObstacles(st, dt) {
   for (const p of st.pads || []) if (p.amp) { const len = p.y1 - p.y0, c = p.base + Math.sin(st.trapT * p.spd + p.ph) * p.amp; p.y0 = c - len / 2; p.y1 = c + len / 2; }
   for (const o of st.obstacles) {
     if (o.kind === 'spinner') o.ang += o.spd * dt;
+    if (o.kind === 'saw') o.spin += dt * 9;
     if (o.slideBx !== undefined) o.x = clamp(o.slideBx + Math.sin(st.trapT * 0.9 + o.slidePh) * 80, LANE_L + o.w / 2, LANE_R - o.w / 2);
   }
   const R = st.R;
@@ -1265,8 +1309,10 @@ function playerObstacles(st, u, dt) {
         const e1 = (pxx - o.x) * o.nx + (pyy - o.y) * o.ny, e2 = (u.x - o.x) * o.nx + (u.y - o.y) * o.ny;
         if ((e1 > 0) === (e2 > 0) && Math.abs(e2) > u.r) continue;
         u.mzSent = true;
+        if (!mazeRoll(st)) continue;
         const b = copySoldier(st, u, u.x, u.y);
         if (!b) continue;
+        st.mazeMade = (st.mazeMade || 0) + 1;
         b.vx = b.vx0 = u.vx; b.vy = u.vy; b.rev = u.rev; b.sp = u.sp; b.mzSent = true; b.splits = u.splits; b.golden = u.golden; b.poison = u.poison; b.pierce = u.pierce;
         const side1 = e1 >= 0 ? 1 : -1, vn1 = b.vx * o.nx + b.vy * o.ny;
         const rvx = b.vx - 2 * vn1 * o.nx, rvy = b.vy - 2 * vn1 * o.ny;
@@ -1333,6 +1379,10 @@ function playerObstacles(st, u, dt) {
       if (dd < 120 && !u.champ) { u.vx += (ddx / dd) * 380 * dt; if (ddy > 0 !== !!u.rev && dd < 60) u.rev = ddy > 0; }
       continue;
     }
+    if (o.kind === 'saw') {
+      if (!u.champ && !u.pure && Math.hypot(u.x - o.x, u.y - o.y) < o.r + u.r * 0.6) { o.flash = 1; u.dead = true; st.pDeaths.push([u, 'silent']); ev(st, { t: 'pop', x: u.x, y: u.y }); return true; }
+      continue;
+    }
     if (o.kind === 'tar' || o.kind === 'spikes') {
       if (Math.abs(u.x - o.x) < o.w / 2 && Math.abs(u.y - o.y) < o.h / 2) {
         if (o.kind === 'tar') { u.x -= u.vx * dt * 0.6; u.y -= u.vy * dt * 0.6; }
@@ -1377,7 +1427,7 @@ function playerObstacles(st, u, dt) {
       if (u.dead) return true;
       continue;
     }
-    if (!u.pure && (o.kind === 'bouncer' || (o.kind === 'wall' && o.style !== 'vault'))) {
+    if (!u.pure && (o.kind === 'bouncer' || (o.kind === 'wall' && o.style !== 'vault' && o.style !== 'barrier'))) {
       // one-way platform: balls fly up through it, and bounce only when they land on its top
       if (!u.rev || h[1] > -0.3) continue;
       u.y = o.y - o.h / 2 - u.r - 0.5; u.rev = false; u.vx0 = u.vx; u.slide = undefined;
@@ -1409,7 +1459,7 @@ function playerObstacles(st, u, dt) {
 
 function enemyObstacles(st, e) {
   for (const o of st.obstacles) {
-    if (o.dead || o.kind === 'deflector' || o.kind === 'ring' || o.kind === 'bouncer' || o.kind === 'spinner' || o.kind === 'hole' || o.kind === 'lava' || o.kind === 'bumper' || o.kind === 'boost' || o.kind === 'tar' || o.kind === 'spikes' || o.kind === 'portal' || o.kind === 'switch' || (o.kind === 'door' && o.open)) continue;
+    if (o.dead || o.kind === 'deflector' || o.kind === 'ring' || o.kind === 'bouncer' || o.kind === 'spinner' || o.kind === 'hole' || o.kind === 'lava' || o.kind === 'bumper' || o.kind === 'boost' || o.kind === 'tar' || o.kind === 'spikes' || o.kind === 'saw' || o.kind === 'portal' || o.kind === 'switch' || (o.kind === 'door' && o.open)) continue;
     const h = o.kind === 'pylon' ? circleHit(o, e) : rectHit(o, e);
     if (!h) continue;
     e.x += h[0] * h[2]; e.y += h[1] * h[2];
@@ -1697,7 +1747,7 @@ export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
   const mult = def.type === 'boss' ? (def.floor === 0 ? 0.9 : def.floor === 1 ? 0.75 : 0.85) : def.type === 'elite' ? 0.75 : 1;
-  const fortHp = Math.round(def.type === 'boss' ? 42 * Math.pow(1.85, def.floor) : 68 * Math.pow(d, 2.05) * mult);
+  const fortHp = Math.round(def.type === 'boss' ? 42 * (def.floor ? 1.3 : 1.12) * Math.pow(1.85, def.floor) : 68 * Math.pow(d, 2.05) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -1750,14 +1800,15 @@ export function newStage(run) {
   }
   st.timeLimit = st.timeLeft = roomTime(def, run.stats) + (run.floorTime || 0);
   st.maxBalls = 0; st.blocksBroken = 0;
-  st.rowsLeft = def.type === 'boss' || (def.floor === 0 && def.room === 0) ? 0 : 1 + def.floor + (def.floor >= 4 ? 1 : 0) + Math.floor(def.room / 3) + (def.type === 'elite' ? 2 : 0);
+  st.rowsLeft = def.type === 'boss' || (def.floor === 0 && def.room === 0) ? 0 : 1 + def.floor + (def.floor >= 4 ? 1 : 0) + Math.floor(def.room / 3) + (def.type === 'elite' ? 3 : 0);
   st.creep = true; st.turnMode = false; st.turn = 0; st.advanced = 0; st.hurtTurns = 0; st.creepT = 0; st.intentT = INTENT_EVERY;
-  if (def.type === 'boss') { setupMachine(st); applyDefenses(st, BOSSES[def.boss].phases[0].enter || []); st.blocksTotal = 0; pickIntent(st); }
+  if (def.type === 'boss') { capTraps(st); setupMachine(st); applyDefenses(st, BOSSES[def.boss].phases[0].enter || []); st.blocksTotal = 0; pickIntent(st); }
   else {
     st.noFort = true; st.fort.w = 0; st.fort.hp = st.fort.maxHp = 1e9; st.topPad = makeTopPad(st);
     // the block field (top part) stays clear of old-style obstacles so every block can be reached
-    st.obstacles = st.obstacles.filter((o) => o.kind === 'portal' || o.kind === 'hole' || o.kind === 'spinner' || o.kind === 'ring' || o.kind === 'deflector' || o.y >= 600);
+    st.obstacles = st.obstacles.filter((o) => o.trap || o.kind === 'portal' || o.kind === 'hole' || o.kind === 'spinner' || o.kind === 'saw' || o.kind === 'ring' || o.kind === 'deflector' || o.y >= 600);
     for (const o of st.obstacles) if (o.kind === 'portal' && o.y < 600 && o.to) { o.x = Math.min(Math.max(o.x, 60), 480); }
+    capTraps(st);
     makeBlockField(st);
   }
   // floating pickups: shoot them to collect (costs the soldiers that hit them)
@@ -2420,6 +2471,7 @@ function applyDefenses(st, list) {
     if (k === 'mplates') buildPlates(st);
     if (k === 'row') { const cols = [...Array(BCOLS).keys()].sort(() => R() - 0.5).slice(0, 5 + f); for (const c of cols) { const x = BX0 + c * BCELL; if (!st.enemies.some((e) => !e.dead && Math.hypot(e.x - x, e.y - BY0) < 40)) mkBlock(st, pickBlockKind(st, R), x, BY0, hp * 0.9); } }
     if (k === 'eggs') { const n = 6, spd = 0.6 * (R() < 0.5 ? 1 : -1); for (let i = 0; i < n; i++) mkBlock(st, BOSSES[st.def.boss].machine.eggKind || 'stone', fx, 300, hp * 0.7, { egg: true, shape: 'circle', r: 15, orbit: { ang: (i / n) * Math.PI * 2, spd, rx: 165, ry: 60, cy: 290 } }); }
+    if (k === 'sweeper') st.obstacles.push({ kind: 'wall', style: 'barrier', x: W / 2, y: 455, w: 120, h: 22, bx: W / 2, range: 150, speed: 0.9 + 0.1 * f, phase: R() * 6.28, phasePiece: true, maxHp: 0, flash: 0, hit: -1, riseT: st.t });
     if (k === 'regen') st.regenAll = true;
     if (k === 'frenzy') st.bossSpeed = 1.6;
   }
@@ -2540,7 +2592,7 @@ function creep(st, dt) {
   if (st.rowsLeft > 0 && st.noFort && !st.enemies.some((e) => e.block && !e.dead)) {
     // cleared the whole field before the next row: a bonus, and the next row comes in straight away
     st.fieldClears = (st.fieldClears || 0) + 1;
-    const n = gainCoins(st.run, (1 + st.def.floor / 2) * s.coinMult);
+    const n = gainCoins(st.run, (5 + 2 * st.def.floor) * s.coinMult);
     st.coins += n;
     ev(st, { t: 'fieldClear', n, k: st.fieldClears });
     st.rowAcc = 0; spawnRow(st);
@@ -2548,7 +2600,7 @@ function creep(st, dt) {
   st.creepT = (st.creepT || 0) + dt;
   const grace = 3 + 4 * (s.graceTurns || 0) + (st.def.floor === 0 && st.def.room === 0 ? 4 : 0);
   if (st.creepT < grace || st.t < (st.timeFreezeUntil || 0)) return;
-  const dy = CREEP * s.stepMul * (st.def.boss ? 0.75 : 1) * (st.def.curses.includes('haste') ? 1.25 : 1) * dt;
+  const dy = CREEP * (1.06 + 0.07 * st.def.floor) * s.stepMul * (st.def.boss ? 0.75 : st.def.type === 'elite' ? 1.15 : 1) * (st.def.curses.includes('haste') ? 1.25 : 1) * dt;
   advanceBlocks(st, dy);
   if (st.rowsLeft > 0) { st.rowAcc = (st.rowAcc || 0) + dy; if (st.rowAcc >= ROW_H) { st.rowAcc -= ROW_H; spawnRow(st); } }
 }
@@ -2580,20 +2632,21 @@ export const INTENTS = {
   heal:    { label: 'HEAL', desc: 'Heals 6%', color: '#5CFF9D' },
   fortify: { label: 'FORTIFY', desc: 'Blocks +40% HP', color: '#C9D0DC' },
   shuffle: { label: 'SHUFFLE', desc: 'Blocks teleport', color: '#C38BFF' },
+  barrage: { label: 'BARRAGE', desc: 'Drops blocks into the middle of the field', color: '#FF7A2E' },
 };
 const BOSS_INTENTS = {
-  gatekeeper: ['summon', 'fortify', 'slam'],
+  gatekeeper: ['summon', 'fortify', 'slam', 'barrage'],
   broodmother: ['summon', 'heal', 'summon', 'slam'],
   twins: ['guard', 'summon', 'slam'],
   warden: ['guard', 'fortify', 'slam', 'summon'],
-  pyre: ['summon', 'slam', 'heal'],
+  pyre: ['summon', 'barrage', 'slam', 'heal'],
   frostking: ['fortify', 'summon', 'guard'],
-  stormidol: ['summon', 'guard', 'slam', 'shuffle'],
+  stormidol: ['summon', 'guard', 'barrage', 'slam', 'shuffle'],
   shade: ['shuffle', 'summon', 'heal', 'slam'],
-  colossus: ['fortify', 'slam', 'heal', 'summon'],
-  siege: ['slam', 'summon', 'fortify', 'guard'],
+  colossus: ['fortify', 'slam', 'barrage', 'heal', 'summon'],
+  siege: ['slam', 'barrage', 'summon', 'fortify', 'guard'],
   hive: ['summon', 'heal', 'summon', 'slam'],
-  heart: ['summon', 'slam', 'heal', 'fortify', 'shuffle'],
+  heart: ['summon', 'slam', 'barrage', 'heal', 'fortify', 'shuffle'],
 };
 const SUMMON_KIND = { pyre: 'magma', frostking: 'ice', stormidol: 'charged', shade: 'shift', broodmother: 'splitter', colossus: 'armor', warden: 'armor', siege: 'armor', hive: 'regrow', heart: 'absorber' };
 export function pickIntent(st) {
@@ -2620,6 +2673,15 @@ function doIntent(st, k) {
       mkBlock(st, kind, x, y, hp * BLOCKS[kind].hpMul);
       made++;
     }
+  } else if (k === 'barrage') {
+    // lobs a few blocks deep into the field, well below the top rows
+    const n = 3 + st.phase + (f >= 3 ? 1 : 0);
+    for (let k2 = 0, tries = 0; k2 < n && tries < 30; tries++) {
+      const x = BX0 + Math.floor(R() * BCOLS) * BCELL, y = BY0 + (2 + Math.floor(R() * 4)) * ROW_H;
+      if (y > DANGER_Y - 120 || !fitsLane(st, x, y, BLOCK_R * 1.42) || st.enemies.some((e) => !e.dead && Math.hypot(e.x - x, e.y - y) < 40)) continue;
+      const b = mkBlock(st, R() < 0.3 ? 'explosive' : 'stone', x, y, hp); b.dropT = st.t; k2++;
+    }
+    ev(st, { t: 'slam' });
   } else if (k === 'slam') { ev(st, { t: 'slam' }); advanceBlocks(st, TURN_STEP * 2); }
   else if (k === 'guard') st.bossGuard = st.run.stats.anchor ? 1 : 0.6;
   else if (k === 'heal' && !st.run.stats.anchor && (st.heals = (st.heals || 0) + 1) <= 2) { const h = Math.round(fort.maxHp * 0.06); fort.hp = Math.min(fort.maxHp, fort.hp + h); ev(st, { t: 'bossHeal', n: h }); }
@@ -2641,7 +2703,7 @@ function bossTurn(st) {
   pickIntent(st);
   // a long fight turns into a race: the boss starts slamming every move
   if (st.t > 90) st.intent = 'slam';
-  st.intentT = Math.max(4, ((st.machine && st.machine.def.every) || INTENT_EVERY) - st.phase);
+  st.intentT = Math.max(3.5, ((st.machine && st.machine.def.every) || INTENT_EVERY) - (st.def.floor ? 1.3 : 1) * st.phase);
 }
 
 // ---------------- boss machines ----------------
@@ -3225,7 +3287,7 @@ export function blockDamage(st, u, e) {
   if (st.t < (e.slowUntil || 0) || st.t < (e.freezeUntil || 0)) dmg += s.brittle;
   if (s.iceLine && e.y > 450) dmg += 1;
   if (s.midasTouch) dmg *= 1 + 0.08 * Math.floor(st.run.coins / 50);
-  if (s.bigBall && !u.mini) dmg += s.bigBall;
+  if (s.bigBall > 0 && !u.mini) dmg += s.bigBall;   // smaller balls (Pea Shooter) shrink, but lose no extra damage
   if (s.lastBreath && st.run.coreHp <= 1) dmg *= 2;
   return Math.max(0.2, dmg);
 }

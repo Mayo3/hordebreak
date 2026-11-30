@@ -1,10 +1,10 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
-  W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
+  W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, rawFloorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, roomCoins, rewardCoins, doorPayout, gainCoins,
   INTENTS, SIGNATURE, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS, forceArena } from './sim.js';
-import { CANNONS, CANNON_BY_ID, ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
+import { CANNONS, CANNON_BY_ID, ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS, ITEM_NEEDS, ELEMENT_OF } from './items.js';
 import { draw, FX, VIEW, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
-import { initAudio, sfx, setMuted, isMuted, music, setSoundFloor } from './audio.js';
+import { initAudio, sfx, setMuted, setVolumes, music, setSoundFloor } from './audio.js';
 import { loadAssets } from './assets.js';
 import { chunkySvg, tileIcon } from './icons.js';
 
@@ -21,7 +21,11 @@ const save = (() => {
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } };
 const markSeen = (ids) => { let ch = false; for (const id of ids) if (!save.seen.includes(id)) { save.seen.push(id); ch = true; } if (ch) persist(); };
 const isUnlocked = (id) => !LOCKED_AT_START.includes(id) || save.unlocked.includes(id);
-setMuted(save.muted);
+// volumes (0-100); an old "sound off" save starts with both at 0
+if (save.musicVol === undefined) { save.musicVol = save.muted ? 0 : 100; save.sfxVol = save.muted ? 0 : 100; }
+save.muted = false;
+setMuted(false);
+setVolumes(save.musicVol / 100, save.sfxVol / 100);
 
 // ---------- layout ----------
 let scale = 1;
@@ -126,11 +130,6 @@ function titleScreen() {
   music.play('title');
   $('frame').style.background = '';
   hud(false);
-  const stats = [];
-  if (save.runs) stats.push(`<span>BEST ${(save.bestScore || 0).toLocaleString()}</span>`, `<span>FLOOR ${save.best}</span>`);
-  if (save.daily && save.daily.date === new Date().toISOString().slice(0, 10)) stats.push(`<span>TODAY ${save.daily.score.toLocaleString()}</span>`);
-  stats.push(`<span>FLOORS ${save.floorsUnlocked}/${FLOORS.length}</span>`, `<span>ITEMS ${ITEMS.filter((i) => isUnlocked(i.id)).length}/${ITEMS.length}</span>`);
-  $('titleStats').innerHTML = stats.join('');
   $('continueBtn').style.display = save.current ? '' : 'none';
   show('titleScreen');
 }
@@ -145,9 +144,49 @@ for (const id of ['fxBtn', 'fxBtn2']) { const b = $(id); if (b) b.onclick = () =
 // phones and tablets start on LOW
 if (save.lowFx === undefined) save.lowFx = (navigator.maxTouchPoints || 0) > 0 && !matchMedia('(pointer: fine)').matches;
 syncFx();
-const syncSound = () => { for (const b of [$('soundBtn'), $('soundBtn2')]) b.textContent = 'SOUND: ' + (isMuted() ? 'OFF' : 'ON'); };
-for (const b of [$('soundBtn'), $('soundBtn2')]) b.onclick = () => { setMuted(!isMuted()); save.muted = isMuted(); persist(); syncSound(); };
+// volume sliders: the same pair on the title and pause screens
+const syncSound = () => {
+  for (const [cls, v] of [['music', save.musicVol], ['sfx', save.sfxVol]]) {
+    for (const el of document.querySelectorAll('.vol-' + cls)) { el.value = v; el.style.setProperty('--v', v + '%'); }
+    for (const el of document.querySelectorAll('.vol-' + cls + '-n')) el.textContent = v;
+  }
+};
+for (const cls of ['music', 'sfx']) for (const el of document.querySelectorAll('.vol-' + cls)) {
+  el.addEventListener('pointerdown', (e) => { e.stopPropagation(); initAudio(); });
+  el.addEventListener('input', () => {
+    save[cls + 'Vol'] = +el.value;
+    setVolumes(save.musicVol / 100, save.sfxVol / 100);
+    syncSound();
+  });
+  el.addEventListener('change', () => { persist(); if (cls === 'sfx') sfx.click(); });
+}
 syncSound();
+
+// ---------- stats ----------
+function statsScreen() {
+  mode = 'codex';
+  const unlocked = ITEMS.filter((i) => isUnlocked(i.id)).length;
+  const today = save.daily && save.daily.date === new Date().toISOString().slice(0, 10) ? save.daily.score.toLocaleString() : '-';
+  const tile = (label, value, wide) => `<div${wide ? ' class="wide"' : ''}><small>${label}</small><b>${value}</b></div>`;
+  $('statsGrid').innerHTML = [
+    tile('Best score', (save.bestScore || 0).toLocaleString(), true),
+    tile('Deepest floor', save.best || 0),
+    tile("Today's daily", today),
+    tile('Runs', save.runs || 0),
+    tile('Wins', save.wins || 0),
+    tile('Losses', save.losses || 0),
+    tile('Bosses beaten', save.bosses || 0),
+    tile('Blocks destroyed', (save.kills || 0).toLocaleString()),
+    tile('Items bought', save.shopBuys || 0),
+    tile('Floors unlocked', `${save.floorsUnlocked}/${FLOORS.length}`),
+    tile('Items unlocked', `${unlocked}/${ITEMS.length}`),
+    tile('Synergies found', `${(save.synergies || []).length}/${SYNERGIES.length}`),
+    tile('Items discovered', `${(save.seen || []).length}/${ITEMS.length}`),
+  ].join('');
+  show('statsScreen');
+}
+$('statsBtn').onclick = statsScreen;
+$('statsBack').onclick = () => titleScreen();
 
 $('playBtn').onclick = () => startRun('normal');
 $('dailyBtn').onclick = () => startRun('daily', dailySeed());
@@ -183,6 +222,7 @@ function openHelp(from) {
     <p>Some rooms have a chain of gold pads with rings. Aim along the maze line until the pads light up and say <b>MAZE!</b>: a copy of each ball runs the maze, doubling at every ring, and bursts out across the field. Your own shot still flies straight on. Special rings add fire, ice or lightning, triple balls, or pay coins.</p>
     <h3>Blocks</h3>
     <p>Blocks come in different shapes. Squares bounce balls straight back, circles deflect them smoothly, and diamonds and triangles throw them off to the side.</p>
+    <p><b>Damage:</b> every ball hit does 1 damage to start with. Items change that: some add damage, and a few trade damage away (Hair Trigger, Scattergun, Overcharge...). A hit can then do less than 1, such as 0.7, and the number on a block is rounded up: 13 takes a hit and shows 13 still (it is really 12.3). The hit counted; the number catches up on the next one.</p>
     ${blocks}
     <h3>Bosses</h3>
     <p>The last room of every floor is a boss. Hit the boss itself to bring its health down. Above the field it shows its <b>next move</b> and a countdown: summoning a row, slamming the blocks down, guarding (half damage), healing, fortifying its blocks or shuffling them. At two thirds and one third of its health it changes form and builds new defences.</p>
@@ -380,7 +420,8 @@ function openMap(skipIntro) {
   $('frame').style.background = `radial-gradient(circle at 50% 30%, ${T.outA}, ${T.tint} 60%, #0E1030)`;
   $('floorTrack').innerHTML = FLOORS.map((_, i) => `<span class="${i < run.floor ? 'done' : i === run.floor ? 'cur' : i >= run.floorsMax ? 'locked' : ''}"></span>`).join('');
   $('mapStepLabel').innerHTML = run.room >= STEPS - 1 ? 'NEXT: <b>BOSS FIGHT</b>' : `ROOM <b>${run.room + 1}</b> OF ${STEPS}` + (run.side ? ' · side room done' : '');
-  $('mapCurses').innerHTML = floorCurses(run).map((c) => `<span class="curse-chip">${CURSE_ICON[c]} ${CURSES[c].name}</span>`).join('');
+  const live = floorCurses(run);
+  $('mapCurses').innerHTML = rawFloorCurses(run).map((c) => live.includes(c) ? `<span class="curse-chip">${CURSE_ICON[c]} ${CURSES[c].name}</span>` : `<span class="curse-chip warded">${CURSE_ICON[c]} <s>${CURSES[c].name}</s> WARDED</span>`).join('');
   $('mapSteps').innerHTML = Array.from({ length: STEPS }, (_, i) => `<i class="${i === STEPS - 1 ? 'boss ' : ''}${i < run.room ? 'done' : i === run.room ? 'cur' : ''}">${i < run.room ? '✓' : i === STEPS - 1 ? '♛' : i + 1}</i>`).join('');
   if (selDoor >= (run.doors || []).length) selDoor = 0;
   renderDoors();
@@ -395,7 +436,7 @@ function openMap(skipIntro) {
 }
 
 const DOOR_INFO = {
-  battle: ['Battle', ''], elite: ['Elite', 'Tougher fort'], boss: ['Boss', ''], treasure: ['Treasure', 'Free item'],
+  battle: ['Battle', ''], elite: ['Elite', 'Risky · better loot'], boss: ['Boss', ''], treasure: ['Treasure', 'Free item'],
   shop: ['Shop', 'Buy & repair'], puzzle: ['Puzzle', 'No enemies'], locked: ['Locked Vault', 'Needs a key · better items'],
 };
 let selDoor = 0;
@@ -413,8 +454,9 @@ function renderDoors() {
     const name = blind ? '???' : d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : DOOR_INFO[d.type][0];
     const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.cross ? ({ shop: 'Buy items, keys, hearts', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : DOOR_INFO[d.type][1];
     if (blind) b.classList.add('blind');
+    const payout = doorPayout(run, d);
     b.innerHTML = `<div class="dbig">${blind ? BLIND_ICON : NODE_ICON[d.type] || ''}</div>`
-      + `<div class="dt ${d.type}">${name}</div>` + (d.reward && !blind ? `<div class="dr">Reward: ${REWARDS[d.reward]}</div>` : '') + (sub && !blind ? `<div class="dr" style="background:rgba(255,255,255,.08);color:#fff">${sub}</div>` : '');
+      + `<div class="dt ${d.type}">${name}</div>` + (payout && !blind ? `<div class="dr">${payout}</div>` : '') + (sub && !blind ? `<div class="dr" style="background:rgba(255,255,255,.08);color:#fff">${sub}</div>` : '');
     b.onclick = () => {
       if (noKey) { toast('<div class="t-k">LOCKED VAULT</div><div class="t-t">YOU NEED A KEY</div><div class="t-d">Keys come from battle rewards, crates, pickups and the shop.</div>', 1800); nope(b); return; }
       selDoor = i; enterRoom();
@@ -513,11 +555,11 @@ function roomWon() {
   let rwText = '';
   pendingDraft = null;
   if (def.type !== 'boss' && rw) {
-    if (rw === 'coins') { const n = 4 + 2 * run.floor; gainCoins(run, n); rwText = `+${n} COINS`; }
+    if (rw === 'coins') { const n = rewardCoins(run.floor); gainCoins(run, n); rwText = `+${n} COINS`; }
     else if (rw === 'key') { run.keys = (run.keys || 0) + 1; rwText = '+1 KEY'; }
     else if (rw === 'clover') { run.luck = (run.luck || 0) + 1; rwText = '+1 LUCK'; }
     else if (rw === 'shard') { const k = ['dmg', 'rate'][Math.floor(Math.random() * 2)]; run.bonus[k] += SHARDS[k].add; recalc(run); rwText = SHARDS[k].label; }
-    else if (rw === 'item') pendingDraft = 'chest';
+    else if (rw === 'item') pendingDraft = def.type === 'elite' ? 'elite' : 'chest';
     else if (rw === 'randitem') {
       // puzzle reward: a random item, no choice
       const opts = draftOptions(run, 'treasure', 1);
@@ -797,8 +839,8 @@ function openDraft(kind) {
   const opts = draftOptions(run, kind);
   markSeen(opts);
   $('draftTitle').textContent = kind === 'ability' ? 'CHOOSE YOUR START' : 'CHOOSE AN ITEM';
-  $('draftKicker').textContent = kind === 'ability' ? 'START OF THE RUN' : kind === 'locked' ? 'LOCKED VAULT' : kind === 'boss' ? 'BOSS REWARD' : kind === 'rune' ? 'RUNE REWARD' : kind === 'chest' ? (run.cur && run.cur.reward === 'item' && !pendingChests ? 'ROOM REWARD' : 'CHEST OPENED') : 'TREASURE ROOM';
-  $('draftKicker').className = 'screen-kicker ' + (kind === 'boss' ? 'boss' : '');
+  $('draftKicker').textContent = kind === 'ability' ? 'START OF THE RUN' : kind === 'locked' ? 'LOCKED VAULT' : kind === 'boss' ? 'BOSS REWARD' : kind === 'elite' ? 'ELITE REWARD' : kind === 'rune' ? 'RUNE REWARD' : kind === 'chest' ? (run.cur && run.cur.reward === 'item' && !pendingChests ? 'ROOM REWARD' : 'CHEST OPENED') : 'TREASURE ROOM';
+  $('draftKicker').className = 'screen-kicker ' + (kind === 'boss' || kind === 'elite' ? 'boss' : '');
   const box = $('cards');
   box.innerHTML = '';
   opts.forEach((id, i) => {
@@ -839,7 +881,7 @@ function pickItem(id, el) {
     if (fresh.length) announceSets(fresh);
     announceSyns();
     checkUnlocks();
-    const next = draftKind === 'ability' ? openMap : draftKind === 'chest' || draftKind === 'rune' ? afterRoom : finishRoom;
+    const next = draftKind === 'ability' ? openMap : draftKind === 'chest' || draftKind === 'elite' || draftKind === 'rune' ? afterRoom : finishRoom;
     if (ITEM_BY_ID[id].rune) openBoard(next, id);
     else next();
   }, 620);
@@ -1021,7 +1063,7 @@ function openCodex() {
     b.innerHTML = seen ? iconSvg(it, 48) : unlocked ? '?' : LOCK_ICON;
     b.onclick = () => {
       $('codexDetail').innerHTML = seen
-        ? `${it.name} ${it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name}</span>`).join(' ')}<small>${it.desc}</small>`
+        ? `${it.name} ${it.tags.map((t) => `<span class="chip" style="background:${TAGS[t].color}">${TAGS[t].name}</span>`).join(' ')}<small>${it.desc}${ITEM_NEEDS[it.id] ? ` <i>(offered once you have ${ELEMENT_OF[ITEM_NEEDS[it.id]]})</i>` : ''}</small>`
         : unlocked ? 'Undiscovered<small>Find this item in a run to learn what it does.</small>'
           : `Locked<small>${UNLOCK_HINT[it.id]}</small>`;
     };
@@ -1075,7 +1117,7 @@ function handleEventList(s, live) {
     try { switch (e.t) {
       case 'shot': if (live) sfx.shot(); fx.burst(e.x, e.y - 10, C.mint, 2, 80, 3, 0.25); break;
       case 'gate': if (live) sfx.gate(); if (Math.random() < 0.35) fx.burst(e.x, e.y, e.div ? C.coral : C.blue, 2, 90, 3, 0.3); break;
-      case 'pdie': fx.burst(e.x, e.y, e.burn ? C.fire : e.frost ? C.ice : C.mint, 4, 110, 3.5, 0.4); if (live) sfx.pop(); break;
+      case 'pdie': fx.burst(e.x, e.y, e.burn ? C.fire : e.frost ? C.ice : C.mint, 4, 110, 3.5, 0.4); break;   // silent: balls fade all the time
       case 'edie': if (e.block) { const [b1, b2] = blockColors(e.block); fx.chunks(e.x, e.y, b1, b2, e.cause === 'end' ? 5 : 7); fx.burst(e.x, e.y, '#FFFFFF', 3, 140, 3, 0.25); if (live) sfx.pop(e.block); break; }
         fx.burst(e.x, e.y, e.type === 'warded' ? C.storm : C.coral, e.cause === 'end' ? 8 : 5, e.cause === 'end' ? 240 : 120, 4, 0.45); if (live) sfx.pop(); break;
       case 'clash': if (live) sfx.clash(); break;

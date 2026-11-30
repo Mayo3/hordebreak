@@ -51,7 +51,6 @@
     <section class="screen" id="titleScreen">
       <div class="logo"><span class="l1">BLOCKFALL</span><span class="l2">DEPTHS</span></div>
       <div class="tagline">Multiply. Synergize. Break the fort.</div>
-      <div class="title-stats" id="titleStats"></div>
       <div class="menu">
         <button class="btn btn-green" id="continueBtn">CONTINUE RUN</button>
         <button class="btn btn-gold big" id="playBtn">PLAY</button>
@@ -60,8 +59,14 @@
           <button class="btn btn-blue" id="seedBtn">SEED</button>
           <button class="btn btn-blue" id="codexBtn">CODEX</button>
         </div>
-        <button class="btn btn-blue" id="helpBtn">HOW TO PLAY</button>
-        <button class="btn btn-ghost" id="soundBtn">SOUND: ON</button>
+        <div class="row">
+          <button class="btn btn-blue" id="statsBtn">STATS</button>
+          <button class="btn btn-blue" id="helpBtn">HOW TO PLAY</button>
+        </div>
+        <div class="volume">
+          <label><span>MUSIC</span><input type="range" min="0" max="100" step="5" class="vol-music"><b class="vol-music-n">100</b></label>
+          <label><span>SOUNDS</span><input type="range" min="0" max="100" step="5" class="vol-sfx"><b class="vol-sfx-n">100</b></label>
+        </div>
         <button class="btn btn-ghost" id="fxBtn">EFFECTS: HIGH</button>
       </div>
     </section>
@@ -150,13 +155,23 @@
       <div class="sets-panel" id="pauseSets"></div>
       <div class="menu">
         <button class="btn btn-green big" id="resumeBtn">RESUME</button>
+        <div class="volume">
+          <label><span>MUSIC</span><input type="range" min="0" max="100" step="5" class="vol-music"><b class="vol-music-n">100</b></label>
+          <label><span>SOUNDS</span><input type="range" min="0" max="100" step="5" class="vol-sfx"><b class="vol-sfx-n">100</b></label>
+        </div>
         <div class="row">
-          <button class="btn btn-blue" id="soundBtn2">SOUND: ON</button>
           <button class="btn btn-blue" id="fxBtn2">EFFECTS: HIGH</button>
           <button class="btn btn-red" id="quitBtn">QUIT RUN</button>
         </div>
         <button class="btn btn-ghost" id="helpBtn2">HOW TO PLAY</button>
       </div>
+    </section>
+
+    <!-- stats -->
+    <section class="screen" id="statsScreen">
+      <h2 class="screen-title">STATS</h2>
+      <div class="stats-grid" id="statsGrid"></div>
+      <div class="menu"><button class="btn btn-gold" id="statsBack">BACK</button></div>
     </section>
 
     <!-- how to play -->

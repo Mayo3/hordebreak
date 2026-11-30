@@ -112,8 +112,23 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .logo .l1 { color: var(--mint); font-size: 78px; } .logo .l2 { color: var(--gold); font-size: 104px; }
 .screen.show .logo { animation: logoIn .9s var(--ease-back) both; }
 .tagline { font-size: 22px; margin-bottom: 18px; text-shadow: 0 3px 0 var(--navy); }
-.title-stats { font-size: 16px; opacity: .85; margin-bottom: 22px; display: flex; gap: 10px; }
-.title-stats span { background: rgba(20, 22, 70, .6); padding: 6px 12px; border-radius: 12px; }
+/* volume sliders (title and pause) */
+.volume { display: flex; flex-direction: column; gap: 6px; width: min(100%, 340px); padding: 10px 16px; border-radius: 16px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .2); }
+.volume label { display: flex; align-items: center; gap: 12px; font-size: 16px; }
+.volume label span { width: 72px; text-align: left; opacity: .9; }
+.volume label b { width: 34px; text-align: right; font-weight: normal; opacity: .8; }
+.volume input { flex: 1; height: 28px; margin: 0; -webkit-appearance: none; appearance: none; background: none; touch-action: none; }
+.volume input::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--mint) var(--v, 100%), rgba(20, 22, 70, .7) var(--v, 100%)); box-shadow: 0 0 0 2px var(--navy); }
+.volume input::-moz-range-track { height: 10px; border-radius: 5px; background: rgba(20, 22, 70, .7); box-shadow: 0 0 0 2px var(--navy); }
+.volume input::-moz-range-progress { height: 10px; border-radius: 5px; background: var(--mint); }
+.volume input::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -7px; border-radius: 50%; background: #fff; border: 3px solid var(--navy); box-shadow: 0 3px 0 rgba(0, 0, 0, .25); }
+.volume input::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid var(--navy); }
+/* stats screen */
+.stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 420px; margin: 8px 0 18px; overflow-y: auto; min-height: 0; }
+.stats-grid div { background: rgba(20, 22, 70, .6); border-radius: 14px; padding: 10px 12px; text-align: left; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .25); }
+.stats-grid small { display: block; font: 700 12px/1.2 system-ui, sans-serif; letter-spacing: .04em; opacity: .7; text-transform: uppercase; }
+.stats-grid b { display: block; font-size: 24px; font-weight: normal; margin-top: 2px; }
+.stats-grid .wide { grid-column: 1 / -1; }
 .menu { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
 .row { display: flex; gap: 12px; justify-content: center; }
 
@@ -419,6 +434,8 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 .step-label { font-size: 15px; opacity: .85; margin: -6px 0 8px; letter-spacing: .1em; }
 .curse-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-bottom: 8px; }
 .curse-chip { font-size: 12px; padding: 4px 10px; border-radius: 10px; background: rgba(160,30,100,.7); box-shadow: inset 0 0 0 1px rgba(255,140,200,.6); }
+.curse-chip.warded { background: rgba(40,140,120,.6); box-shadow: inset 0 0 0 1px rgba(140,255,220,.6); opacity: .9; }
+.curse-chip.warded s { opacity: .7; }
 .door.blind .dt { color: #C9A8FF; }
 
 .card.mini .nm { font-size: 17px; } .card.mini .ds { font-size: 12px; }

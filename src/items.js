@@ -239,14 +239,49 @@ export const ACTIVES = [
 // Hidden quality tier 0-4 (never shown). Rarity decides the base; pieces of a god synergy are one tier
 // higher, so god runs need luck with the better pools (bosses, vaults) instead of turning up every run.
 const GOD_PIECES = new Set();
+// Items that make extra balls out of splits, rings and bounces: the engine of every god build, so they sit in
+// the top tier (mostly boss and vault offers) instead of turning up in every treasure room.
+export const SPLIT_ITEMS = new Set(['hotglass', 'prism', 'jackpot', 'fork', 'multiball', 'springs', 'ricochet', 'mirrorshot',
+  'echochamber', 'bloodpact', 'pipefit', 'pressure', 'plumbing', 'cluster', 'lucky', 'gamblersdie']);
+
+// Boosters for an element are offered only once the run has a source of it (no "+1 fire damage" without fire balls).
+export const ELEMENT_OF = { fire: 'fire balls', frost: 'ice balls', storm: 'lightning', giant: 'Giant Balls' };
+export const ITEM_NEEDS = { hotter: 'fire', wildfire: 'fire', deepfreeze: 'frost', permafrost: 'frost',
+  voltage: 'storm', thunder: 'storm', chain: 'storm', chargepads: 'storm', oath: 'giant', bigbang: 'giant' };
+export function hasElement(s, el) {
+  if (el === 'fire') return s.burnChance > 0 || !!s.fireBall || !!s.hotBarrel || !!s.wallFire;
+  if (el === 'frost') return s.frostChance > 0 || !!s.iceBall || !!s.cryoBarrel || !!s.frostPads || !!s.coldSnap || !!s.frostPulse;
+  if (el === 'storm') return s.chargedChance > 0 || !!s.stormBall || s.zapOnDeath > 0 || !!s.teslaEvery || s.gateZap > 0 || !!s.wallZap;
+  if (el === 'giant') return !!s.titanEvery;
+  return true;
+}
+export function itemAllowed(it, s) { const el = ITEM_NEEDS[it.id]; return !el || !s || hasElement(s, el); }
 export function itemQuality(it) {
   if (it.quality !== undefined) return it.quality;
   if (!GOD_PIECES.size) for (const sy of SYNERGIES) if (sy.god) for (const g of sy.needs) for (const id of g.any) GOD_PIECES.add(id);
   let q = { common: 1, uncommon: 2, rare: 3 }[it.rarity] ?? 1;
   if (it.cons && q > 0) q -= 1;            // items with a downside sit one tier lower
+  if (SPLIT_ITEMS.has(it.id)) q = 4;        // items that multiply balls are the rarest tier
   void GOD_PIECES;
   it.quality = Math.max(0, Math.min(4, q));
   return it.quality;
+}
+
+// ---- curse wards: each cancels a curse for the rest of the run ----
+ITEMS.push(
+  { id: 'lantern', name: "Miner's Lantern", rarity: 'common', tags: [], curse: 'darkness', desc: 'Curse of Darkness has no effect on you.', apply: (s) => { s.wardCurses.push('darkness'); } },
+  { id: 'compass', name: 'Old Compass', rarity: 'common', tags: [], curse: 'maze', desc: 'Curse of the Maze has no effect on you.', apply: (s) => { s.wardCurses.push('maze'); } },
+  { id: 'stillcharm', name: 'Still Charm', rarity: 'common', tags: [], curse: 'haste', desc: 'Curse of Haste has no effect on you.', apply: (s) => { s.wardCurses.push('haste'); } },
+  { id: 'thirdeye', name: 'Third Eye', rarity: 'common', tags: [], curse: 'blind', desc: 'Curse of the Blind has no effect on you.', apply: (s) => { s.wardCurses.push('blind'); } },
+  { id: 'holywater', name: 'Holy Water', rarity: 'rare', tags: [], curse: 'all', desc: 'No curse has any effect on you.', apply: (s) => { s.wardAll = true; } },
+);
+// a ward is offered only while a curse it blocks still lies ahead (this floor or a later one) and is not warded yet
+export function wardUseful(it, run) {
+  if (!it.curse) return true;
+  const s = run.stats || {};
+  if (s.wardAll) return false;
+  const ahead = (run.curses || []).slice(run.floor, run.floorsMax || undefined).flat().filter((c) => !(s.wardCurses || []).includes(c));
+  return it.curse === 'all' ? new Set(ahead).size >= 2 : ahead.includes(it.curse);
 }
 
 // runes are kept here so runs saved before the change still load
@@ -266,7 +301,7 @@ export function baseStats() {
     frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
     luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
     zapDmg: 2, floorBounces: 0, springs: false, life: 7, brittle: 1, extraBars: 0, twinPads: false, skyPad: 1, frostPads: false, chargePads: false, boostPads: false, goldPads: false, slideBars: false, growBars: false, freshBounce: 0, perpetual: false, longBarrel: false, scatterEvery: 0, spinUp: false, magazineEvery: 0, hotBarrel: false, cryoBarrel: false, fireBall: false, iceBall: false, stormBall: false, spectral: 0, poisonBall: false, bigBall: 0, barWidth: 1, cluster: false, comet: false, phantom: false, toxic: false, timeBonus: 0, timeMult: 1, crack: 1, blockDmg: 0, wreck: false, shrapnel: false, timeThief: false, overclock: false, recycle: 0, cap: 320, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
-    stepMul: 1, volleyBonus: 0, sight: 0, wobble: 0, frenzy: 0, lastBreath: false, bonusHearts: 0, graceTurns: 0, mazeFirst: 0, mazeBoost: 0, extraMaze: 0, mazeRings: 0, mazeAll: 0, mazeRuns: 1,
+    stepMul: 1, volleyBonus: 0, sight: 0, wobble: 0, frenzy: 0, lastBreath: false, bonusHearts: 0, graceTurns: 0, mazeFirst: 0, mazeBoost: 0, extraMaze: 0, mazeRings: 0, mazeAll: 0, mazeRuns: 1, wardCurses: [], wardAll: false,
   };
 }
 
@@ -394,6 +429,11 @@ export function computeStats(itemIds, active, cannon) {
 
 // ---- icons: 48x48 SVG drawn in white on a tag-coloured tile ----
 const G = {
+  lantern: '<path d="M18 10h12M20 10v-3h8v3" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/><rect x="14" y="12" width="20" height="26" rx="5" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M24 20c4 4 4 8 0 12c-4-4-4-8 0-12z" fill="#FFC83D"/><path d="M16 42h16" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>',
+  compass: '<circle cx="24" cy="24" r="17" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M24 10l5 14h-10z" fill="#FF5A6A"/><path d="M24 38l-5-14h10z" fill="#fff"/><circle cx="24" cy="24" r="2.5" fill="#1D2147"/>',
+  stillcharm: '<path d="M14 8h20M14 40h20" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M16 8c0 10 8 12 8 16s-8 6-8 16M32 8c0 10-8 12-8 16s8 6 8 16" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M19 36h10l-5-6z" fill="#FFC83D"/><path d="M8 24h4M36 24h4" stroke="#FF5A6A" stroke-width="3.5" stroke-linecap="round"/>',
+  thirdeye: '<path d="M6 24c8-10 28-10 36 0c-8 10-28 10-36 0z" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/><circle cx="24" cy="24" r="6" fill="#B57CFF"/><circle cx="24" cy="24" r="2.5" fill="#1D2147"/><path d="M24 6v5M13 9l3 4M35 9l-3 4" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
+  holywater: '<path d="M20 6h8v8l8 10v14a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V24l8-10z" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/><path d="M15 28h18v9a2 2 0 0 1-2 2H17a2 2 0 0 1-2-2z" fill="#4CC3FF"/><path d="M24 17v8M20 21h8" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
   choke: '<path d="M8 20h14l18-10v28L22 28H8z" fill="#fff"/><circle cx="42" cy="12" r="3" fill="#fff"/><circle cx="44" cy="24" r="3" fill="#fff"/><circle cx="42" cy="36" r="3" fill="#fff"/>',
   loosebarrel: '<rect x="8" y="18" width="26" height="12" rx="5" fill="#fff" transform="rotate(-10 21 24)"/><path d="M36 14c4 4 4 16 0 20M41 10c6 6 6 22 0 28" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>',
   hairtrigger: '<path d="M10 30h20l6-10h6" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M20 30c0 8 4 10 8 10" stroke="#fff" stroke-width="3.5" fill="none"/><path d="M30 6l-6 10h6l-4 8" stroke="#fff" stroke-width="3" fill="none"/>',

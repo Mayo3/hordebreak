@@ -82,7 +82,7 @@ function playRun(policy, seed, pool) {
       const rw = run.cur && run.cur.reward;
       if (rw === 'key') run.keys++;
       if (rw === 'coins') gainCoins(run, 4 + 2 * run.floor);
-      if (rw === 'item') { const pick = choose(run, draftOptions(run, 'chest'), policy); if (pick) addItem(run, pick); }
+      if (rw === 'item') { const pick = choose(run, draftOptions(run, type === 'elite' ? 'elite' : 'chest'), policy); if (pick) addItem(run, pick); }
       run.keysSeen = (run.keysSeen || 0) + Math.max(0, run.keys - keys0);
       run.coinsSeen = (run.coinsSeen || 0) + Math.max(0, run.coins - coins0);
       if (type === 'boss') {

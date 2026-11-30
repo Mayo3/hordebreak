@@ -3,6 +3,8 @@
 // Every effect is rate-limited so big crowds of balls stay pleasant.
 import { soundUrl, soundKeys, onAssets } from './assets.js';
 let ac = null, master = null, sfxBus = null, fileBus = null, musicBus = null, reverb = null, muted = false;
+// player volume (0..1) for music and for sound effects, each on its own gain stage
+let musicVol = 1, sfxVol = 1, musicVolNode = null, sfxVolNode = null;
 const last = {};
 const MASTER = 0.6;
 
@@ -15,17 +17,19 @@ export function initAudio() {
     comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2;
     master.connect(comp); comp.connect(ac.destination);
     // effects go through a gentle low-pass so nothing gets shrill
+    sfxVolNode = ac.createGain(); sfxVolNode.gain.value = curve(sfxVol); sfxVolNode.connect(master);
+    musicVolNode = ac.createGain(); musicVolNode.gain.value = curve(musicVol); musicVolNode.connect(master);
     sfxBus = ac.createGain(); sfxBus.gain.value = 0.9;
     const soft = ac.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 2800; soft.Q.value = 0.5;
-    sfxBus.connect(soft); soft.connect(master);
-    fileBus = ac.createGain(); fileBus.gain.value = 0.8; fileBus.connect(master);   // recorded effects skip the low-pass
-    musicBus = ac.createGain(); musicBus.gain.value = 0; musicBus.connect(master);
+    sfxBus.connect(soft); soft.connect(sfxVolNode);
+    fileBus = ac.createGain(); fileBus.gain.value = 0.8; fileBus.connect(sfxVolNode);   // recorded effects skip the low-pass
+    musicBus = ac.createGain(); musicBus.gain.value = 0; musicBus.connect(musicVolNode);
     // a soft room reverb, generated (no impulse file)
     reverb = ac.createConvolver();
     const len = ac.sampleRate * 1.6, ir = ac.createBuffer(2, len, ac.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
     reverb.buffer = ir;
-    const wet = ac.createGain(); wet.gain.value = 0.22; reverb.connect(wet); wet.connect(master);
+    const wet = ac.createGain(); wet.gain.value = 0.22; reverb.connect(wet); wet.connect(sfxVolNode);
     decodeFiles();
     if (music.want) music.play(music.want.name, music.want.opts);
   } catch { ac = null; }
@@ -86,9 +90,19 @@ function playFile(name, variant) {
 
 export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : MASTER; }
 export function isMuted() { return muted; }
+// slider position to gain: a squared curve, so the lower half of the slider is usable
+const curve = (v) => v * v;
+// volumes 0..1; effects at 0 are skipped entirely (no synth work)
+export function setVolumes(music, effects) {
+  musicVol = Math.max(0, Math.min(1, music)); sfxVol = Math.max(0, Math.min(1, effects));
+  if (!ac) return;
+  musicVolNode.gain.setTargetAtTime(curve(musicVol), ac.currentTime, 0.03);
+  sfxVolNode.gain.setTargetAtTime(curve(sfxVol), ac.currentTime, 0.03);
+}
+const quiet = () => muted || sfxVol === 0;
 
 function ok(name, gap) {
-  if (!ac || muted) return false;
+  if (!ac || quiet()) return false;
   const t = ac.currentTime;
   if (last[name] && t - last[name] < gap) return false;
   last[name] = t;
@@ -185,21 +199,21 @@ export const sfx = {
   // a new row arriving: soft low rumble
   row() { if (ok('row', 1)) { noise({ dur: 0.5, vol: 0.06, f: 260, f1: 120 }); tone({ type: 'sine', f0: 70, f1: 55, dur: 0.45, vol: 0.12, attack: 0.08 }); } },
   fieldClear() {
-    if (!ac || muted) return;
+    if (!ac || quiet()) return;
     [262, 330, 392, 523, 659, 784].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.3, vol: 0.1, delay: i * 0.05, wet: 0.5 }));
 
   },
   fortDown() {
-    if (!ac || muted) return;
+    if (!ac || quiet()) return;
     noise({ dur: 1.2, vol: 0.35, f: 600, f1: 80 }); tone({ type: 'sine', f0: 110, f1: 30, dur: 1.2, vol: 0.35 });
     [523, 659, 784, 1046].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.4, vol: 0.12, delay: 0.5 + i * 0.09, wet: 0.5 }));
   },
-  win() { if (!ac || muted) return; [523, 659, 784, 1046].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.28, vol: 0.11, delay: i * 0.08, wet: 0.5 })); },
-  lose() { if (!ac || muted) return; [392, 330, 262, 196].forEach((f, i) => tone({ type: 'triangle', f0: f, f1: f * 0.97, dur: 0.45, vol: 0.12, delay: i * 0.2, wet: 0.5 })); },
+  win() { if (!ac || quiet()) return; [523, 659, 784, 1046].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.28, vol: 0.11, delay: i * 0.08, wet: 0.5 })); },
+  lose() { if (!ac || quiet()) return; [392, 330, 262, 196].forEach((f, i) => tone({ type: 'triangle', f0: f, f1: f * 0.97, dur: 0.45, vol: 0.12, delay: i * 0.2, wet: 0.5 })); },
   click() { if (ok('click', 0.03)) tone({ type: 'sine', f0: 520, f1: 700, dur: 0.05, vol: 0.07 }); },
-  card(i = 0) { if (!ac || muted) return; noise({ dur: 0.18, vol: 0.05, f: 2000 + i * 500, f1: 6000, type: 'bandpass', q: 0.7, delay: i * 0.09 }); },
-  pick() { if (!ac || muted) return; [659, 880, 1175].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.22, vol: 0.1, delay: i * 0.05, wet: 0.5 })); },
-  set() { if (!ac || muted) return; [523, 659, 784, 1046, 1318].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.32, vol: 0.11, delay: i * 0.07, wet: 0.5 })); },
+  card(i = 0) { if (!ac || quiet()) return; noise({ dur: 0.18, vol: 0.05, f: 2000 + i * 500, f1: 6000, type: 'bandpass', q: 0.7, delay: i * 0.09 }); },
+  pick() { if (!ac || quiet()) return; [659, 880, 1175].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.22, vol: 0.1, delay: i * 0.05, wet: 0.5 })); },
+  set() { if (!ac || quiet()) return; [523, 659, 784, 1046, 1318].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.32, vol: 0.11, delay: i * 0.07, wet: 0.5 })); },
   heal() { if (ok('heal', 0.15)) tone({ type: 'sine', f0: 660, f1: 990, dur: 0.2, vol: 0.09, wet: 0.4 }); },
 };
 // a sound file with the effect's name wins over the synthesised version
