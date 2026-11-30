@@ -1,7 +1,7 @@
 // Boss fight harness: fights each boss many times with a bot (the balance bot's aim) and a mid-run kit,
 // and reports how long fights take, how many hearts they cost and how often the bot loses.
 // Usage: node tools/bossfight.mjs [fights=20] [boss,boss...]
-import { newRun, newStage, step, STEPS, FLOORS, BOSSES, addItem, makeRng, traceRay, draftOptions } from '../src/sim.js';
+import { newRun, newStage, step, STEPS, FLOORS, BOSSES, addItem, makeRng, traceRay, draftOptions, refreshLife } from '../src/sim.js';
 import { ITEM_BY_ID, tagCounts, itemQuality } from '../src/items.js';
 
 const N = +process.argv[2] || 20;
@@ -47,7 +47,7 @@ for (const boss of Object.keys(BOSSES)) {
     const R = makeRng(seed);
     run.floor = floor; kit(run, R);
     run.room = STEPS - 1; run.cur = null; run.bossOrder[floor] = boss;
-    run.coreHp = run.coreMax = 5;
+    refreshLife(run); run.coreHp = run.coreMax;
     const st = newStage(run);
     const input = { angle: 0, firing: true };
     for (let g = 0; !st.result && g < 60 * 240; g++) {
@@ -57,7 +57,7 @@ for (const boss of Object.keys(BOSSES)) {
       if (run.coreHp <= 0) break;
     }
     if (st.result === 'win') { wins++; t += st.t; }
-    hearts += 5 - Math.max(0, run.coreHp); phases += st.phase || 0;
+    hearts += 5 * (1 - Math.max(0, run.coreHp) / run.coreMax); phases += st.phase || 0;   // in old hearts (20% each)
   }
   rows.push({ boss, floor: floor + 1, win: Math.round(100 * wins / N) + '%', time: wins ? Math.round(t / wins) + 's' : '-', hearts: (hearts / N).toFixed(1), phase: (phases / N).toFixed(1), machine: BOSSES[boss].machine ? 'yes' : '' });
 }

@@ -50,8 +50,15 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 #heartRow, #turnChip { display: none; }
 #core.turns .core-ico, #core.turns .core-bar { display: none; }
 #core.turns #heartRow { display: flex; gap: 1px; padding: 4px 8px 4px 6px; border-radius: 14px; background: rgba(20, 22, 70, .78); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .25), 0 3px 8px rgba(0, 0, 0, .25); }
-#heartRow svg { width: 19px; height: 19px; }
+#heartRow svg { width: 19px; height: 19px; flex: none; }
 #heartRow svg.lost { opacity: .35; }
+/* health: a bar and the number */
+#core.turns #heartRow { align-items: center; gap: 6px; }
+#heartRow .hp-bar { width: 74px; height: 10px; border-radius: 5px; background: rgba(0, 0, 0, .35); box-shadow: 0 0 0 2px #1D2147; overflow: hidden; }
+#heartRow .hp-bar i { display: block; height: 100%; border-radius: 5px; background: linear-gradient(#FF8A9A, #E8364F); transition: width .25s var(--ease-out); }
+#heartRow .hp-n { font-weight: normal; font-size: 15px; min-width: 30px; text-align: right; }
+#core.turns.low #heartRow .hp-bar i { animation: lowPulse .8s infinite alternate; }
+@keyframes lowPulse { to { filter: brightness(1.5); } }
 #heartRow svg.pop { animation: bump .45s var(--ease-back); }
 #core.turns #turnChip { display: block; margin-left: 5px; padding: 4px 9px; border-radius: 11px; background: rgba(20, 22, 70, .78); font-size: 12px; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .25); }
 #core.turns.low #heartRow { box-shadow: 0 0 0 3px rgba(255, 70, 90, .7), inset 0 -3px 0 rgba(0, 0, 0, .25); }
@@ -485,3 +492,6 @@ body.lowfx *, body.lowfx *::before, body.lowfx *::after { animation-iteration-co
 #codexScreen .codex-detail { margin: 12px 0; }
 #codexSyn { max-height: none; }
 .help { touch-action: pan-y; overscroll-behavior: contain; }
+
+/* start of the run: BACK under the cannon choice */
+#draftScreen .menu { margin-top: 18px; }

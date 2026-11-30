@@ -1,6 +1,6 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
-  W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, rawFloorCurses, DMG_LABEL, ELITE_MODS, PUZZLES, REWARDS, chooseDoor, previewDoor, shopStock, newRun, newStage, step, draftOptions, addItem, roomReward, roomCoins, rewardCoins, doorPayout, gainCoins,
+  W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, rawFloorCurses, DMG_LABEL, ELITE_MODS, PUZZLES, REWARDS, chooseDoor, previewDoor, shopStock, refreshLife, healLife, lowLife, newRun, newStage, step, draftOptions, addItem, roomReward, roomCoins, rewardCoins, doorPayout, gainCoins,
   INTENTS, SIGNATURE, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS, forceArena } from './sim.js';
 import { CANNONS, CANNON_BY_ID, ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS, ITEM_NEEDS, ELEMENT_OF } from './items.js';
 import { draw, FX, VIEW, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
@@ -195,7 +195,7 @@ $('seedBack').onclick = () => titleScreen();
 $('seedGo').onclick = () => { const v = $('seedInput').value.trim(); if (v) startRun('seeded', strToSeed(v)); };
 $('continueBtn').onclick = () => {
   if (!save.current) return;
-  try { run = deserializeRun(save.current); } catch { save.current = null; persist(); return titleScreen(); }
+  try { run = deserializeRun(save.current); refreshLife(run, false); } catch { save.current = null; persist(); return titleScreen(); }
   initAudio(); renderStrip(); openMap();
 };
 $('againBtn').onclick = () => startRun(run && run.kind !== 'normal' ? run.kind : 'normal', run && run.kind === 'seeded' ? run.seed : run && run.kind === 'daily' ? dailySeed() : undefined);
@@ -209,8 +209,8 @@ function openHelp(from) {
   $('helpBody').innerHTML = `
     <h3>The basics</h3>
     <p>Drag anywhere to aim. The cannon fires by itself, all the time. Break every block in the room to clear it.</p>
-    <p>The blocks slowly creep down. A block that reaches the <b>red dashed line</b> costs a heart. You have 5 hearts for the whole run; lose them all and the run is over.</p>
-    <p>New rows of blocks slide in from the top as the field moves down. The chip next to your hearts shows how many blocks and rows are left. Break every block on screen before the next row arrives for a <b>FIELD CLEAR</b> coin bonus.</p>
+    <p>The blocks slowly creep down. A block that reaches the <b>red dashed line</b> hurts you by the <b>number on it</b>, so even a block you could not finish is worth shooting at. You start with 100 health; it lasts the whole run, and when it runs out the run is over. Each new floor raises your max health as much as the blocks got tougher, and fills in the difference.</p>
+    <p>New rows of blocks slide in from the top as the field moves down. The chip next to your health shows how many blocks and rows are left. Break every block on screen before the next row arrives for a <b>FIELD CLEAR</b> coin bonus.</p>
     <h3>Bouncing and splitting</h3>
     <ul>
       <li>The side walls and the ceiling swallow balls. Only the <b>pads</b> bounce them, and every pad bounce splits a ball in two.</li>
@@ -231,16 +231,16 @@ function openHelp(from) {
     <h3>The run</h3>
     <ul>
       <li>Between rooms you choose a door; each door shows its reward. Fights give coins or a key. Elite rooms are tougher with a better reward.</li>
-      <li>Halfway through each floor you pick a <b>shop</b> (items, keys, a heart) or a <b>treasure room</b> (choose 1 of 3 items).</li>
+      <li>Halfway through each floor you pick a <b>shop</b> (items, keys, repairs) or a <b>treasure room</b> (choose 1 of 3 items).</li>
       <li>Every floor has a <b>signature</b>: one kind of block shows up much more often (fire, ice, storm, iron, living). The floor card tells you which.</li>
       <li><b>Locked vaults</b> need a key and hold better items. Locked chests on the field open when a ball hits them while you carry a key.</li>
-      <li>Beating a boss gives an item and restores a heart.</li>
+      <li>Beating a boss gives an item and restores 20% health.</li>
     </ul>
     <h3>Items</h3>
     <p>All your power comes from items: fire rate, damage, more balls per shot, splitting, fire, ice, lightning, poison and more. They last the whole run and stack.</p>
     <p>Many items come with a cost, such as a lower fire rate, a wobbly aim or faster blocks. Some exact combinations of items unlock a named <b>synergy</b>; the strongest are god synergies that can break the game. An item card tells you when picking it would complete one.</p>
     <h3>Score</h3>
-    <p>Every run ends with a score: floors and bosses count most, then blocks broken, synergies, and hearts left if you win. Your best score and today's best daily score show on the title screen.</p>
+    <p>Every run ends with a score: floors and bosses count most, then blocks broken, synergies, and health left if you win. Your best score and today's best daily score show on the title screen.</p>
     <h3>Curses</h3>
     <p>Later floors can carry curses, such as darkness or extra blocks. The floor card shows them before you start.</p>`;
   show('helpScreen');
@@ -362,8 +362,16 @@ function openCannonPick() {
     box.appendChild(b);
     requestAnimationFrame(() => b.classList.add('in'));
   });
+  $('draftBack').style.display = '';
   show('draftScreen');
 }
+// back out of the cannon choice: the run never started (it doesn't count, and an earlier saved run is kept)
+$('draftBack').onclick = () => {
+  if (draftKind !== 'cannon') return;
+  save.runs = Math.max(0, save.runs - 1); persist();
+  run = null;
+  titleScreen();
+};
 function cannonIcon(id) {
   const barrels = id === 'shotgun' ? 3 : id === 'gatling' ? 2 : 1, wide = id === 'sniper' ? 14 : 10, col = { standard: '#35E0B8', gatling: '#FFC83D', shotgun: '#FF8A3A', sniper: '#7FD8FF', splitter: '#A88BFF' }[id];
   let tubes = '';
@@ -425,7 +433,7 @@ function openMap(skipIntro) {
   $('mapSteps').innerHTML = Array.from({ length: STEPS }, (_, i) => `<i class="${i === STEPS - 1 ? 'boss ' : ''}${i < run.room ? 'done' : i === run.room ? 'cur' : ''}">${i < run.room ? '✓' : i === STEPS - 1 ? '♛' : i + 1}</i>`).join('');
   if (selDoor >= (run.doors || []).length) selDoor = 0;
   renderDoors();
-  $('mapCore').textContent = `${run.coreHp}/${run.coreMax}`;
+  $('mapCore').textContent = `${Math.max(0, Math.ceil(run.coreHp)).toLocaleString()}/${run.coreMax.toLocaleString()}`;
   $('mapCoins').textContent = run.coins;
   $('mapKeys').textContent = run.keys || 0;
   $('mapLuck').textContent = run.luck || 0;
@@ -453,7 +461,7 @@ function renderDoors() {
     const blind = floorCurses(run).includes('blind') && d.type !== 'boss';
     const em = d.mod && ELITE_MODS[d.mod];
     const name = blind ? '???' : d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : em ? `${em.name} Elite` : DOOR_INFO[d.type][0];
-    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.cross ? ({ shop: 'Buy items, keys, hearts', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : em ? em.desc : DOOR_INFO[d.type][1];
+    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.cross ? ({ shop: 'Buy items, keys, repairs', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : em ? em.desc : DOOR_INFO[d.type][1];
     if (blind) b.classList.add('blind');
     const payout = doorPayout(run, d);
     b.innerHTML = `<div class="dbig">${blind ? BLIND_ICON : NODE_ICON[d.type] || ''}</div>`
@@ -542,7 +550,7 @@ function roomWon() {
   gainCoins(run, reward);
   if (def.type === 'boss') {
     run.bossesBeaten.push(def.floor);
-    run.coreHp = Math.min(run.coreMax, run.coreHp + 1);
+    healLife(run);
   }
   pendingChests = st.chests || 0;
   // leftover time turns into coins
@@ -551,7 +559,7 @@ function roomWon() {
   const fast = false;
   let fastText = '';
   if (fast) { const n = 6 + 2 * run.floor; gainCoins(run, n); fastText = `FAST CLEAR +${n}`; if (st.timeLeft >= st.timeLimit * 0.66 && Math.random() < 0.35 + 0.05 * (run.luck || 0)) { run.keys = (run.keys || 0) + 1; fastText += ' · +1 KEY'; } }
-  const statLine = st.creep ? [`${Math.round(st.t)}s`, st.fieldClears ? `${st.fieldClears} FIELD CLEAR${st.fieldClears > 1 ? 'S' : ''}` : '', st.hurtTurns ? '' : 'NO HEARTS LOST', `${st.maxBalls} balls`, st.bestCombo ? `best combo ×${st.bestCombo}` : ''].filter(Boolean).join(' · ') : '';
+  const statLine = st.creep ? [`${Math.round(st.t)}s`, st.fieldClears ? `${st.fieldClears} FIELD CLEAR${st.fieldClears > 1 ? 'S' : ''}` : '', st.hurtTurns ? '' : 'NO DAMAGE TAKEN', `${st.maxBalls} balls`, st.bestCombo ? `best combo ×${st.bestCombo}` : ''].filter(Boolean).join(' · ') : '';
   const rw = run.cur && run.cur.reward;
   let rwText = '';
   pendingDraft = null;
@@ -683,16 +691,17 @@ function updateHud(force) {
     if (key !== lastCore || force) {
       const core = $('core');
       if (!core.classList.contains('turns')) core.classList.add('turns');
-      const hk = run.coreHp * 100 + run.coreMax;
+      const hk = run.coreHp + run.coreMax * 1e-7;
       if (hk !== lastHearts || force) {
-        const lostNow = lastHearts > 0 && run.coreHp < Math.floor(lastHearts / 100);
-        $('heartRow').innerHTML = Array.from({ length: run.coreMax }, (_, i) => `<svg viewBox="0 0 24 24" class="${i < run.coreHp ? '' : 'lost'}${lostNow && i === run.coreHp ? ' pop' : ''}">${i < run.coreHp ? HEART_FULL : HEART_EMPTY}</svg>`).join('');
+        const hp = Math.max(0, Math.ceil(run.coreHp)), pct = Math.max(0, Math.min(100, (hp / run.coreMax) * 100));
+        const hurt = lastHearts >= 0 && hk < lastHearts;
+        $('heartRow').innerHTML = `<svg viewBox="0 0 24 24" class="${hurt ? 'pop' : ''}">${HEART_FULL}</svg><span class="hp-bar"><i style="width:${pct}%"></i></span><b class="hp-n">${hp.toLocaleString()}</b>`;
         lastHearts = hk;
       }
       $('turnChip').textContent = st.def.boss ? 'BOSS' : st.rowsLeft > 0 ? `${left} LEFT · +${st.rowsLeft} ROWS` : `${left} LEFT`;
       lastCore = key;
     }
-    $('core').classList.toggle('low', run.coreHp <= 1);
+    $('core').classList.toggle('low', lowLife(run));
   } else if (st && st.timeLimit) {
     // the room timer
     const left = Math.max(0, st.timeLeft), pct = Math.min(100, (left / st.timeLimit) * 100);
@@ -848,6 +857,7 @@ function openDraft(kind) {
   hud(false);
   const opts = draftOptions(run, kind);
   markSeen(opts);
+  $('draftBack').style.display = 'none';   // only the cannon choice can be backed out of
   $('draftTitle').textContent = kind === 'ability' ? 'CHOOSE YOUR START' : 'CHOOSE AN ITEM';
   $('draftKicker').textContent = kind === 'ability' ? 'START OF THE RUN' : kind === 'locked' ? 'LOCKED VAULT' : kind === 'boss' ? 'BOSS REWARD' : kind === 'elite' ? 'ELITE REWARD' : kind === 'rune' ? 'RUNE REWARD' : kind === 'chest' ? (run.cur && run.cur.reward === 'item' && !pendingChests ? 'ROOM REWARD' : 'CHEST OPENED') : 'TREASURE ROOM';
   $('draftKicker').className = 'screen-kicker ' + (kind === 'boss' || kind === 'elite' ? 'boss' : '');
@@ -941,12 +951,12 @@ function renderShop(animate) {
   const full = run.coreHp >= run.coreMax;
   heal.className = 'card mini' + (run.healBought >= 2 || full ? ' sold' : '') + (run.coins < healPrice ? ' cant' : '');
   heal.innerHTML = `<span class="ic">${tileIcon('<path d="M24 38s-13-8.6-13-17.9a7.3 7.3 0 0 1 13-4.5 7.3 7.3 0 0 1 13 4.5C37 29.4 24 38 24 38z" fill="#fff"/>', '#FF5A6A', '#E8364F', 56)}</span>
-    <span class="body"><div class="nm">Heart</div><div class="ds">${full ? 'Your hearts are full' : 'Restore 1 heart'}</div></span>
+    <span class="body"><div class="nm">Repair</div><div class="ds">${full ? 'Your health is full' : 'Restore 20% health'}</div></span>
     <span class="price"><i class="coin-ico"></i>${healPrice}</span>`;
   heal.onclick = () => {
     if (run.coins < healPrice || run.healBought >= 2 || run.coreHp >= run.coreMax) return nope(heal);
     run.coins -= healPrice; run.healBought++;
-    run.coreHp = Math.min(run.coreMax, run.coreHp + 1);
+    healLife(run);
     sfx.heal(); renderShop(); renderStats();
   };
   util.appendChild(heal);
@@ -1040,8 +1050,8 @@ function endRun(won, quit = false) {
     : quit ? `Ended on floor ${run.floor + 1}, ${def.type === 'boss' ? 'at the boss' : `room ${run.room + 1}`}`
     : def.type === 'boss' ? `Fell to ${BOSSES[run.bossOrder[run.floor]].name} on floor ${run.floor + 1}`
     : `Overrun on floor ${run.floor + 1}, room ${run.room + 1}`;
-  // score: floors and bosses count most, then blocks, hearts left and synergies
-  const score = (won ? run.floorsMax : run.floor) * 1000 + (run.bossesBeaten || []).length * 1500 + (run.totalKills || 0) * 5 + (won ? run.coreHp * 300 : 0) + syns.length * 400;
+  // score: floors and bosses count most, then blocks, health left and synergies
+  const score = (won ? run.floorsMax : run.floor) * 1000 + (run.bossesBeaten || []).length * 1500 + (run.totalKills || 0) * 5 + (won ? Math.round(1500 * Math.max(0, run.coreHp) / run.coreMax) : 0) + syns.length * 400;
   const today = new Date().toISOString().slice(0, 10);
   let best = '';
   if (normal) { if (score > (save.bestScore || 0)) { save.bestScore = score; best = 'NEW BEST!'; } }
@@ -1178,7 +1188,7 @@ function handleEventList(s, live) {
       case 'lucky': fx.text(e.x, e.y - 24, 'LUCKY!', '#5CFF9D', 22); break;
       case 'secondwind': if (live) banner('SECOND WIND', 'STILL STANDING', 'Saved once per run', 'boss', 1400); break;
       case 'breach': fx.burst(e.x, DANGER_Y, '#FF5A6A', 12, 200, 5, 0.5); fx.ring(e.x, DANGER_Y, 40, '#FF5A6A', 0.35, 5); break;
-      case 'heartLost': if (live) { fx.addShake(10); sfx.leak(); vibrate(60); fx.text(W / 2, DANGER_Y - 30, `-${e.n} HEART${e.n > 1 ? 'S' : ''}`, '#FF5A6A', 30, 0.9); restartAnim($('core'), 'hit'); } break;
+      case 'heartLost': if (live) { fx.addShake(10); sfx.leak(); vibrate(60); fx.text(W / 2, DANGER_Y - 30, `-${e.n.toLocaleString()}`, '#FF5A6A', 30, 0.9); restartAnim($('core'), 'hit'); } break;
       case 'volley': if (live) sfx.shot(); break;
       case 'fieldClear': if (live) { fx.text(W / 2, 470, 'FIELD CLEAR!', '#FFE16B', 34, 1.2); fx.text(W / 2, 512, `+${e.n} COINS`, '#FFC83D', 22, 1.2); fx.confettiBurst && e.k === 1 && fx.confettiBurst(); sfx.fieldClear(); vibrate(25); } break;
       case 'newRow': if (live) sfx.row(); break;

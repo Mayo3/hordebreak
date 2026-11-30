@@ -2521,7 +2521,7 @@ function drawCannon(ctx, st, now) {
     ctx.strokeText('STUNNED', x, y - 64); ctx.fillStyle = '#FFE16B'; ctx.fillText('STUNNED', x, y - 64);
   }
   // muzzle flash
-  const mx = x + Math.sin(c.ang || 0) * 58, my = y + 6 - Math.cos(c.ang || 0) * 58;
+  const mx = x + Math.sin(c.ang || 0) * 54, my = y + 4 - Math.cos(c.ang || 0) * 54;
   if (c.recoil > 0.55) {
     const a = (c.recoil - 0.55) / 0.45;
     ctx.fillStyle = `rgba(255,255,220,${a})`;
@@ -2554,6 +2554,7 @@ function drawCannon(ctx, st, now) {
       if (!p0 || !p1) continue;
       const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
       for (let k = 0; k < len; k += 14) {
+        if (d + k < 14) continue;   // the first stretch is inside the barrel
         const f = k / len, px = p0[0] + (p1[0] - p0[0]) * f, py = p0[1] + (p1[1] - p0[1]) * f;
         ctx.globalAlpha = Math.max(0.2, 1 - (d + k) / 1100);
         ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fill();

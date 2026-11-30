@@ -7,8 +7,9 @@ export const W = 540, H = 960;
 export const LANE_L = 26, LANE_R = 514;
 export const FORT_Y = 168;      // bottom edge of the fort: soldiers that reach it hit it
 export const CANNON_Y = 856;
-// rooms: the cannon fires all the time and the block field creeps down; a block at the line costs a heart
-export const DANGER_Y = 612;     // a block that reaches this line costs a heart
+// rooms: the cannon fires all the time and the block field creeps down; a block at the line hurts you by its number
+export const DANGER_Y = 612;     // a block that reaches this line hurts you by the number on it
+export const PIVOT_Y = CANNON_Y + 4;  // the barrel turns around this point (shots, aim line and the sprite all use it)
 export const TURN_STEP = 22;     // how far blocks move down after each volley
 export const ROW_H = 37;         // vertical spacing of block rows
 export const CREEP = 4.2;        // how fast the block field creeps down (px per second)
@@ -398,7 +399,7 @@ function blockCells(name, L) {
 // tuned to volley damage: about x1.6 per floor, a little more each room, elites tougher
 export const HP_GROWTH = 2;
 export function blockBaseHp(def) {
-  return 7.2 * (1.1 + 0.06 * def.floor) * Math.pow(HP_GROWTH, def.floor) * (def.floor >= 4 ? Math.pow(1.35, def.floor - 3) : 1) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.45 : 1);
+  return 7.2 * (1.1 + 0.15 * def.floor) * Math.pow(HP_GROWTH, def.floor) * (def.floor >= 4 ? Math.pow(1.35, def.floor - 3) : 1) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.45 : 1);
 }
 // every floor has a signature: its own kind of block shows up much more often (even before its usual floor)
 export const SIGNATURE = [
@@ -409,6 +410,26 @@ export const SIGNATURE = [
   { kinds: ['armor', 'shielded'], name: 'Iron floor', desc: 'Armoured blocks shrug off weak hits; shielded ones ignore hits from below.' },
   { kinds: ['regrow', 'splitter', 'absorber'], name: 'Living floor', desc: 'Blocks regrow, split in two, or swallow balls.' },
 ];
+// ---- health ----
+// You have health instead of hearts: 100 on floor 1, and max health grows floor by floor at the same rate as block HP
+// (run.lifeMax0 is max health in floor-1 terms; items change that). A block that reaches the line hurts you by the
+// number on it. Anything that used to be "1 heart" is now 20% of your max health.
+export const LIFE_BASE = 100;
+export function lifeScale(floor) { const hp = (f) => blockBaseHp({ floor: f, room: 2, type: 'battle' }); return hp(floor) / hp(0); }
+export function refreshLife(run, fill = true) {
+  if (run.lifeMax0 === undefined) {   // a run saved with hearts: 1 heart = 20 health
+    const sc = lifeScale(run.floor);
+    run.lifeMax0 = (run.coreMax || 5) * 20; run.coreMax = Math.round(run.lifeMax0 * sc); run.coreHp = Math.round((run.coreHp || 0) * 20 * sc); run.lifeScale = sc;
+    return;
+  }
+  const sc = lifeScale(run.floor), max = Math.round(run.lifeMax0 * sc);
+  if (fill) run.coreHp += Math.max(0, max - run.coreMax);
+  run.coreMax = max; run.coreHp = Math.min(run.coreHp, max); run.lifeScale = sc;
+}
+export const heartOf = (run) => Math.max(1, Math.round(run.coreMax * 0.2));   // what one old heart is worth now
+export const lowLife = (run) => run.coreHp <= run.coreMax * 0.2;
+export function healLife(run, frac = 0.2) { run.coreHp = Math.min(run.coreMax, run.coreHp + Math.max(1, Math.round(run.coreMax * frac))); }
+
 function pickBlockKind(st, L) {
   const f = st.def.floor, sig = (SIGNATURE[f] || SIGNATURE[0]).kinds;
   const kinds = Object.entries(BLOCKS).filter(([k, b]) => (b.floor <= f || sig.includes(k)) && (b.w > 0));
@@ -488,7 +509,7 @@ function makeBlockField(st) {
   const pat = BLOCK_PATTERNS[Math.floor(L() * BLOCK_PATTERNS.length)];
   let cells = blockCells(pat, L);
   const tutorial = def.floor === 0 && def.room === 0;
-  const want = tutorial ? 18 : Math.min(56, 26 + 3 * def.floor + def.room + (def.type === 'elite' ? 5 : 0) + (def.curses.includes('maze') ? 4 : 0));
+  const want = tutorial ? 18 : Math.min(60, 26 + 4 * def.floor + def.room + (def.type === 'elite' ? 5 : 0) + (def.curses.includes('maze') ? 4 : 0));
   // picture shapes stay whole: a big shape gets a little less HP per block instead
   const shapeHp = SHAPES[pat] ? Math.max(0.55, Math.min(1, want / cells.length)) : 1;
   if (!SHAPES[pat]) while (cells.length > want) cells.splice(Math.floor(L() * cells.length), 1);
@@ -546,7 +567,7 @@ function createRun(seed, opts) {
     seed, rand: makeRng(seed), floor: 0, room: 0, floorsMax, pool,
     bossOrder: FLOORS.map((f) => f.bosses[Math.floor(bossR() * f.bosses.length)]),
     curses: rollCurses(seed), side: 0,
-    coreHp: 5, coreMax: 5, coins: 0, coinFrac: 0,
+    coreHp: LIFE_BASE, coreMax: LIFE_BASE, lifeMax0: LIFE_BASE, lifeScale: 1, coins: 0, coinFrac: 0,
     items: [], board: [null, null, null, null, null, null, null, null, null],
     stats: computeStats([]), totalKills: 0, vampAcc: 0, shopRerolls: 0,
     luck: 0, keys: 0, bonus: { dmg: 0, rate: 0, spd: 0 }, active: null, activeCharge: 0, secondWindUsed: false, floorLeaks: 0, setsDone: [], synergies: [], shopBuys: 0, bossesBeaten: [], flawlessFloors: 0,
@@ -625,6 +646,7 @@ export function advanceRoom(run) {
   run.cur = null;
   if (run.room >= STEPS) {
     run.room = 0; run.floor++;
+    refreshLife(run);   // a new floor: max health grows with the blocks, and the extra is filled in
     if (run.floorLeaks === 0) run.flawlessFloors++;
     run.floorLeaks = 0;
     run.floorUsed = {};
@@ -701,7 +723,7 @@ export function doorPayout(run, d) {
   const parts = [];
   if (d.reward === 'coins') coins += rewardCoins(run.floor);
   parts.push(`${coins} coins`);
-  if (d.type === 'boss') parts.push('Rare item', '+1 heart');
+  if (d.type === 'boss') parts.push('Rare item', '+20% health');
   else if (d.type === 'elite') parts.push('Rare item');
   else if (d.reward === 'item') parts.push('Item');
   else if (d.reward && d.reward !== 'coins') parts.push(REWARDS[d.reward]);
@@ -886,7 +908,9 @@ export function fitsLane(st, x, y, r, margin = 2) {
 }
 // A ball of radius r at (x, y) against the walls and stones: null when clear, else which wall, its inward normal,
 // how deep the ball is in it, and whether that part is a vertical wall (pad rule) or a slope / stone (bounces).
-export function wallContact(st, x, y, r) {
+// Stones are one-way, like bounce bars: a rising ball flies through (so no block is ever hidden behind one),
+// a falling ball bounces off them. Pass rising = true for a ball on its way up.
+export function wallContact(st, x, y, r, rising = false) {
   if (!st || !st.walls) {
     if (x < LANE_L + r) return { left: true, nx: 1, ny: 0, depth: LANE_L + r - x, vertical: true, wx: LANE_L };
     if (x > LANE_R - r) return { left: false, nx: -1, ny: 0, depth: x - LANE_R + r, vertical: true, wx: LANE_R };
@@ -898,7 +922,7 @@ export function wallContact(st, x, y, r) {
     const d = (left ? x - xin : W - xin - x) / len;
     if (d < r) return { left, nx: (left ? 1 : -1) / len, ny: -k / len, depth: r - d, vertical: Math.abs(k) < 0.02, wx: left ? xin : W - xin };
   }
-  for (const P of st.walls.stones) {
+  if (!rising) for (const P of st.walls.stones) {
     let best = null, inside = true;
     for (let i = 0; i < P.length; i++) {
       const [ax, ay] = P[i], [bx, by] = P[(i + 1) % P.length], ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey;
@@ -993,7 +1017,7 @@ function mkDeflector(prev, at, next) {
   return { kind: 'deflector', x: at[0], y: at[1], nx, ny, tx: -ny, ty: nx, half: 34, w: 68, h: 22, flash: 0 };
 }
 export function makePadMaze(st, pads, rings, flip) {
-  const L = st.L, sx = flip ? -1 : 1, C = [CANNON_X, CANNON_Y - 6];
+  const L = st.L, sx = flip ? -1 : 1, C = [CANNON_X, PIVOT_Y];
   for (let tries = 0; tries < 80; tries++) {
     const p1 = [CANNON_X - sx * (150 + L() * 35), 630 + L() * 22];
     const p2 = [CANNON_X + sx * (10 + L() * 70), 764 + L() * 22];
@@ -1629,7 +1653,7 @@ function makePuzzleStage(st) {
 export function traceRay(st, angle, sp) {
   const s = st.run.stats;
   const speed = sp || s.speed * (st.puzzle ? 2 : 1);
-  let x = CANNON_X + Math.sin(angle) * 40, y = CANNON_Y - 6 - Math.cos(angle) * 40, vx = Math.sin(angle), vy = -Math.cos(angle);
+  let x = CANNON_X + Math.sin(angle) * 40, y = PIVOT_Y - Math.cos(angle) * 40, vx = Math.sin(angle), vy = -Math.cos(angle);
   const pts = [[x, y]];
   const targets = [...(st.puzzle ? st.puzzle.targets.filter((t) => !t.dead && !t.range) : []), ...st.obstacles.filter((o) => o.kind === 'switch' && !o.on)];
   let tp = 0, boosted = false, firstBounce = null, spd = speed, refl = 0, floorB = 0, blockHits = 0, mzs = 0;
@@ -1637,7 +1661,7 @@ export function traceRay(st, angle, sp) {
   for (let f = 0; f < 600; f++) {
     const stepLen = spd / 60;
     x += vx * stepLen; y += vy * stepLen; tp--;
-    const wc = wallContact(st, x, y, 9);
+    const wc = wallContact(st, x, y, 9, vy < 0);
     if (wc && !wc.vertical) {
       // slopes bounce; like a real ball, the new heading is kept from going flatter than the ball can fly
       x += wc.nx * wc.depth; y += wc.ny * wc.depth;
@@ -1834,7 +1858,7 @@ export function newStage(run) {
   }
   st.timeLimit = st.timeLeft = roomTime(def, run.stats) + (run.floorTime || 0);
   st.maxBalls = 0; st.blocksBroken = 0;
-  st.rowsLeft = def.type === 'boss' || (def.floor === 0 && def.room === 0) ? 0 : 1 + def.floor + (def.floor >= 4 ? 1 : 0) + Math.floor(def.room / 3) + (def.type === 'elite' ? 3 : 0);
+  st.rowsLeft = def.type === 'boss' || (def.floor === 0 && def.room === 0) ? 0 : 1 + Math.round(def.floor * 1.6) + (def.floor >= 4 ? 1 : 0) + Math.floor(def.room / 3) + (def.type === 'elite' ? 3 : 0);
   st.creep = true; st.turnMode = false; st.turn = 0; st.advanced = 0; st.hurtTurns = 0; st.creepT = 0; st.intentT = INTENT_EVERY;
   if (def.type === 'boss') { capTraps(st); setupMachine(st); applyDefenses(st, BOSSES[def.boss].phases[0].enter || []); st.blocksTotal = 0; pickIntent(st); }
   else {
@@ -1920,7 +1944,7 @@ function densest(st) {
 // where the aim line first meets a block (or the top of the field): powers land there
 export function aimPoint(st, ang = st.cannon.ang) {
   const dx = Math.sin(ang), dy = -Math.cos(ang);
-  let x = CANNON_X + dx * 44, y = CANNON_Y - 6 + dy * 44;
+  let x = CANNON_X + dx * 44, y = PIVOT_Y + dy * 44;
   for (let k = 0; k < 240; k++) {
     x += dx * 5; y += dy * 5;
     if (x < laneL(st, y) + 10 || x > laneR(st, y) - 10 || y < FORT_Y + 30) break;
@@ -1938,7 +1962,7 @@ function useActive(st) {
   if (id === 'a_banner') {
     for (let k = 0; k < s.champCount; k++) {
       const off = (k - (s.champCount - 1) / 2) * 34;
-      mkPlayer(st, st.cannon.x + Math.sin(a) * 40 + Math.cos(a) * off, CANNON_Y - 6 - Math.cos(a) * 40 + Math.sin(a) * off, Math.round((22 + st.def.d * 6) * s.champMult), { champ: true, sp: 150, force: true, ang: a });
+      mkPlayer(st, st.cannon.x + Math.sin(a) * 40 + Math.cos(a) * off, PIVOT_Y - Math.cos(a) * 40 + Math.sin(a) * off, Math.round((22 + st.def.d * 6) * s.champMult), { champ: true, sp: 150, force: true, ang: a });
     }
     ev(st, { t: 'champ', x: st.cannon.x });
   } else if (id === 'a_meteor') {
@@ -1959,7 +1983,7 @@ function useActive(st) {
     for (let k = 0; k < 7; k++) { const f = 0.4 + 0.1 * k; st.bombs.push({ x: sx + (tx - sx) * f, y: sy + (ty - sy) * f, t: 0.5 + k * 0.08, dmg }); }
   }
   else if (id === 'a_twin') { if (st.turnMode) st.twinNext = true; else st.twinUntil = st.t + 6; }
-  else if (id === 'a_repair') { const run = st.run; if (run.coreHp < run.coreMax) run.coreHp++; ev(st, { t: 'heal' }); }
+  else if (id === 'a_repair') { healLife(st.run); ev(st, { t: 'heal' }); }
   else if (id === 'a_goldrush') { if (st.turnMode) st.goldNext = true; else st.goldUntil = st.t + 6; }
 }
 
@@ -1990,13 +2014,13 @@ function fireRate(st) {
   const s = st.run.stats, run = st.run;
   let r = s.fireRate;
   if (s.bloodlust) r *= 1 + Math.min(s.bloodCap, 0.02 * st.kills * s.bloodlust);
-  const late = run.coreHp <= 1;
+  const late = lowLife(run);
   if (s.glassGod && late) r *= 3;
   if (s.lastStand && late) r *= 1.5;
   if (s.overclock && late) r *= 2;
   if (s.spinUp) r *= 1 + Math.min(0.5, 0.01 * (st.shotIdx || 0));
   if (st.t < st.overdriveUntil) r *= 3;
-  if (s.frenzy) r *= 1 + Math.min(0.6, 0.12 * s.frenzy * Math.max(0, run.coreMax - run.coreHp));
+  if (s.frenzy) r *= 1 + Math.min(0.6, 0.12 * s.frenzy * Math.max(0, (run.coreMax - run.coreHp) / heartOf(run)));
   return r;
 }
 
@@ -2004,7 +2028,7 @@ function volley(st, cx, y, golden = false) {
   const s = st.run.stats, R = st.R;
   for (let k = 0; k < s.shots; k++) {
     const ang = st.cannon.ang + (k - (s.shots - 1) / 2) * s.spread * 2 + (R() - 0.5) * (0.05 + 2 * s.wobble);
-    const hp = s.unitHp + (s.vetChance && R() < s.vetChance ? 2 : 0) + (s.glassGod && st.run.coreHp <= 1 ? 2 : 0);
+    const hp = s.unitHp + (s.vetChance && R() < s.vetChance ? 2 : 0) + (s.glassGod && lowLife(st.run) ? 2 : 0);
     mkPlayer(st, cx + (k - (s.shots - 1) / 2) * 10, y, hp, { ang, force: true, golden });
   }
 }
@@ -2012,7 +2036,7 @@ function volley(st, cx, y, golden = false) {
 function fire(st) {
   const s = st.run.stats, R = st.R;
   const a = st.cannon.ang;
-  const cx = st.cannon.x + Math.sin(a) * 40, y = CANNON_Y - 6 - Math.cos(a) * 40;   // muzzle tip
+  const cx = st.cannon.x + Math.sin(a) * 40, y = PIVOT_Y - Math.cos(a) * 40;   // inside the muzzle, on the barrel's axis
   if (st.puzzle) {
     if (st.puzzle.ammo <= 0) return;
     st.puzzle.ammo--;
@@ -2298,7 +2322,7 @@ function processDeaths(st) {
       ev(st, { t: 'edie', x: e.x, y: e.y, r: e.r, type: e.type, cause });
       if (s.vampire) {
         run.vampAcc += s.vampire;
-        if (run.vampAcc >= 30) { run.vampAcc -= 30; if (run.coreHp < run.coreMax) { run.coreHp++; ev(st, { t: 'heal' }); } }
+        if (run.vampAcc >= 30) { run.vampAcc -= 30; if (run.coreHp < run.coreMax) { healLife(run); ev(st, { t: 'heal' }); } }
       }
       if (e.type === 'bomber') {
         for (const u of st.players) {
@@ -2618,8 +2642,8 @@ function spawnRow(st) {
     ev(st, { t: 'newRow' });
     return;
   }
-  // rows come in with holes: 3 to 7 of the 11 columns
-  const n = 3 + Math.floor(R() * 5);
+  // rows come in with holes: 3 to 7 of the 11 columns on floor 1, fuller on later floors (up to 10)
+  const n = Math.min(10, 3 + Math.floor(def.floor * 0.8) + Math.floor(R() * 5));
   const cols = [...Array(BCOLS).keys()].sort(() => R() - 0.5).slice(0, n);
   const base = blockBaseHp(def) * (s.crack || 1) * (1 + 0.08 * (st.rowsMade = (st.rowsMade || 0) + 1));
   for (const c of cols) {
@@ -2643,29 +2667,30 @@ function creep(st, dt) {
     st.rowAcc = 0; spawnRow(st);
   }
   st.creepT = (st.creepT || 0) + dt;
-  const grace = 3 + 4 * (s.graceTurns || 0) + (st.def.floor === 0 && st.def.room === 0 ? 4 : 0);
+  const grace = Math.max(1, 3 - 0.4 * st.def.floor) + 4 * (s.graceTurns || 0) + (st.def.floor === 0 && st.def.room === 0 ? 4 : 0);
   if (st.creepT < grace || st.t < (st.timeFreezeUntil || 0)) return;
-  const dy = CREEP * (1.06 + 0.07 * st.def.floor) * s.stepMul * (st.def.boss ? 0.75 : st.def.type === 'elite' ? ((st.def.mod && ELITE_MODS[st.def.mod].creep) || 1.15) : 1) * (st.def.curses.includes('haste') ? 1.25 : 1) * dt;
+  // later floors keep the field full: while it is thin, the next rows slide in faster
+  const live = st.rowsLeft > 0 && st.def.floor >= 1 ? st.enemies.reduce((n, e) => n + (e.block && !e.dead && !e.fixed ? 1 : 0), 0) : 99;
+  const fill = live < 8 + 4 * st.def.floor ? 1 + 0.3 * st.def.floor : 1;
+  const dy = fill * CREEP * (1.06 + 0.11 * st.def.floor) * s.stepMul * (st.def.boss ? 0.75 : st.def.type === 'elite' ? ((st.def.mod && ELITE_MODS[st.def.mod].creep) || 1.15) : 1) * (st.def.curses.includes('haste') ? 1.25 : 1) * dt;
   advanceBlocks(st, dy);
   if (st.rowsLeft > 0) { st.rowAcc = (st.rowAcc || 0) + dy; if (st.rowAcc >= ROW_H) { st.rowAcc -= ROW_H; spawnRow(st); } }
 }
 function advanceBlocks(st, dy) {
   const run = st.run, s = run.stats;
   st.advanced += dy;
-  let breached = 0;
+  let breached = 0, lost = 0;
   for (const e of st.enemies) {
     if (e.dead || !e.block || e.orbit || e.fixed) continue;
     e.y += dy; if (e.by !== undefined) e.by += dy;
-    if (e.y + e.r >= DANGER_Y) { e.dead = true; breached++; ev(st, { t: 'breach', x: e.x, y: e.y }); }
+    // a block that reaches the line hurts you by the number on it
+    if (e.y + e.r >= DANGER_Y) { e.dead = true; breached++; const n = Math.max(1, Math.ceil(e.hp)); lost += n; ev(st, { t: 'breach', x: e.x, y: e.y, n }); }
   }
   if (!breached) return;
   st.enemies = st.enemies.filter((e) => !e.dead);
-  if (st.t - (st.lastBreachT ?? -9) < 1.2) return;     // same row: already paid for
-  st.lastBreachT = st.t;
-  const lost = 1;
   run.coreHp -= lost; run.floorLeaks++; st.hurtTurns++; st.dmgTaken += lost;
   ev(st, { t: 'heartLost', n: lost });
-  if (run.coreHp <= 0 && s.secondWind && !run.secondWindUsed) { run.secondWindUsed = true; run.coreHp = 1; ev(st, { t: 'secondwind' }); }
+  if (run.coreHp <= 0 && s.secondWind && !run.secondWindUsed) { run.secondWindUsed = true; run.coreHp = heartOf(run); ev(st, { t: 'secondwind' }); }
 }
 
 // ---------------- boss intents ----------------
@@ -3088,7 +3113,7 @@ export function step(st, dt, input) {
       else {
         run.coreHp -= e.hp; st.dmgTaken += e.hp; run.floorLeaks++;
         ev(st, { t: 'leak', x: e.x, dmg: e.hp });
-        if (run.coreHp <= 0 && s.secondWind && !run.secondWindUsed) { run.secondWindUsed = true; run.coreHp = 5; ev(st, { t: 'secondwind' }); }
+        if (run.coreHp <= 0 && s.secondWind && !run.secondWindUsed) { run.secondWindUsed = true; run.coreHp = heartOf(run); ev(st, { t: 'secondwind' }); }
       }
       if (s.thorns) explode(st, e.x, LEAK_Y - 10, 70, s.thornDmg, 'thorn');
     }
@@ -3128,7 +3153,7 @@ export function step(st, dt, input) {
     u.vy = (u.rev ? 1 : -1) * Math.sqrt(u.sp * u.sp - u.vx * u.vx);
     u.py = u.y;
     u.x += u.vx * dt; u.y += u.vy * dt;
-    const wc = wallContact(st, u.x, u.y, u.r);
+    const wc = wallContact(st, u.x, u.y, u.r, !u.rev);
     if (wc && !wc.vertical) {
       // a stone slope or ledge: always bounces (a downward-facing one turns the ball back)
       u.x += wc.nx * wc.depth; u.y += wc.ny * wc.depth;
@@ -3353,7 +3378,7 @@ export function blockDamage(st, u, e) {
   if (s.iceLine && e.y > 450) dmg += 1;
   if (s.midasTouch) dmg *= 1 + 0.08 * Math.floor(st.run.coins / 50);
   if (s.bigBall > 0 && !u.mini) dmg += s.bigBall;   // smaller balls (Pea Shooter) shrink, but lose no extra damage
-  if (s.lastBreath && st.run.coreHp <= 1) dmg *= 2;
+  if (s.lastBreath && lowLife(st.run)) dmg *= 2;
   return Math.max(0.2, dmg);
 }
 function updateBlocks(st, dt) {

@@ -1,7 +1,7 @@
 // Headless balance bot: plays runs in the turn-based mode and prints where they die,
 // how many volleys rooms take, and how often a god synergy turns on.
 // Usage: node tools/sim.mjs [runs=30] [floors=6]   env: SKILL=0.6 POLICIES=none,synergy FULL=1 WHERE=1 ARENA=hall|diamond|...
-import { newRun, newStage, step, STEPS, draftOptions, addItem, roomReward, gainCoins, advanceRoom, shopPrice, chooseDoor, makeRng, traceRay, forceArena } from '../src/sim.js';
+import { newRun, newStage, step, STEPS, draftOptions, addItem, roomReward, gainCoins, advanceRoom, shopPrice, chooseDoor, makeRng, traceRay, forceArena, healLife } from '../src/sim.js';
 import { ITEMS, ITEM_BY_ID, tagCounts, LOCKED_AT_START, activeSynergies, SYN_BY_ID, itemQuality } from '../src/items.js';
 
 const RUNS = +process.argv[2] || 30;
@@ -51,7 +51,7 @@ function playRun(policy, seed, pool) {
     if (type === 'shop') {
       if (policy !== 'none') {
         run.healBought = 0;
-        if (run.coreHp < run.coreMax - 1 && run.coins >= shopPrice(run, 'heal')) { run.coins -= shopPrice(run, 'heal'); run.coreHp++; }
+        if (run.coreHp < run.coreMax * 0.8 && run.coins >= shopPrice(run, 'heal')) { run.coins -= shopPrice(run, 'heal'); healLife(run); }
         for (const id of draftOptions(run, 'shop', 3).sort((a, b) => score(run, b) - score(run, a))) {
           const p = shopPrice(run, id);
           if (run.coins >= p) { run.coins -= p; addItem(run, id); }
@@ -87,7 +87,7 @@ function playRun(policy, seed, pool) {
       run.keysSeen = (run.keysSeen || 0) + Math.max(0, run.keys - keys0);
       run.coinsSeen = (run.coinsSeen || 0) + Math.max(0, run.coins - coins0);
       if (type === 'boss') {
-        run.coreHp = Math.min(run.coreMax, run.coreHp + 1);
+        healLife(run);
         const pick = choose(run, draftOptions(run, 'boss'), policy);
         if (pick) addItem(run, pick);
       }
