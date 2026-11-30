@@ -287,7 +287,7 @@ export function wardUseful(it, run) {
 // runes are kept here so runs saved before the change still load
 export const ITEM_BY_ID = Object.fromEntries([...ITEMS, ...RUNES, ...ACTIVES].map((it) => [it.id, it]));
 // near-duplicates retired from the pool (data kept so old saves load)
-for (const id of ['thunder', 'quickload']) { const i = ITEMS.findIndex((it) => it.id === id); if (i >= 0) ITEMS.splice(i, 1); }
+for (const id of ['thunder', 'quickload', 'boots', 'spring']) { const i = ITEMS.findIndex((it) => it.id === id); if (i >= 0) ITEMS.splice(i, 1); }
 
 export function baseStats() {
   return {

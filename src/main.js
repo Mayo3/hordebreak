@@ -1,6 +1,6 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
-  W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, rawFloorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, roomCoins, rewardCoins, doorPayout, gainCoins,
+  W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, rawFloorCurses, DMG_LABEL, ELITE_MODS, PUZZLES, REWARDS, chooseDoor, previewDoor, shopStock, newRun, newStage, step, draftOptions, addItem, roomReward, roomCoins, rewardCoins, doorPayout, gainCoins,
   INTENTS, SIGNATURE, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS, forceArena } from './sim.js';
 import { CANNONS, CANNON_BY_ID, ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS, ITEM_NEEDS, ELEMENT_OF } from './items.js';
 import { draw, FX, VIEW, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
@@ -219,13 +219,13 @@ function openHelp(from) {
       <li>Balls that fall back to the cannon are lost, and every ball fades after a few seconds.</li>
     </ul>
     <h3>Pad mazes</h3>
-    <p>Some rooms have a chain of gold pads with rings. Aim along the maze line until the pads light up and say <b>MAZE!</b>: a copy of each ball runs the maze, doubling at every ring, and bursts out across the field. Your own shot still flies straight on. Special rings add fire, ice or lightning, triple balls, or pay coins.</p>
+    <p>Some rooms have a chain of gold pads with rings. Aim along the maze line until the pads light up and say <b>MAZE!</b>: a copy of each ball runs the maze, doubling at every ring, and bursts out across the field. Your own shot still flies straight on. Special rings add fire, ice or lightning, triple balls, or pay coins. A maze tires as you use it: the more copies it has made in a room, the lower the odds that a ring copies again. The rings fade and show their odds under them, and the game tells you when the maze is <b>tiring</b> (half) and <b>worn out</b> (a quarter). It is fresh again in the next room.</p>
     <h3>Blocks</h3>
     <p>Blocks come in different shapes. Squares bounce balls straight back, circles deflect them smoothly, and diamonds and triangles throw them off to the side.</p>
     <p><b>Damage:</b> every ball hit does 1 damage to start with. Items change that: some add damage, and a few trade damage away (Hair Trigger, Scattergun, Overcharge...). A hit can then do less than 1, such as 0.7, and the number on a block is rounded up: 13 takes a hit and shows 13 still (it is really 12.3). The hit counted; the number catches up on the next one.</p>
     ${blocks}
     <h3>Bosses</h3>
-    <p>The last room of every floor is a boss. Hit the boss itself to bring its health down. Above the field it shows its <b>next move</b> and a countdown: summoning a row, slamming the blocks down, guarding (half damage), healing, fortifying its blocks or shuffling them. At two thirds and one third of its health it changes form and builds new defences.</p>
+    <p>The last room of every floor is a boss. Hitting its body does nothing: break its <b>numbered parts</b> (plates, towers, fists, valves...) and each one takes a chunk off its health bar. Broken parts grow back, so keep breaking them. Above the field it shows its <b>next move</b> and a countdown: summoning a row, slamming the blocks down, guarding (its parts take less damage), healing, fortifying its blocks or shuffling them. At two thirds and one third of its health it changes form and builds new defences.</p>
     <h3>Your cannon</h3>
     <p>Every run starts with a choice of cannon. The <b>Standard Cannon</b> is balanced; the others trade one strength for a weakness: the <b>Gatling</b> fires fast but weak, the <b>Shotgun</b> fires a fan of 3, the <b>Sniper</b> hits hard but slowly, and the <b>Splitter</b> multiplies on every pad. You unlock them by getting further.</p>
     <h3>The run</h3>
@@ -451,8 +451,9 @@ function renderDoors() {
     const noKey = d.type === 'locked' && !(run.keys > 0);
     b.className = 'door' + (noKey ? ' nokey' : '');
     const blind = floorCurses(run).includes('blind') && d.type !== 'boss';
-    const name = blind ? '???' : d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : DOOR_INFO[d.type][0];
-    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.cross ? ({ shop: 'Buy items, keys, hearts', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : DOOR_INFO[d.type][1];
+    const em = d.mod && ELITE_MODS[d.mod];
+    const name = blind ? '???' : d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : em ? `${em.name} Elite` : DOOR_INFO[d.type][0];
+    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.cross ? ({ shop: 'Buy items, keys, hearts', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : em ? em.desc : DOOR_INFO[d.type][1];
     if (blind) b.classList.add('blind');
     const payout = doorPayout(run, d);
     b.innerHTML = `<div class="dbig">${blind ? BLIND_ICON : NODE_ICON[d.type] || ''}</div>`
@@ -611,6 +612,15 @@ function pause() {
   $('pauseSeed').textContent = 'SEED ' + seedToStr(run.seed);
   renderOwned($('ownedList'), true);
   const syns = activeSynergies(run.items, run.active);
+  // synergies you are close to: how many pieces you have, and which are missing
+  const owned = [...run.items, ...(run.active ? [run.active] : [])];
+  const near = SYNERGIES.filter((sy) => !syns.includes(sy.id)).map((sy) => {
+    const have = sy.needs.filter((g) => g.any.some((id) => owned.includes(id))).length;
+    const miss = sy.needs.filter((g) => !g.any.some((id) => owned.includes(id))).map((g) => g.any.map((id) => ITEM_BY_ID[id] ? ITEM_BY_ID[id].name : id).join(' or '));
+    return { sy, have, miss };
+  }).filter((x) => x.have > 0).sort((a, b) => (b.have / b.sy.needs.length) - (a.have / a.sy.needs.length)).slice(0, 4);
+  if (near.length) $('ownedList').insertAdjacentHTML('afterbegin', `<div class="near-syn"><div class="near-h">CLOSE TO</div>${near.map(({ sy, have, miss }) =>
+    `<div class="near-row"><b>${sy.name}${sy.god ? ' ✦' : ''}</b><em>${have}/${sy.needs.length}</em><small>needs ${miss.join(', ')}</small></div>`).join('')}</div>`);
   if (syns.length) $('ownedList').insertAdjacentHTML('afterbegin', `<div id="pauseSyn" class="syn-list">${syns.map((x) => synHtml(SYN_BY_ID[x], true)).join('')}</div>`);
   const act = ITEM_BY_ID[run.active];
   if (act) $('ownedList').insertAdjacentHTML('afterbegin', `<div class="active-row">${iconSvg(act, 40)}<div><div class="t">ACTIVE: ${act.name}</div><div class="d">${act.desc}</div></div></div>`);
@@ -912,7 +922,7 @@ function openShop() {
   hud(false);
   $('shopStage').textContent = `${run.floor + 1} · ROOM ${run.room + 1}`;
   $('shopTitle').textContent = 'SHOP';
-  shopOffers = draftOptions(run, 'shop', 3).map((id) => ({ id, sold: false }));
+  shopOffers = shopStock(run, 3).map((id) => ({ id, sold: false }));
   markSeen(shopOffers.map((o) => o.id));
   run.healBought = 0; run.containerBought = false; run.keysBought = 0;
   renderShop(true);
@@ -996,7 +1006,7 @@ $('rerollBtn').onclick = () => {
   const rp = shopPrice(run, 'reroll');
   if (run.coins < rp) return;
   run.coins -= rp; run.shopRerolls++;
-  shopOffers = draftOptions(run, 'shop', 3).map((id) => ({ id, sold: false }));
+  shopOffers = shopStock(run, 3).map((id) => ({ id, sold: false }));
   markSeen(shopOffers.map((o) => o.id));
   renderShop(true);
 };
@@ -1039,6 +1049,12 @@ function endRun(won, quit = false) {
   persist();
   $('overStats').innerHTML = `<div><b>${score.toLocaleString()}</b><span>${best || 'SCORE'}</span></div><div><b>${won ? run.floorsMax : run.floor + 1}</b><span>FLOOR</span></div><div><b>${run.totalKills}</b><span>BLOCKS</span></div><div><b>${syns.length}</b><span>${syns.length ? 'SYNERGIES' : 'SYNERGIES'}</span></div>`;
   renderOwned($('overItems'), false);
+  // where the damage came from, biggest first
+  const by = run.dmgBy || {}, tot = Object.values(by).reduce((a, b) => a + b, 0);
+  $('overDmg').innerHTML = tot > 0 ? '<div class="sub-h">DAMAGE</div>' + Object.entries(by).filter(([, v]) => v / tot >= 0.005).sort((a, b) => b[1] - a[1]).map(([k, v]) => {
+    const [name, col] = DMG_LABEL[k] || [k, '#fff'], pct = Math.round((v / tot) * 100);
+    return `<div class="dmg-row"><span>${name}</span><i><b style="width:${Math.max(2, pct)}%;background:${col}"></b></i><em>${pct}%</em></div>`;
+  }).join('') : '';
   $('overUnlocks').innerHTML = (run.newUnlocks || []).map((u) => u.kind === 'floor'
     ? `<div class="u"><div><div class="k">NEW FLOOR</div><div class="n">${FLOORS[u.floor].name}</div></div></div>`
     : `<div class="u">${iconSvg(ITEM_BY_ID[u.id], 34)}<div><div class="k">NEW ITEM</div><div class="n">${ITEM_BY_ID[u.id].name}</div></div></div>`).join('');
@@ -1135,9 +1151,11 @@ function handleEventList(s, live) {
       case 'timeUp': if (live) banner('TIME', "TIME'S UP!", 'The run is over', 'boss', 1600); break;
       case 'blockHit': if (live) sfx.hit(e.mat); break;
       case 'ping': fx.burst(e.x, e.y, '#E6EAFF', 2, 80, 2, 0.15); break;
-      case 'blink': fx.burst(e.x, e.y, '#C98CFF', 6, 90, 3, 0.3); fx.burst(e.x2, e.y2, '#C98CFF', 6, 90, 3, 0.3); break;
+      case 'blink': fx.burst(e.x, e.y, '#F06AE6', 6, 90, 3, 0.3); fx.burst(e.x2, e.y2, '#F06AE6', 6, 90, 3, 0.3); break;
       case 'swallow': fx.burst(e.x, e.y, '#9A5CFF', 4, 60, 3, 0.3); break;
       case 'absorbed': fx.burst(e.x, e.y, '#3A2A5A', 3, 60, 3, 0.25); break;
+      case 'mazeTired': fx.text(W / 2, 520, e.lvl === 2 ? `MAZE WORN OUT · ${e.pct}%` : `MAZE TIRING · ${e.pct}%`, e.lvl === 2 ? '#FF7A8C' : '#FFC83D', 24, 1.6); break;
+      case 'partHit': fx.text(e.x, e.y - 26, '-' + e.n, '#FF5A6A', 26, 0.8); fx.addShake(5); break;
       case 'pop': fx.burst(e.x, e.y, '#FF6B6B', 3, 80, 2.5, 0.2); break;
       case 'ceil': break;
       case 'mazeRing': if (!QUALITY.low || Math.random() < 0.4) fx.text(e.x, e.y - 14, '×' + e.n, '#FFE16B', 15, 0.4); if (Math.random() < 0.4) fx.burst(e.x, e.y, '#FFC83D', 3, 80, 3, 0.25); if (live) sfx.ring(st ? (st.mazeMade || 0) >> 2 : 0); break;

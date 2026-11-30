@@ -1,5 +1,5 @@
 // Canvas renderer: arena, units, runes, fort, cannon and all the effects.
-import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, INTENTS, shapeVerts, SHAPE_PERIOD, BOSSES } from './sim.js';
+import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, INTENTS, shapeVerts, SHAPE_PERIOD, BOSSES, mazePower } from './sim.js';
 import { ITEM_BY_ID, glyphSvg, itemColor } from './items.js';
 import { drawBands, drawFloorLife, prepareScenery, prepareAllScenery } from './scenery.js';
 import { art as artFile, drawArt, onAssets, ASSET_OPTS, hasArt, loadArt, keepOnly, artLights } from './assets.js';
@@ -548,11 +548,20 @@ function drawDeflector(ctx, o, st, now) {
 }
 function drawRing(ctx, g, now, st) {
   const ms = (st.run && st.run.stats) || {};
-  ctx.globalAlpha = mazeLocked(st) || g.flash > 0.1 ? 1 : 0.75;
+  // a tiring maze: the rings fade and show the odds that they still copy a ball
+  const power = mazePower(st);
+  ctx.globalAlpha = (mazeLocked(st) || g.flash > 0.1 ? 1 : 0.75) * (0.35 + 0.65 * power);
   const mul = 2 + (ms.mazeAll || 0) + (g.first ? ms.mazeFirst || 0 : 0) + (g.type === 'x3' ? 1 : 0);
   const img = ringArt(g.type, g.type === 'gold' ? '$' : '×' + mul), sc = 1 + (g.flash || 0) * 0.3 + 0.04 * Math.sin(now * 5 + g.rid);
   ctx.drawImage(img, g.x - img.w * sc / 2, g.y - img.h * sc / 2, img.w * sc, img.h * sc);
-  ctx.textBaseline = 'alphabetic'; ctx.globalAlpha = 1;
+  ctx.globalAlpha = 1;
+  if (power < 0.95 && g.type !== 'gold') {
+    const pct = Math.round(power * 100) + '%', y = g.y + g.r + 14;
+    ctx.font = '900 12px Lilita One, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3.5; ctx.strokeStyle = PAL.navy; ctx.strokeText(pct, g.x, y);
+    ctx.fillStyle = power < 0.25 ? '#FF7A8C' : power < 0.5 ? '#FFC83D' : '#FFFFFF'; ctx.fillText(pct, g.x, y);
+  }
+  ctx.textBaseline = 'alphabetic';
   if (g.flash > 0) g.flash = Math.max(0, g.flash - 0.07);
 }
 
@@ -981,8 +990,10 @@ function drawRoom(ctx, st, fx, now) {
   if (now && art('bg/' + padTheme)) arenaLights(ctx, padTheme, artLights('bg/' + padTheme), now);
   if (now) drawFloorLife(ctx, padTheme, now, QUALITY.low);
   // the scenery bands: above the ceiling in block rooms (and above the stage on tall screens), below the stage
-  const ceilinged = st.noFort || isMachine(st);
+  const ceilinged = st.noFort;
   if (now && (view.top || view.bot || ceilinged)) drawBands(ctx, padTheme, now, -view.top, ceilinged ? CEIL_TOP : 0, H, H + view.bot, QUALITY.low);
+  // a boss stands inside the arena: a back wall in the floor's colours fills the space behind it
+  if (isMachine(st)) drawBossBackdrop(ctx, st);
   drawObstacles(ctx, st, now);
   if (st.creep) drawDanger(ctx, st, now);
   if (s.iceLine) drawIceLine(ctx, now);
@@ -1075,7 +1086,7 @@ function drawRoom(ctx, st, fx, now) {
 const BLOCK_COL = {
   stone: ['#8E97C8', '#5E6698'], coin: ['#FFD84D', '#C28A00'], key: ['#FFB84D', '#B86E00'],
   explosive: ['#FF6B4A', '#B8321C'], magma: ['#FF8A3A', '#8E2A12'], ice: ['#BFF0FF', '#5FB6DD'],
-  armor: ['#B8C0D0', '#5B6478'], shift: ['#C98CFF', '#7A3FC2'], charged: ['#9AA8FF', '#3A46C8'],
+  armor: ['#B8C0D0', '#5B6478'], shift: ['#F06AE6', '#A0209A'], charged: ['#9AA8FF', '#3A46C8'],
   regrow: ['#7FE39A', '#2E9A50'], shielded: ['#7FD0FF', '#2C6FB0'], splitter: ['#FF9AD5', '#B8458A'],
   heart: ['#FF4F7A', '#A01840'], absorber: ['#3A2A5A', '#120A24'],
   gk_plate: ['#B07A44', '#6A4024'], gk_launcher: ['#A3ACBE', '#5E6888'], gk_ram: ['#A3ACBE', '#5E6888'],   // boss parts
@@ -1343,8 +1354,20 @@ function drawBlockNow(ctx, u, t) {
   if (u.popT === undefined) u.popT = rt;
   const age = rt - u.popT, sc = age < 0.25 ? 0.4 + 0.6 * (age / 0.25) : 1;
   const body = blockBody(u, hit);
-  const alpha = u.block === 'shift' ? 0.75 + 0.25 * Math.sin(t * 6 + u.phase) : 1;
-  if (alpha !== 1) ctx.globalAlpha = alpha;
+  // a shifting block about to jump: it shakes, and a dashed outline marks where it will land
+  let shake = 0;
+  if (u.block === 'shift' && u.shiftTo) {
+    const left = Math.max(0, u.shiftT || 0), k = 1 - left / 0.8;
+    shake = Math.sin(t * 60) * 2 * k;
+    const [gx, gy] = u.shiftTo, gr = (u.br || u.r) + 3;
+    ctx.save();
+    ctx.strokeStyle = `rgba(240,90,230,${0.45 + 0.45 * k})`; ctx.lineWidth = 3; ctx.setLineDash([5, 5]); ctx.lineDashOffset = -t * 30;
+    ctx.beginPath(); ctx.arc(gx, gy, gr * (1.25 - 0.25 * k), 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]); ctx.fillStyle = `rgba(240,90,230,${0.12 + 0.18 * k})`; ctx.beginPath(); ctx.arc(gx, gy, gr * (1.25 - 0.25 * k), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  const alpha = 1;
+  if (shake) ctx.translate(shake, 0);
   const bw = body.w * sc, bh = body.h * sc;
   // a stacked block: the one underneath peeks out below, the top one sits a little higher
   const lift = u.stack ? 4 : 0;
@@ -1354,6 +1377,7 @@ function drawBlockNow(ctx, u, t) {
   }
   ctx.drawImage(body, u.x - (u.r + body.pad) * sc, u.y - lift - (u.r + body.pad) * sc, bw, bh);
   if (alpha !== 1) ctx.globalAlpha = 1;
+  if (shake) ctx.translate(-shake, 0);
   if (u.block === 'charged' && Math.sin(t * 9 + u.phase) > 0.6) { ctx.strokeStyle = '#E6EAFF'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + s / 2); ctx.lineTo(x - 6, y + s / 2 - 5); ctx.moveTo(x + s, y + s / 2); ctx.lineTo(x + s + 6, y + s / 2 + 5); ctx.stroke(); }
   if (u.block === 'magma') { ctx.fillStyle = `rgba(255,220,90,${0.4 + 0.3 * Math.sin(t * 5 + u.phase)})`; ctx.beginPath(); ctx.arc(u.x - 5, u.y + 3, 4, 0, Math.PI * 2); ctx.arc(u.x + 6, u.y - 4, 3, 0, Math.PI * 2); ctx.fill(); }
   if (t < u.slowUntil || t < (u.freezeUntil || 0)) { ctx.fillStyle = 'rgba(190,235,255,.45)'; roundRect(ctx, x, y, s, s, 8); ctx.fill(); }
@@ -1736,6 +1760,23 @@ function drawArena(ctx, st) {
   ctx.drawImage(arenaArt(THEMES[st.def.theme % THEMES.length], st.walls), 0, 0, W, H);
 }
 
+// the wall behind a boss: the ceiling stone repeated up to the top of the stage, darker toward the top,
+// so the machine reads as standing in the arena instead of in front of the scenery
+const backdrops = new Map();
+function drawBossBackdrop(ctx, st) {
+  const T = THEMES[st.def.theme % THEMES.length], top = FORT_Y - 60;
+  let c = backdrops.get(T.key);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = LANE_R - LANE_L; c.height = top + 8;
+    const g = c.getContext('2d'), ceil = ceilingArt(T);
+    for (let y = top - 56; y > -64; y -= 56) g.drawImage(ceil, 0, y, c.width, 64);
+    const sh = g.createLinearGradient(0, 0, 0, c.height);
+    sh.addColorStop(0, 'rgba(14,16,48,.72)'); sh.addColorStop(1, 'rgba(14,16,48,.35)');
+    g.fillStyle = sh; g.fillRect(0, 0, c.width, c.height);
+    backdrops.set(T.key, c);
+  }
+  ctx.drawImage(c, LANE_L, 0);
+}
 function drawCeiling(ctx, st, now) {
   // block rooms have no fort: a bouncy ceiling along the top
   const T = THEMES[st.def.theme % THEMES.length];
@@ -1868,7 +1909,7 @@ export function bossArt(id) {
 // down (tools/blender/render.py); the game draws them at BOSS_DRAW scale so the whole machine fits above the field.
 // Layers: boss/<id>-core (behind), -cover (gate, doors, lid: moved by how open the core is), -hull (-hull-1, -hull-2:
 // more broken in later phases). On top: cracks that spread as it loses health, smoke and sparks late in the fight.
-const BOSS_BOX = [420, 310], BOSS_ORIGIN = 0.86, BOSS_DRAW = 0.72;
+const BOSS_BOX = [420, 310], BOSS_ORIGIN = 0.86, BOSS_DRAW = 0.66;
 const tints = new Map();
 function tinted(img, col) {   // the picture's solid part in one colour (outline, hit flash)
   const id = img.src + '|' + col;
@@ -1887,11 +1928,21 @@ const outlined = new Map();
 function outlinedHull(img) {
   let c = outlined.get(img.src);
   if (c) return c;
-  const k = img.naturalWidth / BOSS_BOX[0], pad = Math.ceil(3 * k);
+  const k = img.naturalWidth / BOSS_BOX[0], pad = Math.ceil(5.5 * k);
   c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
   const g = c.getContext('2d'), ol = tinted(img, '#1D2147');
-  for (let a = 0; a < 8; a++) g.drawImage(ol, Math.cos(a * Math.PI / 4) * pad, Math.sin(a * Math.PI / 4) * pad);
+  // soft drop shadow down and to the right, like the blocks'
+  g.globalAlpha = 0.28; g.drawImage(ol, 5 * k, 10 * k); g.globalAlpha = 1;
+  for (let a = 0; a < 12; a++) g.drawImage(ol, Math.cos(a * Math.PI / 6) * pad, Math.sin(a * Math.PI / 6) * pad);
+  // a flatter, brighter, more saturated finish so the render sits with the game's cartoon look
+  g.filter = 'saturate(1.35) contrast(1.12) brightness(1.06)';
   g.drawImage(img, 0, 0);
+  g.filter = 'none';
+  // a light rim along the top edges
+  g.globalCompositeOperation = 'source-atop';
+  const rim = g.createLinearGradient(0, 0, 0, c.height); rim.addColorStop(0, 'rgba(255,255,255,.16)'); rim.addColorStop(0.45, 'rgba(255,255,255,0)');
+  g.fillStyle = rim; g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'source-over';
   if (outlined.size > 8) outlined.delete(outlined.keys().next().value);
   outlined.set(img.src, c);
   return c;
