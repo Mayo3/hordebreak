@@ -466,7 +466,7 @@ function renderDoors() {
     const blind = floorCurses(run).includes('blind') && d.type !== 'boss';
     const em = d.mod && ELITE_MODS[d.mod];
     const name = blind ? '???' : d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : em ? `${em.name} Elite` : DOOR_INFO[d.type][0];
-    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.cross ? ({ shop: 'Buy items, keys, repairs', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : em ? em.desc : DOOR_INFO[d.type][1];
+    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.cross ? ({ shop: 'Buy items, keys, repairs', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : em ? em.desc : DOOR_INFO[d.type][1];
     if (blind) b.classList.add('blind');
     const payout = doorPayout(run, d), danger = doorDanger(run, d);
     b.innerHTML = `<div class="dbig">${blind ? BLIND_ICON : NODE_ICON[d.type] || ''}</div>`
@@ -524,7 +524,7 @@ function startStage() {
   const def = st.def;
   const kick = def.type === 'boss' ? 'BOSS' : def.type === 'elite' ? 'ELITE' : def.type === 'puzzle' ? 'PUZZLE' : `FLOOR ${def.floor + 1} · ROOM ${def.room + 1}`;
   if (st.puzzle) { banner(kick, st.puzzle.name.toUpperCase(), st.puzzle.tip + (save.puzzleHint ? '' : ' · drag to aim, release to shoot'), 'boss', 2600); if (!save.puzzleHint) { save.puzzleHint = true; persist(); } }
-  else banner(kick, def.name.toUpperCase(), def.type === 'elite' ? 'Tougher blocks, bigger reward' : '', def.type);
+  // (no room-name banner: rooms just start)
   hintShown = true; hideHint();
   // first room ever: show how to aim once the room banner has gone
   clearTimeout(hintTimer);
@@ -588,9 +588,10 @@ function roomWon() {
     const last = run.floor + 1 >= run.floorsMax;
     if (last) { advanceRoom(run); return endRun(true); }
     openDraft('boss');
-    banner('+' + reward + ' COINS', 'BOSS DOWN!', statLine, '', 1500, true);
+    void statLine;   // (no banner: the boss reward pick opens straight away)
   } else {
-    banner('+' + reward + ' COINS', def.type === 'puzzle' ? 'SOLVED!' : 'CLEARED!', [rwText, statLine].filter(Boolean).join(' · '), '', 1300, true);
+    // no banner when a room is cleared: the game just moves on (coins and keys show in the map's top bar)
+    void rwText; void statLine;
     mode = 'cleared';
     setTimeout(() => { if (mode === 'cleared') afterRoom(); }, 900);
   }
@@ -1196,7 +1197,7 @@ function handleEventList(s, live) {
       case 'column': fx.addShake(7); fx.burst(e.x, 600, C.storm, 14, 260, 5, 0.5); if (live) { sfx.zap(); sfx.boom(); vibrate(30); } break;
       case 'burst': fx.addShake(4); break;
       case 'lucky': fx.text(e.x, e.y - 24, 'LUCKY!', '#5CFF9D', 22); break;
-      case 'secondwind': if (live) banner('SECOND WIND', 'STILL STANDING', 'Saved once per run', 'boss', 1400); break;
+      case 'secondwind': if (live) { fx.addShake(8); sfx.heal(); } break;
       case 'breach': fx.burst(e.x, DANGER_Y, '#FF5A6A', 12, 200, 5, 0.5); fx.ring(e.x, DANGER_Y, 40, '#FF5A6A', 0.35, 5); break;
       case 'heartLost': if (live) { fx.addShake(10); sfx.leak(); vibrate(60); fx.text(W / 2, DANGER_Y - 30, `-${e.n.toLocaleString()}`, '#FF5A6A', 30, 0.9); restartAnim($('core'), 'hit'); } break;
       case 'volley': if (live) sfx.shot(); break;
@@ -1350,6 +1351,7 @@ function adaptRes(ms, real) {
   slowFor = ema > 21 ? slowFor + real : 0;
   calmFor = ema < 17.5 ? calmFor + real : 0;
   const r = QUALITY.res || 1;
+  if (QUALITY.lockRes) return;   // benchmarks: keep the resolution fixed so runs compare
   if (slowFor > 1.2 && r > 0.6) { QUALITY.res = Math.max(0.6, r * 0.85); slowFor = 0; calmFor = 0; layout(); }
   else if (calmFor > 6 && r < 1 && st) { QUALITY.res = Math.min(1, r / 0.85); calmFor = 0; layout(); }
 }

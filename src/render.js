@@ -34,7 +34,7 @@ function sprite(key, size, draw, artKey) {
 // numbers with an outline, rendered once and reused (strokeText every frame is slow on tablets)
 const labels = new Map();
 // the font can arrive after the first labels were drawn: redraw them once it has loaded
-if (typeof document !== 'undefined' && document.fonts) document.fonts.addEventListener('loadingdone', () => { labels.clear(); blockBodies && blockBodies.clear(); });
+if (typeof document !== 'undefined' && document.fonts) document.fonts.addEventListener('loadingdone', () => { labels.clear(); glyphSheets.clear(); blockBodies && blockBodies.clear(); });
 function labelSprite(text, fs) {
   const key = fs + '|' + text;
   let c = labels.get(key);
@@ -51,9 +51,36 @@ function labelSprite(text, fs) {
   }
   return c;
 }
+// Block numbers change on almost every hit (hundreds of HP on later floors), so caching whole labels made a new
+// canvas, a text render and a GPU upload per hit. Instead each font size has one sheet of pre-drawn characters
+// (an outline row and a fill row) and a number is put together from it: no canvas is created while playing.
+const GLYPHS = '0123456789$K!♥●';
+const glyphSheets = new Map();
+function glyphSheet(fs) {
+  let s = glyphSheets.get(fs);
+  if (s) return s;
+  const k = 2, pad = 3, h = Math.ceil(fs * 1.5), font = `${fs}px Lilita, sans-serif`;
+  const m = document.createElement('canvas').getContext('2d'); m.font = font;
+  const cells = {}; let x = 0;
+  for (const ch of GLYPHS) { const adv = m.measureText(ch).width, w = Math.ceil(adv) + pad * 2; cells[ch] = { sx: x, w, adv }; x += w; }
+  const c = document.createElement('canvas'); c.width = Math.ceil(x * k); c.height = h * 2 * k;
+  const g = c.getContext('2d'); g.scale(k, k);
+  g.font = font; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.lineWidth = 3.5; g.lineJoin = 'round'; g.strokeStyle = PAL.navy; g.fillStyle = '#fff';
+  for (const ch of GLYPHS) { const cl = cells[ch]; g.strokeText(ch, cl.sx + pad, h / 2); g.fillText(ch, cl.sx + pad, h * 1.5); }
+  s = { c, cells, h, k, pad };
+  glyphSheets.set(fs, s);
+  return s;
+}
 function drawLabel(ctx, text, fs, x, y) {
-  const c = labelSprite(text, fs);
-  ctx.drawImage(c, x - c.w / 2, y - c.h / 2, c.w, c.h);
+  const s = glyphSheet(fs);
+  let total = 0;
+  for (const ch of text) { const cl = s.cells[ch]; if (!cl) { const c = labelSprite(text, fs); ctx.drawImage(c, x - c.w / 2, y - c.h / 2, c.w, c.h); return; } total += cl.adv; }
+  const y0 = y - s.h / 2, k = s.k;
+  for (let row = 0; row < 2; row++) {   // all outlines first, then all fills, so digits never cover each other's fill
+    let cx = x - total / 2;
+    for (const ch of text) { const cl = s.cells[ch]; ctx.drawImage(s.c, cl.sx * k, row * s.h * k, cl.w * k, s.h * k, cx - s.pad, y0, cl.w, s.h); cx += cl.adv; }
+  }
 }
 
 // soldier body: a chunky bean with a visor
@@ -540,11 +567,6 @@ function drawDeflector(ctx, o, st, now) {
   ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(Math.atan2(o.ty, o.tx)); ctx.drawImage(img, -img.w / 2, -img.h / 2, img.w, img.h); ctx.restore();
   if (o.flash > 0) o.flash = Math.max(0, o.flash - 0.08);
   ctx.globalAlpha = 1;
-  if (lit && o.idx === 1) {
-    ctx.font = '16px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = PAL.navy;
-    const tx = o.x + (o.x < W / 2 ? 46 : -46);
-    ctx.strokeText('MAZE!', tx, o.y - 22); ctx.fillStyle = '#FFE16B'; ctx.fillText('MAZE!', tx, o.y - 22);
-  }
 }
 function drawRing(ctx, g, now, st) {
   const ms = (st.run && st.run.stats) || {};
@@ -555,12 +577,6 @@ function drawRing(ctx, g, now, st) {
   const img = ringArt(g.type, g.type === 'gold' ? '$' : '×' + mul), sc = 1 + (g.flash || 0) * 0.3 + 0.04 * Math.sin(now * 5 + g.rid);
   ctx.drawImage(img, g.x - img.w * sc / 2, g.y - img.h * sc / 2, img.w * sc, img.h * sc);
   ctx.globalAlpha = 1;
-  if (power < 0.95 && g.type !== 'gold') {
-    const pct = Math.round(power * 100) + '%', y = g.y + g.r + 14;
-    ctx.font = '900 12px Lilita One, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3.5; ctx.strokeStyle = PAL.navy; ctx.strokeText(pct, g.x, y);
-    ctx.fillStyle = power < 0.25 ? '#FF7A8C' : power < 0.5 ? '#FFC83D' : '#FFFFFF'; ctx.fillText(pct, g.x, y);
-  }
   ctx.textBaseline = 'alphabetic';
   if (g.flash > 0) g.flash = Math.max(0, g.flash - 0.07);
 }
@@ -910,7 +926,8 @@ export class FX {
     }
   }
   ring(x, y, r, color, life = 0.35, width = 5) { if (QUALITY.low && this.rings.length > 24) return; this.rings.push({ x, y, r, color, life, max: life, width }); }
-  text(x, y, str, color = '#fff', size = 22, life = 0.9) { this.texts.push({ x, y, str, color, size, life, max: life }); }
+  // no floating text during play (field clears, damage numbers, earthquakes...): the game keeps it simple
+  text() {}
   zap(pts, red = false) { this.zaps.push({ pts: jag(pts), life: red ? 0.35 : 0.22, max: red ? 0.35 : 0.22, red }); }
   addShake(v) { this.shake = Math.min(18, this.shake + v); }
   // block debris: little tumbling chunks in the block's own colours
@@ -1026,35 +1043,12 @@ function drawRoom(ctx, st, fx, now) {
   drawActives(ctx, st, now);
   drawCannon(ctx, st, now);
   if (isMachine(st) && !st.result) drawMachineCard(ctx, st, now);
-  else if (st.def.boss && st.intent && !st.result && st.fort && st.fort.hp > 0 && INTENTS[st.intent]) {
-    // the boss's next move, shown before you shoot
-    const it = INTENTS[st.intent], soon = st.intentT < 2, pulse = soon ? 1 + 0.06 * Math.sin(now * 12) : 1;
-    {
-    ctx.save(); ctx.translate(W / 2, FORT_Y + 26); ctx.scale(pulse, pulse);
-    ctx.fillStyle = 'rgba(20,22,70,.88)'; roundRect(ctx, -118, -17, 236, 34, 17); ctx.fill();
-    ctx.strokeStyle = it.color; ctx.lineWidth = 3; roundRect(ctx, -118, -17, 236, 34, 17); ctx.stroke();
-    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.font = '13px Lilita, sans-serif'; ctx.fillStyle = soon ? '#FF9AA6' : 'rgba(255,255,255,.75)'; ctx.fillText(Math.max(0, Math.ceil(st.intentT)) + 's', -104, 1);
-    ctx.font = '17px Lilita, sans-serif'; ctx.fillStyle = it.color; ctx.fillText(it.label, -70, 1);
-    ctx.font = '11px Lilita, sans-serif'; ctx.fillStyle = '#E6EAFF'; ctx.textAlign = 'right'; ctx.fillText(it.desc, 106, 1);
-    ctx.textBaseline = 'alphabetic'; ctx.restore();
-    }
-  }
   if (st.t < st.twinUntil) { ctx.save(); ctx.globalAlpha = 0.6; const cx = st.cannon.x; st.cannon.x = st.turnMode ? cx + Math.cos(st.cannon.ang || 0) * 44 : W - cx; drawCannon(ctx, st, now); st.cannon.x = cx; ctx.restore(); }
   drawFx(ctx, fx);
+  runWarm(2);
   if (now) ambient(ctx, T, now);
   if (st.def.curses && st.def.curses.includes('darkness') && !st.puzzle) drawDarkness(ctx, st);
-  // hit combo counter
-  if (st.combo >= 10 && st.t - (st.comboT || 0) < 1.2) {
-    const k = Math.min(1, st.combo / 200), fade = 1 - Math.max(0, (st.t - st.comboT - 0.6) / 0.6);
-    ctx.save(); ctx.globalAlpha = fade;
-    const size = 20 + 10 * k, x = LANE_R - 14, y = FORT_Y - 24;
-    ctx.font = `${Math.round(size)}px Lilita, sans-serif`; ctx.textAlign = 'right'; ctx.lineWidth = 6; ctx.strokeStyle = PAL.navy;
-    const txt = `×${st.combo}`;
-    ctx.strokeText(txt, x, y); ctx.fillStyle = k > 0.5 ? '#FF7AD9' : k > 0.2 ? '#FFC83D' : '#FFFFFF'; ctx.fillText(txt, x, y);
-    ctx.font = '13px Lilita, sans-serif'; ctx.lineWidth = 4; ctx.strokeText('HIT COMBO', x, y + 16); ctx.fillStyle = '#E6EAFF'; ctx.fillText('HIT COMBO', x, y + 16);
-    ctx.restore();
-  }
+  // (no hit-combo counter: no text during play)
   ctx.restore();
 
   // full-screen overlays
@@ -1097,12 +1091,24 @@ const BLOCK_COL = {
 const BLOCK_GLYPH = { coin: '$', key: 'K', explosive: '!', heart: '♥', absorber: '●' };
 // the static part of a block (shadow, body, cracks, armour) is drawn once per look and reused
 const blockBodies = new Map();
+// Looks a block will need soon (other damage stages, the hit flash), drawn a few at a time in spare frame time
+// instead of in the frame where the block first gets hit.
+const warmQ = [];
+function queueWarm(u) {
+  for (const hp of [1, 0.5, 0.2]) for (const hit of [false, true]) warmQ.push([{ block: u.block, r: u.r, hp, maxHp: 1, regen: u.regen, shape: u.shape, rot: u.rot }, hit]);
+}
+function runWarm(budgetMs) {
+  const t0 = performance.now();
+  while (warmQ.length && performance.now() - t0 < budgetMs) { const [v, hit] = warmQ.shift(); blockBody(v, hit); }
+  if (warmQ.length > 600) warmQ.length = 0;   // something went wrong: don't let it grow forever
+}
 function blockBody(u, hit) {
   const ratio = u.hp / u.maxHp, crack = ratio < 0.33 ? 2 : ratio < 0.66 ? 1 : 0;
   const key = `${u.block}|${u.r}|${hit ? 1 : 0}|${crack}|${u.regen ? 1 : 0}|${u.shape || 'square'}|${u.rot || 0}`;
   let c = blockBodies.get(key);
   if (c) return c;
-  if (blockBodies.size > 250) blockBodies.clear();
+  // full: drop the oldest looks only (a Map keeps insertion order), never the whole cache at once
+  if (blockBodies.size > 320) { let n = 60; for (const k of blockBodies.keys()) { blockBodies.delete(k); if (--n <= 0) break; } }
   const tile = ASSET_OPTS.pixel && art('block/' + u.block);
   if (tile) { c = pixelBlock(u, tile, hit, crack); blockBodies.set(key, c); return c; }
   const rendered = art(renderedBlockKey(u));
@@ -1355,6 +1361,7 @@ function drawBlockNow(ctx, u, t) {
   const rt = frameRT;
   if (u.popT === undefined) u.popT = rt;
   const age = rt - u.popT, sc = age < 0.25 ? 0.4 + 0.6 * (age / 0.25) : 1;
+  if (!u.warmed) { u.warmed = true; queueWarm(u); }
   const body = blockBody(u, hit);
   // a shifting block about to jump: it shakes, and a dashed outline marks where it will land
   let shake = 0;
@@ -1418,7 +1425,7 @@ function drawBallsBatched(ctx, list, t) {
   for (const g of batchGroups.values()) g.length = 0;
   for (const u of list) {
     if (u.dead) continue;
-    if (u.champ || u.titan || u.pod || u.hp >= 3 || (u.hit && t - u.hit < 0.08) || t - u.born < 0.18) { drawUnit(ctx, u, t); continue; }
+    if (u.champ || u.titan || u.pod || (u.hit && t - u.hit < 0.08) || t - u.born < 0.18) { drawUnit(ctx, u, t); continue; }
     const k = ballKind(u);
     if (art('ball/' + k)) { drawUnit(ctx, u, t); continue; }   // hand-made balls are drawn as images
     let g = batchGroups.get(k); if (!g) { g = []; batchGroups.set(k, g); }
@@ -1457,7 +1464,6 @@ function drawUnit(ctx, u, t) {
       ctx.fillStyle = 'rgba(255,160,60,.8)';
       ctx.beginPath(); ctx.arc(u.x + (Math.random() - 0.5) * u.r, u.y + u.r * 0.6, 1.8 + Math.random() * 2, 0, Math.PI * 2); ctx.fill();
     }
-    if (u.hp >= 3 || u.champ) drawLabel(ctx, String(Math.ceil(u.hp)), Math.round(10 + u.r * 0.35), u.x, u.y - u.r * 1.35 - 4);
     if (u.pod) { ctx.strokeStyle = 'rgba(34,201,126,.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(u.x, u.y, u.r + 6 + Math.sin(t * 20) * 2, 0, Math.PI * 2); ctx.stroke(); }
     return;
   }
@@ -1494,7 +1500,7 @@ function drawUnit(ctx, u, t) {
     ctx.fillStyle = 'rgba(255,160,60,.8)';
     ctx.beginPath(); ctx.arc(u.x + (Math.random() - 0.5) * u.r, u.y + u.r * 0.6, 1.8 + Math.random() * 2, 0, Math.PI * 2); ctx.fill();
   }
-  if (u.team === 0 ? (u.hp >= 3 || u.champ) : (u.hp >= 5 || u.mega)) {
+  if (u.team !== 0 && (u.hp >= 5 || u.mega)) {   // (balls carry no number: no text during play)
     ctx.font = `${Math.round(10 + u.r * 0.35)}px Lilita, sans-serif`;
     ctx.textAlign = 'center';
     ctx.lineWidth = 3.5; ctx.strokeStyle = PAL.navy; ctx.fillStyle = '#fff';
@@ -2067,29 +2073,15 @@ function drawMachineAt(ctx, st, now, cx, ghost) {
   }
 }
 // a machine fills the top of the arena: its health and next move are a card on the ceiling, on the side it is not on
-function drawMachineCard(ctx, st, now) {
-  const f = st.fort, it = st.intent && f.hp > 0 ? INTENTS[st.intent] : null, soon = it && st.intentT < 2;
-  const left = f.x >= W / 2, cx = left ? 84 : W - 84, cy = FORT_Y - 30, w = 148, h = it ? 66 : 30;
-  ctx.save(); ctx.translate(cx, cy - (it ? 0 : 18));
-  ctx.fillStyle = 'rgba(20,22,70,.9)'; roundRect(ctx, -w / 2, -h / 2, w, h, 14); ctx.fill();
-  ctx.strokeStyle = it ? it.color : '#C9A8FF'; ctx.lineWidth = soon ? 3 + Math.sin(now * 12) : 3; roundRect(ctx, -w / 2, -h / 2, w, h, 14); ctx.stroke();
-  // health, with marks where the next forms begin
-  const bw = 100, bx = -w / 2 + 10, by = -h / 2 + 8, shown = Math.max(0, f.shownHp / f.maxHp), lag = Math.max(0, f.lagHp / f.maxHp);
-  ctx.fillStyle = '#2A2F66'; roundRect(ctx, bx, by, bw, 12, 6); ctx.fill();
-  if (lag > 0) { ctx.fillStyle = '#FFFFFF'; roundRect(ctx, bx, by, Math.max(12, bw * lag), 12, 6); ctx.fill(); }
-  if (shown > 0) { const g = ctx.createLinearGradient(0, by, 0, by + 12); g.addColorStop(0, '#C9A8FF'); g.addColorStop(1, '#7B4FFF'); ctx.fillStyle = g; roundRect(ctx, bx, by, Math.max(12, bw * shown), 12, 6); ctx.fill(); }
-  for (const p of BOSSES[st.def.boss].phases.slice(1)) { ctx.fillStyle = PAL.navy; ctx.fillRect(bx + bw * p.at - 1, by - 2, 2, 16); }
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '11px Lilita, sans-serif'; ctx.fillStyle = '#FFFFFF';
-  ctx.fillText(String(Math.max(0, Math.ceil(f.hp))), bx + bw + (w / 2 - 10 - bx - bw) / 2 + 2, by + 6);
-  if (it) {
-    ctx.font = '16px Lilita, sans-serif'; ctx.fillStyle = it.color; ctx.fillText(it.label, 12, by + 28);
-    ctx.font = '13px Lilita, sans-serif'; ctx.fillStyle = soon ? '#FF9AA6' : 'rgba(255,255,255,.8)'; ctx.fillText(Math.max(0, Math.ceil(st.intentT)) + 's', -46, by + 28);
-    // the move's description, shrunk until it fits the card
-    let fs = 10; ctx.font = fs + 'px Lilita, sans-serif';
-    while (fs > 7 && ctx.measureText(it.desc).width > w - 14) { fs -= 0.5; ctx.font = fs + 'px Lilita, sans-serif'; }
-    ctx.fillStyle = '#E6EAFF'; ctx.fillText(it.desc, 0, by + 46, w - 12);
-  }
-  ctx.textBaseline = 'alphabetic'; ctx.restore();
+// The boss's health: a plain bar (no move card, no numbers), with marks where its next forms begin.
+function drawMachineCard(ctx, st) {
+  const f = st.fort, left = f.x >= W / 2, cx = left ? 84 : W - 84, cy = FORT_Y - 48, bw = 120, bh = 12;
+  const shown = Math.max(0, f.shownHp / f.maxHp), lag = Math.max(0, f.lagHp / f.maxHp), bx = cx - bw / 2, by = cy - bh / 2;
+  ctx.fillStyle = PAL.navy; roundRect(ctx, bx - 4, by - 4, bw + 8, bh + 8, 10); ctx.fill();
+  ctx.fillStyle = '#2A2F66'; roundRect(ctx, bx, by, bw, bh, 6); ctx.fill();
+  if (lag > 0) { ctx.fillStyle = '#FFFFFF'; roundRect(ctx, bx, by, Math.max(12, bw * lag), bh, 6); ctx.fill(); }
+  if (shown > 0) { const g = ctx.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, '#C9A8FF'); g.addColorStop(1, '#7B4FFF'); ctx.fillStyle = g; roundRect(ctx, bx, by, Math.max(12, bw * shown), bh, 6); ctx.fill(); }
+  for (const p of BOSSES[st.def.boss].phases.slice(1)) { ctx.fillStyle = PAL.navy; ctx.fillRect(bx + bw * p.at - 1, by - 2, 2, bh + 4); }
 }
 function drawMachine(ctx, st, now) {
   const f = st.fort, M = st.machine;
@@ -2588,12 +2580,6 @@ function drawCannon(ctx, st, now) {
     } else if (tr.end === 'bumper' || tr.end === 'blocked') {
       ctx.strokeStyle = '#FF5A6A'; ctx.lineWidth = 4; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(tr.x - 7, tr.y - 7); ctx.lineTo(tr.x + 7, tr.y + 7); ctx.moveTo(tr.x + 7, tr.y - 7); ctx.lineTo(tr.x - 7, tr.y + 7); ctx.stroke();
-    }
-    // in fights, show where the soldiers split
-    if (!st.puzzle && tr.firstBounce) {
-      ctx.font = '16px Lilita, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = PAL.navy;
-      const [bx, by] = tr.firstBounce, tx = bx < W / 2 ? bx + 22 : bx - 22;
-      ctx.strokeText('×2', tx, by + 5); ctx.fillStyle = '#FFE16B'; ctx.fillText('×2', tx, by + 5);
     }
   }
 }
