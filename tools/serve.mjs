@@ -20,4 +20,4 @@ createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': TYPES[extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     res.end(body);
   } catch { res.writeHead(404); res.end('not found'); }
-}).listen(PORT, '127.0.0.1', () => console.log(`Hordebreak at http://127.0.0.1:${PORT}/`));
+}).listen(PORT, '127.0.0.1', () => console.log(`Blockfall Depths at http://127.0.0.1:${PORT}/`));

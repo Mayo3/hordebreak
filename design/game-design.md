@@ -1,4 +1,4 @@
-# Hordebreak: game design (prototype v0.1)
+# Blockfall Depths: game design (prototype v0.1)
 
 > A one-finger crowd shooter where every run is a roguelike. You fire a stream of tiny soldiers, multiply them through gates and break the enemy fort. Between stages you draft items that rewrite how gates, soldiers and deaths work. If your build has no synergy, or you play badly, the run ends.
 

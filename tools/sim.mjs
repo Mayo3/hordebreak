@@ -1,12 +1,13 @@
 // Headless balance bot: plays runs in the turn-based mode and prints where they die,
 // how many volleys rooms take, and how often a god synergy turns on.
-// Usage: node tools/sim.mjs [runs=30] [floors=6]   env: SKILL=0.6 POLICIES=none,synergy FULL=1 WHERE=1
-import { newRun, newStage, step, STEPS, draftOptions, addItem, roomReward, gainCoins, advanceRoom, shopPrice, chooseDoor, makeRng, traceRay } from '../src/sim.js';
+// Usage: node tools/sim.mjs [runs=30] [floors=6]   env: SKILL=0.6 POLICIES=none,synergy FULL=1 WHERE=1 ARENA=hall|diamond|...
+import { newRun, newStage, step, STEPS, draftOptions, addItem, roomReward, gainCoins, advanceRoom, shopPrice, chooseDoor, makeRng, traceRay, forceArena } from '../src/sim.js';
 import { ITEMS, ITEM_BY_ID, tagCounts, LOCKED_AT_START, activeSynergies, SYN_BY_ID, itemQuality } from '../src/items.js';
 
 const RUNS = +process.argv[2] || 30;
 const FLOORS_MAX = +process.argv[3] || 6;
-const SKILL = +(process.env.SKILL || 0.6);   // how often the bot finds the pad-maze angle
+const SKILL = +(process.env.SKILL || 0.6);
+if (process.env.ARENA) forceArena(process.env.ARENA);   // every room in one arena shape   // how often the bot finds the pad-maze angle
 
 function score(run, id) {
   const it = ITEM_BY_ID[id];

@@ -6,8 +6,11 @@ const W = 540, LANE_L = 26, LANE_R = 514, FLOOR_END = 902;
 const TILE = (LANE_R - LANE_L) / 12;   // matches the tiles in the Blender arena pictures
 
 // ---------- tileable noise textures ----------
+// a table of random values instead of a sin() hash per sample: several times faster on phones
+const RND = new Float32Array(4096);
+{ let q = 12345; for (let i = 0; i < RND.length; i++) { q = (q * 1103515245 + 12345) >>> 0; RND[i] = (q >>> 8) / 16777216; } }
 function lattice(seed) {
-  const h = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453; return n - Math.floor(n); };
+  const h = (x, y) => RND[((x * 73856093) ^ (y * 19349663) ^ (seed * 83492791)) & 4095];
   return (x, y, px, py) => {   // value noise, periodic in px x py cells
     const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
     const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);

@@ -1,6 +1,6 @@
 {
-  "appId": "com.kobygames.hordebreak",
-  "appName": "Hordebreak",
+  "appId": "com.kobygames.blockfalldepths",
+  "appName": "Blockfall Depths",
   "webDir": "www",
   "android": { "backgroundColor": "#1B1640" }
 }

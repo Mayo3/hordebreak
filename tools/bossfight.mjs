@@ -1,0 +1,62 @@
+// Boss fight harness: fights each boss many times with a bot (the balance bot's aim) and a mid-run kit,
+// and reports how long fights take, how many hearts they cost and how often the bot loses.
+// Usage: node tools/bossfight.mjs [fights=20] [boss,boss...]
+import { newRun, newStage, step, STEPS, FLOORS, BOSSES, addItem, makeRng, traceRay, draftOptions } from '../src/sim.js';
+import { ITEM_BY_ID, tagCounts, itemQuality } from '../src/items.js';
+
+const N = +process.argv[2] || 20;
+const only = process.argv[3] ? process.argv[3].split(',') : null;
+// the floor each boss lives on (its first floor)
+const home = {};
+FLOORS.forEach((f, i) => f.bosses.forEach((b) => { if (home[b] === undefined) home[b] = i; }));
+
+function botAim(st, R) {
+  let best = 0, bv = -1;
+  for (let k = 0; k < 16; k++) {
+    const a = -1.2 + (2.4 * k) / 15 + (R() - 0.5) * 0.08;
+    const t = traceRay(st, a);
+    let v = (t.blockHits || 0) * 2 + (st.def.boss && t.end === 'top' && Math.abs(t.x - st.fort.x) < st.fort.w / 2 ? 5 : 0);
+    if (t.end === 'blocked' && !t.blockHits) v -= 1;
+    for (const e of st.enemies) if (e.block && !e.dead && e.y > 480 && t.pts.some((p) => p && Math.hypot(p[0] - e.x, p[1] - e.y) < 40)) v += 2;
+    if (v > bv) { bv = v; best = a; }
+  }
+  return best + (R() - 0.5) * 0.04;
+}
+// a kit like a run reaching this boss would have: 2 items per floor, picked for synergy
+function kit(run, R) {
+  const n = 2 + 2 * run.floor;
+  for (let k = 0; k < n; k++) {
+    const opts = draftOptions(run, 'treasure', 3);
+    if (!opts.length) break;
+    const c = tagCounts(run.items);
+    const sc = (id) => itemQuality(ITEM_BY_ID[id]) + ITEM_BY_ID[id].tags.reduce((s, t) => s + (c[t] || 0) * 2.5, 0) + R() * 2;
+    addItem(run, opts.sort((a, b) => sc(b) - sc(a))[0]);
+  }
+}
+
+const rows = [];
+for (const boss of Object.keys(BOSSES)) {
+  if (only && !only.includes(boss)) continue;
+  const floor = home[boss] ?? 0;
+  let wins = 0, t = 0, hearts = 0, phases = 0;
+  for (let i = 0; i < N; i++) {
+    const seed = 1000 + i * 17;
+    const run = newRun(seed, { floorsMax: FLOORS.length });
+    const R = makeRng(seed);
+    run.floor = floor; kit(run, R);
+    run.room = STEPS - 1; run.cur = null; run.bossOrder[floor] = boss;
+    run.coreHp = run.coreMax = 5;
+    const st = newStage(run);
+    const input = { angle: 0, firing: true };
+    for (let g = 0; !st.result && g < 60 * 240; g++) {
+      if (g % 90 === 0) input.angle = botAim(st, R);
+      step(st, 1 / 60, input);
+      st.events.length = 0;
+      if (run.coreHp <= 0) break;
+    }
+    if (st.result === 'win') { wins++; t += st.t; }
+    hearts += 5 - Math.max(0, run.coreHp); phases += st.phase || 0;
+  }
+  rows.push({ boss, floor: floor + 1, win: Math.round(100 * wins / N) + '%', time: wins ? Math.round(t / wins) + 's' : '-', hearts: (hearts / N).toFixed(1), phase: (phases / N).toFixed(1), machine: BOSSES[boss].machine ? 'yes' : '' });
+}
+console.table(rows);

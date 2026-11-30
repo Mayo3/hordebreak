@@ -1,6 +1,6 @@
-# Renders Hordebreak's 3D sprites into assets/art/.
+# Renders Blockfall Depths's 3D sprites into assets/art/.
 #   blender -b --factory-startup -P tools/blender/render.py -- <what> [--draft]
-#   what: blocks | blocks:magma,ice | balls | cannon | pads | wallpads[:iron] | bg | bg:ember,frost | all     (--draft = fewer samples, for quick looks)
+#   what: blocks | blocks:magma,ice | shapes:hex,pent | bosses | boss:gatekeeper | balls | cannon | pads | wallpads[:iron] | bg | bg:ember,frost | all     (--draft = fewer samples, for quick looks)
 # Look: low-poly, soft sun from the top left, a soft drop shadow (shadow catcher), seen from slightly
 # in front (TILT). Objects are nudged so their top face lines up with the game's 2D footprint.
 import bpy, bmesh, math, os, sys
@@ -129,8 +129,14 @@ def render_to(sc, key, opaque=False):
 
 
 # ---------- blocks ----------
-SHAPE_POLY = {'square': [(-1, -1), (1, -1), (1, 1), (-1, 1)], 'tri': [(0, -1.25), (1.18, 0.82), (-1.18, 0.82)]}
-TURNS = {'square': [0, 22.5, 45, 67.5], 'tri': [0, 30, 60, 90]}
+def regular(n, r):    # n corners, the first one straight up, clockwise on screen (same as SHAPE_POLY in src/sim.js)
+    return [(r * math.cos(-math.pi / 2 + i * 2 * math.pi / n), r * math.sin(-math.pi / 2 + i * 2 * math.pi / n)) for i in range(n)]
+
+
+SHAPE_POLY = {'square': [(-1, -1), (1, -1), (1, 1), (-1, 1)], 'tri': [(0, -1.25), (1.18, 0.82), (-1.18, 0.82)],
+              'hex': regular(6, 1.15), 'pent': regular(5, 1.2), 'rhombus': [(0, -1.35), (0.85, 0), (0, 1.35), (-0.85, 0)]}
+# turns that look different (a shape repeats every 360 / its symmetry): must match SHAPE_PERIOD in src/sim.js
+TURNS = {'square': [0, 22.5, 45, 67.5], 'tri': [0, 30, 60, 90], 'hex': [0, 30], 'pent': [0, 36], 'rhombus': [0, 45, 90, 135]}
 BLOCK_H = 0.95
 BLOCKS = {   # material look per block kind
     'stone': dict(color='#7C86C8', color2='#5E68A8', rough=0.85, noise_bump=0.35),
@@ -155,10 +161,11 @@ def rotated(poly, deg):
     return [(x * c - y * s, x * s + y * c) for x, y in poly]
 
 
-def block_variants():
-    for shape in ('square', 'tri'):
+def block_variants(shapes=None):
+    for shape in TURNS:
+        if shapes and shape not in shapes: continue
         for t in TURNS[shape]: yield shape, t
-    yield 'circle', 0
+    if not shapes or 'circle' in shapes: yield 'circle', 0
 
 
 def make_block(kind, shape, turn):
@@ -168,16 +175,16 @@ def make_block(kind, shape, turn):
     else:
         poly = rotated(SHAPE_POLY[shape], turn)
         if shape == 'square' and turn == 0: poly = poly   # same outline; the game rounds its corners
-    ob = prism('blk', poly, BLOCK_H, bevel=0.16 if shape != 'tri' else 0.12)
+    ob = prism('blk', poly, BLOCK_H, bevel=0.12 if shape in ('tri', 'rhombus') else 0.16)
     ob.data.materials.append(m)
     place_on_footprint(ob, BLOCK_H)
     return ob
 
 
-def render_blocks(sc, kinds):
+def render_blocks(sc, kinds, shapes=None):
     frame(sc, 2 * RENDER_BOX, 200)   # 100 px per block radius
     for kind in kinds:
-        for shape, turn in block_variants():
+        for shape, turn in block_variants(shapes):
             clear_objects(); make_block(kind, shape, turn)
             key = f'block/{kind}@circle' if shape == 'circle' else f'block/{kind}@{shape}-{turn:g}'
             render_to(sc, key)
@@ -739,9 +746,20 @@ def render_ceiling(sc, key, px_scale):
     set_view(sc, TILT, True)
 
 
+
+# ---------- bosses: tools/blender/bosses.py ----------
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bosses.py'), encoding='utf8').read())
+
+
+
 what = ARGS[0] if ARGS else 'test'
 sc = reset()
 if what.startswith('blocks:'): render_blocks(sc, what.split(':', 1)[1].split(','))
+if what.startswith('boss:'):
+    for key in what.split(':', 1)[1].split(','): BOSS_RENDER[key](sc)
+if what in ('bosses', 'all'):
+    for f in BOSS_RENDER.values(): f(sc)
+if what.startswith('shapes:'): render_blocks(sc, list(BLOCKS), what.split(':', 1)[1].split(','))   # every kind, only these shapes
 if what in ('test', 'blocks', 'all'): render_blocks(sc, ['stone', 'coin'] if what == 'test' else list(BLOCKS))
 if what in ('test', 'balls', 'all'): render_balls(sc)
 if what in ('test', 'cannon', 'all'): render_cannon(sc)

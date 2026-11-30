@@ -1,10 +1,10 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
   W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, PUZZLES, REWARDS, chooseDoor, previewDoor, newRun, newStage, step, draftOptions, addItem, roomReward, gainCoins,
-  INTENTS, SIGNATURE, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS } from './sim.js';
+  INTENTS, SIGNATURE, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS, forceArena } from './sim.js';
 import { CANNONS, CANNON_BY_ID, ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS } from './items.js';
 import { draw, FX, VIEW, THEMES, drawPreview, QUALITY, warmTheme, showBanner, drawBanner, prewarm, blockColors } from './render.js';
-import { initAudio, sfx, setMuted, isMuted, music } from './audio.js';
+import { initAudio, sfx, setMuted, isMuted, music, setSoundFloor } from './audio.js';
 import { loadAssets } from './assets.js';
 import { chunkySvg, tileIcon } from './icons.js';
 
@@ -12,7 +12,7 @@ const $ = (id) => document.getElementById(id);
 const stageEl = $('stage'), canvas = $('game'), ctx = canvas.getContext('2d');
 
 // ---------- save / meta ----------
-const SAVE_KEY = 'hordebreak.v2';
+const SAVE_KEY = 'hordebreak.v2'; // old name kept so existing saves still load
 const DEFAULT_SAVE = { synergies: [], bestScore: 0, daily: null, bosses: 0, best: 0, runs: 0, wins: 0, losses: 0, kills: 0, shopBuys: 0, seen: [], unlocked: [], floorsUnlocked: 3, muted: false, current: null };
 const save = (() => {
   try { return Object.assign({}, DEFAULT_SAVE, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); }
@@ -55,7 +55,6 @@ for (const el of document.querySelectorAll('#pauseBtn svg, svg.key-ico, .ms-key 
 // ---------- state ----------
 let mode = 'title';      // title | map | play | draft | shop | over | paused | codex | seed
 let run = null, st = null, fx = new FX();
-let demo = null;
 let timeScale = 1, slowT = 0, endTimer = 0, loseSlowDone = false;
 let hintShown = false;
 const input = { aimX: W / 2, firing: false, surge: false };
@@ -134,23 +133,6 @@ function titleScreen() {
   $('titleStats').innerHTML = stats.join('');
   $('continueBtn').style.display = save.current ? '' : 'none';
   show('titleScreen');
-  startDemo();
-}
-
-function startDemo() {
-  const r = newRun(randomSeed(), { floorsMax: 3 });
-  for (const id of ['twin', 'hotglass', 'ember', 'mitosis']) addItem(r, id);
-  r.coreHp = r.coreMax = 9999;
-  demo = { run: r, st: null, aim: W / 2 };
-  nextDemoRoom();
-}
-function nextDemoRoom() {
-  const r = demo.run;
-  r.floor = Math.floor(Math.random() * 3);
-  r.room = [0, 1, 3][Math.floor(Math.random() * 3)];
-  r.coreHp = 9999;
-  demo.st = newStage(r);
-  fx = new FX();
 }
 
 const syncFx = () => {
@@ -175,7 +157,7 @@ $('seedGo').onclick = () => { const v = $('seedInput').value.trim(); if (v) star
 $('continueBtn').onclick = () => {
   if (!save.current) return;
   try { run = deserializeRun(save.current); } catch { save.current = null; persist(); return titleScreen(); }
-  initAudio(); demo = null; renderStrip(); openMap();
+  initAudio(); renderStrip(); openMap();
 };
 $('againBtn').onclick = () => startRun(run && run.kind !== 'normal' ? run.kind : 'normal', run && run.kind === 'seeded' ? run.seed : run && run.kind === 'daily' ? dailySeed() : undefined);
 $('menuBtn').onclick = () => titleScreen();
@@ -312,7 +294,6 @@ function startRun(kind, seed) {
   });
   run.kind = kind;
   run.newUnlocks = [];
-  demo = null;
   save.runs++; persist();
   renderStrip();
   openCannonPick();
@@ -475,6 +456,7 @@ function finishRoom() {
 function startStage() {
   st = newStage(run);
   music.play(st.def.boss ? 'boss' : 'floor', { seed: run.floor + 1 });
+  setSoundFloor(run.floor + 1);
   fx = new FX();
   input.aimX = W / 2; input.angle = 0; input.firing = false; input.surge = false; drag = null;
   timeScale = 1; slowT = 0; endTimer = 0; loseSlowDone = false;
@@ -1172,6 +1154,35 @@ function handleEventList(s, live) {
       case 'coin': fx.text(e.x, e.y - 20, '+' + e.n, C.gold, 22); if (live) sfx.coin(); break;
       case 'champ': fx.ring(e.x, CANNON_Y - 40, 90, C.gold, 0.5, 8); fx.text(e.x, CANNON_Y - 100, 'CHAMPION!', C.gold, 32, 1.1); fx.addShake(5); if (live) sfx.champ(); break;
       case 'warn': if (live) sfx.warn(); break;
+      // machine bosses
+      case 'coreWarn': fx.text(e.x, FORT_Y + 70, 'GATE OPENING', '#FFE16B', 20, 0.8); if (live) sfx.warn(); break;
+      case 'coreHit': fx.burst(e.x, FORT_Y - 10, '#FFE16B', 6, 180, 4, 0.4); break;
+      case 'coreExposed':
+        fx.text(e.x, FORT_Y + 70, 'CORE EXPOSED!', '#FFE16B', 28, 1.2); fx.ring(e.x, FORT_Y - 30, 90, '#FFE16B', 0.5, 8);
+        if (live) { sfx.champ(); vibrate(30); }
+        break;
+      case 'podDown': {
+        const it = INTENTS[e.intent];
+        if (!e.name) { fx.burst(e.x, e.y, '#E6F6FF', 12, 180, 4, 0.5); if (live) sfx.block(); break; }
+        fx.burst(e.x, e.y, '#FFB35C', 22, 260, 6, 0.7); fx.addShake(12);
+        fx.text(e.x, e.y + 40, `${e.name.toUpperCase()} DOWN`, '#FFE16B', 24, 1.2);
+        if (it) fx.text(e.x, e.y + 66, e.regrow ? `no ${it.label} for now` : `no more ${it.label}`, '#FFFFFF', 16, 1.4);
+        if (live) { sfx.fortDown(); vibrate([30, 30, 60]); }
+        break;
+      }
+      case 'plates': fx.burst(e.x, e.y, '#C9A27A', 10, 140, 4, 0.4); if (live) sfx.block(); break;
+      case 'bossTrans': {   // a machine changes form: it shudders, stone and splinters rain off it, a roar
+        const T = THEMES[st.def.theme % THEMES.length], [c1, c2] = [T.boss[0], T.boss[1]];
+        fx.addShake(16); fx.flash = 0.35;
+        for (let k = 0; k < 9; k++) fx.chunks(e.x + (Math.random() - 0.5) * 220, FORT_Y - 30 - Math.random() * 90, k % 2 ? c1 : '#A3ACBE', c2, 5);
+        fx.ring(e.x, FORT_Y - 40, 160, '#FFE16B', 0.6, 10);
+        if (live) { sfx.shock(); setTimeout(() => sfx.warn(), 180); vibrate([60, 40, 90]); }
+        break;
+      }
+      case 'hatch': fx.text(e.x, FORT_Y + 90, `${e.n} EGG${e.n > 1 ? 'S' : ''} HATCHED`, '#FFB35C', 20, 1); if (live) sfx.row(); break;
+      case 'discharge': fx.flash = 0.25; fx.ring(e.x, FORT_Y - 30, 120, '#9FB4FF', 0.5, 8); fx.text(e.x, FORT_Y + 80, 'CORE DISCHARGING!', '#9FB4FF', 22, 1); if (live) sfx.zap(); break;
+      case 'swap': fx.ring(e.x, FORT_Y - 30, 110, '#FFE16B', 0.4, 6); if (live) sfx.clash(); break;
+      case 'partBack': fx.burst(e.x, e.y, '#7CF29A', 12, 160, 4, 0.5); if (e.name) fx.text(e.x, e.y + 40, `${e.name.toUpperCase()} REBUILT`, '#7CF29A', 18, 1); if (live) sfx.heal(); break;
       case 'phase':
         fx.addShake(8); fx.ring(st ? st.fort.x : W / 2, FORT_Y - 40, 220, '#C9A8FF', 0.5, 8);
         if (live) sfx.shock();
@@ -1265,16 +1276,13 @@ function frame(now) {
   const tsec = now / 1000;
   if (slowT > 0) { slowT -= real; if (slowT <= 0) timeScale = 1; }
 
-  if (mode === 'title' && demo) {
-    const d = demo;
-    d.aim += (autoAim(d.st) - d.aim) * 0.08;
-    acc += real;
-    let n = 0;
-    while (acc >= DT && n++ < 4) { acc -= DT; step(d.st, DT, { angle: Math.sin(d.st.t * 0.5) * 0.95, firing: true }); handleEvents(d.st, false); }
-    if (n >= 4) acc = 0;
-    if (d.st.result && d.st.endT > 1.5) nextDemoRoom();
-    fx.update(real);
-    draw(ctx, d.st, fx, tsec, VIEW);
+  // title screen: a still backdrop behind the logo (no gameplay running)
+  if (mode === 'title') {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    g.addColorStop(0, '#2A2F7A'); g.addColorStop(0.55, '#1B1640'); g.addColorStop(1, '#0E0C26');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
     return;
   }
 
@@ -1339,11 +1347,19 @@ window.__hb = {
   win() { if (st && !st.result) { st.fort.hp = 0; st.result = 'win'; } },
   lose() { if (run) run.coreHp = 0; },
   give(id) { addItem(run, id); renderStrip(); },
+  // Look at any room: a throwaway run (never saved) enters floor `floor` (0-5), room `room` (STEPS - 1 is the boss, `boss` picks which).
+  // every room uses this arena: { L: [top, bottom], R: [top, bottom], stones } (see WALL_TOPS / WALL_BOTTOMS / STONE_SETS in sim.js); null = normal
+  arena(name) { forceArena(name); },
+  preview(floor = 0, room = 2, seed = 4242, boss = null) {
+    run = newRun(seed, { floorsMax: FLOORS.length });
+    run.floor = floor; run.room = room; run.cur = null;
+    if (boss) run.bossOrder[floor] = boss;   // with room STEPS - 1: fight this boss
+    show('mapScreen'); startStage();
+  },
   quality: QUALITY,
   // Room-start benchmark: a throwaway run (never saved) enters a room the normal way; reports frame times.
   benchStart(sec = 3, floor = 1) {
     if (mode !== 'title') return Promise.resolve({ error: 'open the title screen first' });
-    demo = null;
     run = newRun(777 + Math.floor(Math.random() * 1000), { floorsMax: 3 });
     run.floor = floor; run.room = 2;
     show('mapScreen');
@@ -1366,9 +1382,7 @@ window.__hb = {
   // at the wall pads for `sec` seconds and reports frame times. Restores the title screen after.
   bench(sec = 8, items = ['hotglass', 'multiball', 'twin', 'ember', 'staticrounds', 'superball', 'twinpads', 'padext', 'longlife', 'springs']) {
     if (mode !== 'title') return Promise.resolve({ error: 'open the title screen first' });
-    const keep = { demo };
-    demo = null;
-    run = newRun(12345, { floorsMax: 3 });
+        run = newRun(12345, { floorsMax: 3 });
     for (const id of items) addItem(run, id);
     run.coreHp = run.coreMax = 99; run.floor = 2; run.room = 2;
     st = newStage(run);
@@ -1386,7 +1400,7 @@ window.__hb = {
         ft.sort((a, b) => a - b);
         const q = (p) => +ft[Math.floor(ft.length * p)].toFixed(1);
         const out = { frames: ft.length, fps: +(ft.length / sec).toFixed(1), med: q(0.5), p90: q(0.9), p99: q(0.99), max: +ft[ft.length - 1].toFixed(0), maxBalls: maxB, canvas: [canvas.width, canvas.height], lowFx: !!save.lowFx, res: +(QUALITY.res || 1).toFixed(2) };
-        run = null; st = null; demo = keep.demo; titleScreen();
+        run = null; st = null; titleScreen();
         res(out);
       };
       requestAnimationFrame(f);

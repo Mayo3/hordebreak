@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Hordebreak</string>
-    <string name="title_activity_main">Hordebreak</string>
-    <string name="package_name">com.kobygames.hordebreak</string>
-    <string name="custom_url_scheme">com.kobygames.hordebreak</string>
+    <string name="app_name">Blockfall Depths</string>
+    <string name="title_activity_main">Blockfall Depths</string>
+    <string name="package_name">com.kobygames.blockfalldepths</string>
+    <string name="custom_url_scheme">com.kobygames.blockfalldepths</string>
 </resources>

@@ -1,4 +1,4 @@
-package com.kobygames.hordebreak;
+package com.kobygames.blockfalldepths;
 
 import com.getcapacitor.BridgeActivity;
 

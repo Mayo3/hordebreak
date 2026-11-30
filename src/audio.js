@@ -34,24 +34,52 @@ export function initAudio() {
 // ---------- sound files ----------
 const buffers = new Map();   // 'sfx/hit' -> AudioBuffer
 let decoding = null;
+// Effects are small and all decoded up front. Music is not: a decoded 30 s track is ~11 MB, so only the track
+// being played (and the one before, for going back to the map) is kept, decoded when it is first wanted.
 function decodeFiles() {
   if (!ac || decoding) return;
-  const keys = soundKeys();
+  const keys = soundKeys().filter((k) => !k.startsWith('music/'));
   if (!keys.length) return;
   decoding = Promise.all(keys.map((k) => fetch(soundUrl(k)).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b))
-    .then((buf) => { buffers.set(k, buf); }).catch(() => console.warn('sound file failed to load: ' + soundUrl(k)))))
-    .then(() => { if (music.want && music.cur && music.cur.file && !music.src) { const w = music.want; music.cur = null; music.play(w.name, w.opts); } });
+    .then((buf) => { buffers.set(k, buf); }).catch(() => console.warn('sound file failed to load: ' + soundUrl(k)))));
+  if (music.want) { const w = music.want; music.cur = null; music.play(w.name, w.opts); }
+}
+const MUSIC_KEEP = 2, musicLoads = new Map(), musicUsed = [];
+function loadMusic(key) {
+  if (buffers.has(key)) return Promise.resolve(buffers.get(key));
+  if (!musicLoads.has(key)) {
+    musicLoads.set(key, fetch(soundUrl(key)).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => {
+      buffers.set(key, buf);
+      musicUsed.push(key);
+      while (musicUsed.length > MUSIC_KEEP) { const old = musicUsed.shift(); if (old !== key) buffers.delete(old); }
+      return buf;
+    }).catch(() => { console.warn('music file failed to load: ' + soundUrl(key)); return null; }).finally(() => musicLoads.delete(key)));
+  }
+  return musicLoads.get(key);
 }
 onAssets(() => { if (ac) decodeFiles(); });
-// plays sfx/<name>-<variant> or sfx/<name> if that file exists; false means use the synthesised one
+// The floor being played (1-6, 0 outside a run): effects like sfx/hit-f3 give each floor its own sound.
+let floorN = 0;
+export function setSoundFloor(n) { floorN = n; }
+// plays sfx/<name>-<variant>, then sfx/<name>-f<floor> (for plain blocks; special blocks keep their material sound),
+// then sfx/<name>, if that file exists; false means use the synthesised one
 const FILE_GAP = { hit: 0.04, pop: 0.035, shot: 0.07, pad: 0.06, gate: 0.05, ring: 0.05, coin: 0.05, clash: 0.03 };
+let filePopStep = 0, filePopAt = 0;
 function playFile(name, variant) {
-  const key = variant !== undefined && soundUrl(`sfx/${name}-${variant}`) ? `sfx/${name}-${variant}` : `sfx/${name}`;
+  let key = `sfx/${name}`;
+  if (variant !== undefined && soundUrl(`sfx/${name}-${variant}`)) key = `sfx/${name}-${variant}`;
+  else if (floorN && (variant === undefined || variant === 'stone' || !MAT[variant]) && soundUrl(`sfx/${name}-f${floorN}`)) key = `sfx/${name}-f${floorN}`;
   if (!soundUrl(key)) return false;
   const buf = buffers.get(key);
   if (!buf || !ok('file:' + name, FILE_GAP[name] ?? 0.03)) return true;
   const s = ac.createBufferSource(); s.buffer = buf;
-  if (FILE_GAP[name]) s.playbackRate.value = 0.94 + Math.random() * 0.12;   // small pitch wobble on frequent sounds
+  let rate = FILE_GAP[name] ? 0.94 + Math.random() * 0.12 : 1;   // small pitch wobble on frequent sounds
+  if (name === 'pop') {                                            // quick successive breaks climb in pitch
+    if (ac.currentTime - filePopAt > 0.8) filePopStep = 0;
+    filePopAt = ac.currentTime;
+    rate *= Math.pow(2, Math.min(7, filePopStep++) * 0.5 / 12);
+  }
+  s.playbackRate.value = rate;
   s.connect(fileBus); s.start();
   return true;
 }
@@ -124,8 +152,10 @@ export const sfx = {
   hit(mat = 'stone') {
     if (!ok('hit', 0.04)) return;
     const m = MAT[mat] || MAT.stone, f = m.f * rnd(0.92, 1.1);
-    tone({ type: m.type === 'square' || m.type === 'sawtooth' ? 'triangle' : m.type, f0: Math.min(700, f) * 1.2, f1: Math.min(700, f), dur: 0.05, vol: 0.045, filter: 1800 });
-    noise({ dur: 0.03, vol: 0.03, f: Math.min(1800, m.n), type: 'bandpass', q: 1.2 });
+    // a low, soft knock (the material only colours it): this plays many times a second
+    tone({ type: 'sine', f0: Math.min(420, f) * 1.5, f1: Math.min(420, f) * 0.7, dur: 0.07, vol: 0.06 });
+    tone({ type: m.type === 'square' || m.type === 'sawtooth' ? 'triangle' : m.type, f0: Math.min(520, f), dur: 0.04, vol: 0.015, filter: 1000 });
+    noise({ dur: 0.025, vol: 0.025, f: Math.min(1000, m.n), type: 'lowpass', q: 0.7 });
   },
   // a block breaking: crunch plus a pop that climbs with quick successive breaks
   pop(mat = 'stone') {
@@ -225,21 +255,26 @@ export const music = {
       if (!this.timer) this.timer = setInterval(() => this.tick(), 25);
     }, this.cur ? 350 : 0);
   },
-  // loops a decoded music file; until it has decoded the track stays quiet (decodeFiles calls play again)
+  // loops a music file; the first time it is wanted it is decoded first (the old track fades out meanwhile)
   playFile(key, fkey) {
     const buf = buffers.get(fkey), old = this.src;
     this.cur = { key, file: true };
     this.src = null;
     musicBus.gain.cancelScheduledValues(ac.currentTime);
     musicBus.gain.setTargetAtTime(0, ac.currentTime, 0.15);
-    if (!buf) { setTimeout(() => { if (old) old.stop(); }, 600); return; }
+    if (!buf) {
+      setTimeout(() => { if (old) old.stop(); }, 600);
+      loadMusic(fkey).then((b) => { if (b && this.cur && this.cur.key === key && !this.src) { this.cur = null; this.play(this.want.name, this.want.opts); } });
+      return;
+    }
+    const i = musicUsed.indexOf(fkey); if (i >= 0) { musicUsed.splice(i, 1); musicUsed.push(fkey); }   // most recently used
     setTimeout(() => {
       if (old) old.stop();
       if (!this.cur || this.cur.key !== key) return;
       const s = ac.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(musicBus); s.start();
       this.src = s;
       musicBus.gain.cancelScheduledValues(ac.currentTime);
-      musicBus.gain.setTargetAtTime(0.55, ac.currentTime, 0.4);
+      musicBus.gain.setTargetAtTime(0.35, ac.currentTime, 0.4);   // the rendered tracks are mastered loud; this sits them under the effects
     }, old ? 450 : 0);
   },
   stop() { this.want = null; if (!ac) return; musicBus.gain.setTargetAtTime(0, ac.currentTime, 0.3); setTimeout(() => { if (!this.want) { this.cur = null; if (this.src) { this.src.stop(); this.src = null; } } }, 900); },

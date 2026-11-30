@@ -109,7 +109,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; curs
 
 .logo { display: flex; flex-direction: column; align-items: center; line-height: .86; margin-bottom: auto; margin-top: 120px; transform: rotate(-4deg); }
 .logo span { font-size: 96px; -webkit-text-stroke: 4px var(--navy); paint-order: stroke fill; text-shadow: 0 8px 0 var(--navy), 0 16px 30px rgba(0, 0, 0, .35); }
-.logo .l1 { color: var(--mint); } .logo .l2 { color: var(--gold); font-size: 108px; }
+.logo .l1 { color: var(--mint); font-size: 78px; } .logo .l2 { color: var(--gold); font-size: 104px; }
 .screen.show .logo { animation: logoIn .9s var(--ease-back) both; }
 .tagline { font-size: 22px; margin-bottom: 18px; text-shadow: 0 3px 0 var(--navy); }
 .title-stats { font-size: 16px; opacity: .85; margin-bottom: 22px; display: flex; gap: 10px; }

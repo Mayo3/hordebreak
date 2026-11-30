@@ -1,5 +1,5 @@
 // Canvas renderer: arena, units, runes, fort, cannon and all the effects.
-import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, INTENTS, shapeVerts, BOSSES } from './sim.js';
+import { W, H, LANE_L, LANE_R, FORT_Y, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, INTENTS, shapeVerts, SHAPE_PERIOD, BOSSES } from './sim.js';
 import { ITEM_BY_ID, glyphSvg, itemColor } from './items.js';
 import { drawBands, drawFloorLife, prepareScenery, prepareAllScenery } from './scenery.js';
 import { art as artFile, drawArt, onAssets, ASSET_OPTS, hasArt, loadArt, keepOnly, artLights } from './assets.js';
@@ -559,6 +559,14 @@ function drawRing(ctx, g, now, st) {
 function drawObstacles(ctx, st, now) {
   const T = THEMES[st.def.theme] || THEMES[0];
   for (const o of st.obstacles || []) {
+    // something a boss phase brings rises out of the floor
+    const rise = o.riseT !== undefined ? Math.min(1, (st.t - o.riseT) / 0.5) : 1;
+    if (rise < 1) { const k = 1 - Math.pow(1 - rise, 3); ctx.save(); ctx.globalAlpha = k; ctx.translate(o.x, o.y); ctx.scale(0.3 + 0.7 * k, 0.3 + 0.7 * k); ctx.translate(-o.x, -o.y); }
+    drawObstacle(ctx, st, now, T, o);
+    if (rise < 1) ctx.restore();
+  }
+}
+function drawObstacle(ctx, st, now, T, o) {
     if (!(o.flash >= 0)) o.flash = 0;
     if (o.kind === 'lava') {
       const g = ctx.createRadialGradient(o.x, o.y, 4, o.x, o.y, o.w * 0.6);
@@ -569,11 +577,11 @@ function drawObstacles(ctx, st, now) {
         const bx = o.x + Math.sin(now * 1.3 + k * 2.1) * o.w * 0.32, by = o.y + Math.cos(now * 1.7 + k) * o.h * 0.25;
         ctx.fillStyle = 'rgba(255,240,170,.8)'; ctx.beginPath(); ctx.arc(bx, by, 3 + ((now * 2 + k) % 1) * 4, 0, Math.PI * 2); ctx.fill();
       }
-      continue;
+      return;
     }
     if (o.dead) {
       if (o.style === 'flesh') { ctx.fillStyle = 'rgba(160,30,80,.25)'; roundRect(ctx, o.x - o.w / 2, o.y - o.h / 2, o.w, o.h, 12); ctx.fill(); }
-      continue;
+      return;
     }
     const hit = o.flash > 0;
     const sh = (Math.random() - 0.5) * o.flash * 4;
@@ -589,7 +597,7 @@ function drawObstacles(ctx, st, now) {
       ctx.fillStyle = g3; ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 2.5;
       for (let k = 0; k < 3; k++) { const a0 = now * (o.hue ? -4 : 4) + k * 2.09; ctx.beginPath(); ctx.arc(o.x, o.y, r * (0.35 + k * 0.2), a0, a0 + 2.2); ctx.stroke(); }
-      continue;
+      return;
     }
     if (o.kind === 'switch') {
       ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(o.x, o.y, o.r + 4, 0, Math.PI * 2); ctx.fill();
@@ -600,15 +608,15 @@ function drawObstacles(ctx, st, now) {
       ctx.strokeStyle = o.on ? 'rgba(53,224,184,.35)' : 'rgba(255,90,106,.35)'; ctx.lineWidth = 2; ctx.setLineDash([3, 7]);
       for (const d of o.doors) { ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(d.x, d.y); ctx.stroke(); }
       ctx.setLineDash([]);
-      continue;
+      return;
     }
     if (o.kind === 'door') {
       const x0 = o.x - o.w / 2, y0 = o.y - o.h / 2;
-      if (o.open) { ctx.strokeStyle = 'rgba(53,224,184,.5)'; ctx.setLineDash([4, 5]); ctx.lineWidth = 2; ctx.strokeRect(x0, y0, o.w, o.h); ctx.setLineDash([]); continue; }
+      if (o.open) { ctx.strokeStyle = 'rgba(53,224,184,.5)'; ctx.setLineDash([4, 5]); ctx.lineWidth = 2; ctx.strokeRect(x0, y0, o.w, o.h); ctx.setLineDash([]); return; }
       ctx.fillStyle = PAL.navy; roundRect(ctx, x0 - 3, y0 - 3, o.w + 6, o.h + 6, 5); ctx.fill();
       ctx.fillStyle = '#FF5A6A'; roundRect(ctx, x0, y0, o.w, o.h, 4); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,.35)'; for (let x = x0 + 6; x < x0 + o.w - 4; x += 12) ctx.fillRect(x, y0 + 2, 4, o.h - 4);
-      continue;
+      return;
     }
     if (o.kind === 'boost') {
       const r = o.r * (1 + o.flash * 0.15);
@@ -620,7 +628,7 @@ function drawObstacles(ctx, st, now) {
       const off = (now * 30) % 12;
       ctx.strokeStyle = '#E8FFF8'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       for (const dy of [8 - off, -4 - off + 12]) { ctx.beginPath(); ctx.moveTo(o.x - 10, o.y + dy + 4); ctx.lineTo(o.x, o.y + dy - 6); ctx.lineTo(o.x + 10, o.y + dy + 4); ctx.stroke(); }
-      continue;
+      return;
     }
     if (o.kind === 'tar') {
       ctx.fillStyle = '#2A1A12'; roundRect(ctx, o.x - o.w / 2 - 3, o.y - o.h / 2 - 3, o.w + 6, o.h + 6, 26); ctx.fill();
@@ -628,14 +636,14 @@ function drawObstacles(ctx, st, now) {
       tg.addColorStop(0, '#6B4A33'); tg.addColorStop(1, '#3A2418');
       ctx.fillStyle = tg; roundRect(ctx, o.x - o.w / 2, o.y - o.h / 2, o.w, o.h, 24); ctx.fill();
       for (let k = 0; k < 3; k++) { ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.arc(o.x - 30 + k * 30, o.y - 6 + Math.sin(now * 2 + k) * 4, 4, 0, Math.PI * 2); ctx.fill(); }
-      continue;
+      return;
     }
     if (o.kind === 'spikes') {
       ctx.fillStyle = PAL.navy; roundRect(ctx, o.x - o.w / 2 - 3, o.y - o.h / 2 - 3, o.w + 6, o.h + 6, 8); ctx.fill();
       ctx.fillStyle = o.flash ? '#FFB0B0' : '#8E97AA'; roundRect(ctx, o.x - o.w / 2, o.y - o.h / 2, o.w, o.h, 6); ctx.fill();
       ctx.fillStyle = '#E6E9EF';
       for (let x = o.x - o.w / 2 + 8; x < o.x + o.w / 2 - 4; x += 14) for (const y of [o.y - 6, o.y + 6]) { ctx.beginPath(); ctx.moveTo(x - 5, y + 4); ctx.lineTo(x, y - 6); ctx.lineTo(x + 5, y + 4); ctx.fill(); }
-      continue;
+      return;
     }
     if (o.kind === 'chest') {
       const x = o.x - o.w / 2, y = o.y - o.h / 2;
@@ -652,7 +660,7 @@ function drawObstacles(ctx, st, now) {
         ctx.fillStyle = o.flash ? '#FF7A8C' : '#FFD84D'; roundRect(ctx, o.x - 7, o.y - 2, 14, 12, 3); ctx.fill();
         ctx.strokeStyle = o.flash ? '#FF7A8C' : '#FFD84D'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(o.x, o.y - 3, 5, Math.PI, 0); ctx.stroke();
       }
-      continue;
+      return;
     }
     if (o.kind === 'spinner') {
       ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.ang);
@@ -663,7 +671,7 @@ function drawObstacles(ctx, st, now) {
       ctx.fillStyle = PAL.navy; ctx.beginPath(); ctx.arc(o.x, o.y, 9, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#FFE16B'; ctx.beginPath(); ctx.arc(o.x, o.y, 5, 0, Math.PI * 2); ctx.fill();
       if (o.flash) o.flash = Math.max(0, o.flash - 0.08);
-      continue;
+      return;
     }
     if (o.kind === 'hole') {
       const g = ctx.createRadialGradient(o.x, o.y, 2, o.x, o.y, 120);
@@ -672,15 +680,15 @@ function drawObstacles(ctx, st, now) {
       ctx.strokeStyle = 'rgba(200,160,255,.6)'; ctx.lineWidth = 2;
       for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(o.x, o.y, 22 + k * 14, now * (2 + k) + k, now * (2 + k) + k + 2.2); ctx.stroke(); }
       ctx.fillStyle = '#0A0018'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.6, 0, Math.PI * 2); ctx.fill();
-      continue;
+      return;
     }
-    if (o.kind === 'deflector') { drawDeflector(ctx, o, st, now); continue; }
-    if (o.kind === 'ring') { drawRing(ctx, o, now, st); continue; }
+    if (o.kind === 'deflector') { drawDeflector(ctx, o, st, now); return; }
+    if (o.kind === 'ring') { drawRing(ctx, o, now, st); return; }
     if (o.kind === 'bouncer') {
       const fl = o.flash || 0;
       drawRail(ctx, o.x, o.y, o.w, 0, 'up', fl > 0.2);
       if (fl > 0) o.flash = Math.max(0, fl - 0.08);
-      continue;
+      return;
     }
     if (o.kind === 'bumper') {
       const r = o.r * (1 + o.flash * 0.18);
@@ -691,7 +699,7 @@ function drawObstacles(ctx, st, now) {
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(o.x - 7, o.y - 3); ctx.lineTo(o.x, o.y + 5); ctx.lineTo(o.x + 7, o.y - 3); ctx.stroke();
-      continue;
+      return;
     }
     if (o.kind === 'pylon') {
       ctx.fillStyle = PAL.navy; roundRect(ctx, o.x - 14, o.y - 8, 28, 30, 6); ctx.fill();
@@ -700,7 +708,7 @@ function drawObstacles(ctx, st, now) {
       ctx.fillStyle = `rgba(255,90,110,${glow})`; ctx.beginPath(); ctx.arc(o.x, o.y - 14, 13, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#FFE16B'; ctx.beginPath(); ctx.arc(o.x, o.y - 14, 7, 0, Math.PI * 2); ctx.fill();
       if (o.warn) { ctx.strokeStyle = 'rgba(255,90,110,.6)'; ctx.lineWidth = 2; ctx.setLineDash([5, 6]); ctx.beginPath(); ctx.arc(o.x, o.y, 100, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
-      continue;
+      return;
     }
     const x = o.x - o.w / 2 + sh, y = o.y - o.h / 2;
     ctx.fillStyle = 'rgba(30,25,90,.2)'; roundRect(ctx, x + 3, y + 6, o.w, o.h, 8); ctx.fill();
@@ -729,7 +737,6 @@ function drawObstacles(ctx, st, now) {
       ctx.fillStyle = '#FFE16B'; roundRect(ctx, x + 4, y + o.h - 7, (o.w - 8) * Math.max(0, o.hp / o.maxHp), 4, 2); ctx.fill();
     }
   }
-}
 
 
 // ---------- quality ----------
@@ -876,7 +883,8 @@ function drawRoom(ctx, st, fx, now) {
   if (now && art('bg/' + padTheme)) arenaLights(ctx, padTheme, artLights('bg/' + padTheme), now);
   if (now) drawFloorLife(ctx, padTheme, now, QUALITY.low);
   // the scenery bands: above the ceiling in block rooms (and above the stage on tall screens), below the stage
-  if (now && (view.top || view.bot || st.noFort)) drawBands(ctx, padTheme, now, -view.top, st.noFort ? CEIL_TOP : 0, H, H + view.bot, QUALITY.low);
+  const ceilinged = st.noFort || isMachine(st);
+  if (now && (view.top || view.bot || ceilinged)) drawBands(ctx, padTheme, now, -view.top, ceilinged ? CEIL_TOP : 0, H, H + view.bot, QUALITY.low);
   drawObstacles(ctx, st, now);
   if (st.creep) drawDanger(ctx, st, now);
   if (s.iceLine) drawIceLine(ctx, now);
@@ -884,7 +892,9 @@ function drawRoom(ctx, st, fx, now) {
 
   drawWaves(ctx, st);
   drawGates(ctx, st, s, now);
+  if (isMachine(st)) drawCeiling(ctx, st, now);
   if (!st.noFort) drawFort(ctx, st, now); else drawCeiling(ctx, st, now);
+  drawArena(ctx, st);
   drawShield(ctx, st, now);
   drawPickups(ctx, st, now);
 
@@ -904,10 +914,12 @@ function drawRoom(ctx, st, fx, now) {
 
   drawActives(ctx, st, now);
   drawCannon(ctx, st, now);
-  if (st.def.boss && st.intent && !st.result && st.fort && st.fort.hp > 0 && INTENTS[st.intent]) {
+  if (isMachine(st) && !st.result) drawMachineCard(ctx, st, now);
+  else if (st.def.boss && st.intent && !st.result && st.fort && st.fort.hp > 0 && INTENTS[st.intent]) {
     // the boss's next move, shown before you shoot
-    const it = INTENTS[st.intent], y = FORT_Y + 26, soon = st.intentT < 2, pulse = soon ? 1 + 0.06 * Math.sin(now * 12) : 1;
-    ctx.save(); ctx.translate(W / 2, y); ctx.scale(pulse, pulse);
+    const it = INTENTS[st.intent], soon = st.intentT < 2, pulse = soon ? 1 + 0.06 * Math.sin(now * 12) : 1;
+    {
+    ctx.save(); ctx.translate(W / 2, FORT_Y + 26); ctx.scale(pulse, pulse);
     ctx.fillStyle = 'rgba(20,22,70,.88)'; roundRect(ctx, -118, -17, 236, 34, 17); ctx.fill();
     ctx.strokeStyle = it.color; ctx.lineWidth = 3; roundRect(ctx, -118, -17, 236, 34, 17); ctx.stroke();
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
@@ -915,6 +927,7 @@ function drawRoom(ctx, st, fx, now) {
     ctx.font = '17px Lilita, sans-serif'; ctx.fillStyle = it.color; ctx.fillText(it.label, -70, 1);
     ctx.font = '11px Lilita, sans-serif'; ctx.fillStyle = '#E6EAFF'; ctx.textAlign = 'right'; ctx.fillText(it.desc, 106, 1);
     ctx.textBaseline = 'alphabetic'; ctx.restore();
+    }
   }
   if (st.t < st.twinUntil) { ctx.save(); ctx.globalAlpha = 0.6; const cx = st.cannon.x; st.cannon.x = st.turnMode ? cx + Math.cos(st.cannon.ang || 0) * 44 : W - cx; drawCannon(ctx, st, now); st.cannon.x = cx; ctx.restore(); }
   drawFx(ctx, fx);
@@ -967,6 +980,8 @@ const BLOCK_COL = {
   armor: ['#B8C0D0', '#5B6478'], shift: ['#C98CFF', '#7A3FC2'], charged: ['#9AA8FF', '#3A46C8'],
   regrow: ['#7FE39A', '#2E9A50'], shielded: ['#7FD0FF', '#2C6FB0'], splitter: ['#FF9AD5', '#B8458A'],
   heart: ['#FF4F7A', '#A01840'], absorber: ['#3A2A5A', '#120A24'],
+  gk_plate: ['#B07A44', '#6A4024'], gk_launcher: ['#A3ACBE', '#5E6888'], gk_ram: ['#A3ACBE', '#5E6888'],   // boss parts
+  bm_jaw_l: ['#3E9A6E', '#1E4F3C'], bm_jaw_r: ['#3E9A6E', '#1E4F3C'], bm_egg: ['#FFE6B0', '#C8843A'], tw_kessa: ['#E2483D', '#8A2018'], tw_vex: ['#3D7BE2', '#183A8A'], wd_blade: ['#D8DEE8', '#5E5568'], py_valve: ['#C8423A', '#5A3428'], fk_ice: ['#CFF4FF', '#6FB2D6'], fk_claw: ['#5E8EC2', '#2E3E64'], si_rod: ['#FFD24D', '#3E407A'], ny_wisp: ['#E6D6FF', '#5A3F8A'], co_fist: ['#8A8478', '#4A463E'], sg_piston: ['#D8A44A', '#4A5262'], hv_sac: ['#FFD0E0', '#8A2A58'], ht_pump: ['#D8A44A', '#8A1028'],
 };
 const BLOCK_GLYPH = { coin: '$', key: 'K', explosive: '!', heart: '♥', absorber: '●' };
 // the static part of a block (shadow, body, cracks, armour) is drawn once per look and reused
@@ -976,7 +991,7 @@ function blockBody(u, hit) {
   const key = `${u.block}|${u.r}|${hit ? 1 : 0}|${crack}|${u.regen ? 1 : 0}|${u.shape || 'square'}|${u.rot || 0}`;
   let c = blockBodies.get(key);
   if (c) return c;
-  if (blockBodies.size > 500) blockBodies.clear();
+  if (blockBodies.size > 250) blockBodies.clear();
   const tile = ASSET_OPTS.pixel && art('block/' + u.block);
   if (tile) { c = pixelBlock(u, tile, hit, crack); blockBodies.set(key, c); return c; }
   const rendered = art(renderedBlockKey(u));
@@ -999,7 +1014,7 @@ function shapePath(g, shape, x, y, s, grow = 0, dy = 0, rot = 0) {
   if (shape === 'circle') { g.arc(cx, cy, r, 0, Math.PI * 2); return; }
   if (shape === 'square' && !rot) { roundRect(g, cx - r, cy - r, r * 2, r * 2, Math.max(5, r * 0.44)); return; }
   // rounded corners: move to each corner a little way along its edges; grow pushes each corner outward
-  const pts = shapeVerts(shape === 'square' ? 'square' : 'tri', rot, s / 2).map(([px, py]) => { const d = Math.hypot(px, py) || 1; return [cx + px * (1 + grow * 1.3 / d), cy + py * (1 + grow * 1.3 / d)]; });
+  const pts = shapeVerts(shape, rot, s / 2).map(([px, py]) => { const d = Math.hypot(px, py) || 1; return [cx + px * (1 + grow * 1.3 / d), cy + py * (1 + grow * 1.3 / d)]; });
   const k = 0.18;
   for (let i = 0; i < pts.length; i++) {
     const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length], [px, py] = pts[(i + pts.length - 1) % pts.length];
@@ -1012,12 +1027,12 @@ function shapePath(g, shape, x, y, s, grow = 0, dy = 0, rot = 0) {
 // ---------- rendered (3D) blocks ----------
 // A pre-rendered block per material, shape and turn: block/stone@square-0, block/stone@tri-30, block/stone@circle.
 // The image covers a square box RENDER_BOX times the block's width, centred on the block, shadow included.
-// Squares repeat every 90 degrees and triangles every 120, so only those turns are needed.
+// A shape repeats every SHAPE_PERIOD degrees (squares 90, triangles 120, hexagons 60 ...), so only those turns are needed.
 export const RENDER_BOX = 2.0;
 function renderedBlockKey(u) {
   const shape = u.shape || 'square';
   if (shape === 'circle') return `block/${u.block}@circle`;
-  const rot = (((u.rot || 0) % (shape === 'tri' ? 120 : 90)) + 360) % (shape === 'tri' ? 120 : 90);
+  const per = SHAPE_PERIOD[shape] || 90, rot = (((u.rot || 0) % per) + per) % per;
   return `block/${u.block}@${shape}-${+rot.toFixed(1)}`;
 }
 function renderedBlock(u, img, hit, crack) {
@@ -1051,7 +1066,8 @@ function blockOutline(img, box, k) {
   let o = outlines.get(id);
   if (o) return o;
   const n = Math.ceil(box * k), sil = document.createElement('canvas'); sil.width = sil.height = n;
-  const sg = sil.getContext('2d'); sg.drawImage(img, 0, 0, n, n);
+  // a CPU-backed canvas: on a GPU canvas every getImageData waits for a read-back (tens of ms on a tablet)
+  const sg = sil.getContext('2d', { willReadFrequently: true }); sg.drawImage(img, 0, 0, n, n);
   const d = sg.getImageData(0, 0, n, n), px = d.data;
   for (let i = 0; i < px.length; i += 4) { const on = px[i + 3] > 170; px[i] = 22; px[i + 1] = 18; px[i + 2] = 56; px[i + 3] = on ? 255 : 0; }
   sg.putImageData(d, 0, 0);
@@ -1085,7 +1101,7 @@ function pixelBlock(u, tileImg, hit, crack) {
   const shape = u.shape || 'square', rot = u.rot || 0;
   const E = Math.ceil(R * (shape === 'circle' ? 1 : 1.45)) + 2;          // half-size of the canvas, in art pixels
   const cw = E * 2, ch = E * 2 + 2, ox = E - R, oy = E - R;                // block box starts at (ox, oy)
-  const verts = shape === 'circle' ? null : shapeVerts(shape === 'square' ? 'square' : 'tri', rot, R);
+  const verts = shape === 'circle' ? null : shapeVerts(shape, rot, R);
   const inside = (x, y) => {
     const px = x + 0.5 - E, py = y + 0.5 - E;
     if (!verts) return px * px + py * py <= R * R + 0.3;
@@ -1213,6 +1229,15 @@ function blockMaterial(g, kind, x, y, s, c1, c2, overlay = false) {
 function star(g, x, y, r) { g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? r * 0.35 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); }
 function drawBlock(ctx, u, t, theme) {
   void theme;
+  // a block a boss phase brings falls in from above and lands with a little bounce
+  if (u.dropT !== undefined && t - u.dropT < 0.55) {
+    const k = (t - u.dropT) / 0.55, b = k < 0.75 ? Math.pow(k / 0.75, 2) : 1 - 0.12 * Math.sin((k - 0.75) / 0.25 * Math.PI);
+    ctx.save(); ctx.translate(0, -(1 - b) * 220); ctx.globalAlpha = Math.min(1, k * 3);
+    drawBlockNow(ctx, u, t); ctx.restore(); return;
+  }
+  drawBlockNow(ctx, u, t);
+}
+function drawBlockNow(ctx, u, t) {
   const s = u.r * 2, x = u.x - u.r, y = u.y - u.r;
   const hit = u.hit && t - u.hit < 0.07;
   // pop-in on real time: game time stands still while you aim
@@ -1548,6 +1573,71 @@ function ceilingArt(T) {
   ceilings.set(T.key, c);
   return c;
 }
+// ---------- arena shapes: the wall mass a shaped room adds inside the usual side walls, and its stones ----------
+// Filled with the floor's own brick (the top of its ceiling art), outlined chunky like the blocks,
+// with a soft shadow on the floor. Cached per theme and arena.
+const arenaCache = new Map();
+function arenaArt(T, A) {
+  const kk = Math.max(1, Math.min(2, Math.round((QUALITY.k || 2) * 4) / 4)), key = T.key + '|' + A.key + '|' + kk;
+  let c = arenaCache.get(key);
+  if (c) return c;
+  arenaCache.clear();   // a full-screen canvas (~8 MB on a tablet): keep only the room being played
+  c = document.createElement('canvas'); c.width = Math.round(W * kk); c.height = Math.round(H * kk);
+  const g = c.getContext('2d'); g.scale(kk, kk);
+  // brick tile: the ceiling art without its bottom trim
+  const ceil = ceilingArt(T), tile = document.createElement('canvas');
+  tile.width = ceil.width; tile.height = Math.round(ceil.height * 54 / 64);
+  tile.getContext('2d').drawImage(ceil, 0, 0);
+  const pat = g.createPattern(tile, 'repeat'); pat.setTransform(new DOMMatrix().scale(0.5));
+  // a shape to fill (path) and the part of its edge to outline (rim)
+  const pieces = [];
+  for (const [pts, right] of [[A.L, false], [A.R, true]]) {
+    const X = (x) => (right ? W - x : x);
+    pieces.push({
+      fade: right ? -1 : 1, x0: right ? W : 0,
+      path() { g.beginPath(); g.moveTo(X(LANE_L - 1), -20); for (const [y, x] of pts) g.lineTo(X(x), y); g.lineTo(X(LANE_L - 1), H + 20); g.closePath(); },
+      // only along the new parts: straight stretches of the usual wall keep their own look (and pads)
+      rim() {
+        g.beginPath();
+        for (let i = 1; i < pts.length; i++) {
+          const [y0, x0] = pts[i - 1], [y1, x1] = pts[i];
+          if (x0 <= LANE_L && x1 <= LANE_L) continue;
+          g.moveTo(X(x0), y0); g.lineTo(X(x1), y1);
+        }
+      },
+    });
+  }
+  for (const P of A.stones) {
+    const poly = () => { g.beginPath(); P.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+    pieces.push({ stone: true, path: poly, rim: poly });
+  }
+  for (const p of pieces) {
+    // shadow the mass throws onto the floor
+    g.save(); p.path(); g.shadowColor = 'rgba(20,16,50,.45)'; g.shadowBlur = p.stone ? 10 : 18; g.shadowOffsetY = p.stone ? 8 : 6; g.fillStyle = T.wallDark; g.fill(); g.restore();
+    g.save(); p.path(); g.clip();
+    g.fillStyle = pat; g.fillRect(0, 0, W, H);
+    if (p.stone) { g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(0, 0, W, H); }
+    else {
+      const dk = g.createLinearGradient(p.x0, 0, p.x0 + p.fade * 150, 0);
+      dk.addColorStop(0, 'rgba(20,16,50,.45)'); dk.addColorStop(1, 'rgba(20,16,50,.05)');
+      g.fillStyle = dk; g.fillRect(0, 0, W, H);
+    }
+    g.restore();
+    // chunky rim: navy outline, the wall colour, a light top bevel
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    p.rim(); g.strokeStyle = PAL.navy; g.lineWidth = p.stone ? 7 : 11; g.stroke();
+    p.rim(); g.strokeStyle = T.wallDark; g.lineWidth = p.stone ? 4.5 : 7; g.stroke();
+    p.rim(); g.strokeStyle = T.wall; g.lineWidth = p.stone ? 2 : 3.5; g.stroke();
+    g.save(); g.translate(p.stone ? 0 : 1.5 * (p.fade || 1), -1.5); p.rim(); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5; g.stroke(); g.restore();
+  }
+  arenaCache.set(key, c);
+  return c;
+}
+function drawArena(ctx, st) {
+  if (!st.walls) return;
+  ctx.drawImage(arenaArt(THEMES[st.def.theme % THEMES.length], st.walls), 0, 0, W, H);
+}
+
 function drawCeiling(ctx, st, now) {
   // block rooms have no fort: a bouncy ceiling along the top
   const T = THEMES[st.def.theme % THEMES.length];
@@ -1675,6 +1765,189 @@ export function bossArt(id) {
   return c;
 }
 
+// ---------- machine bosses (rendered in Blender as layers that line up: core, cover, hull) ----------
+// The pictures cover BOSS_BOX game units at full size, the hull's front edge on the ground BOSS_ORIGIN of the way
+// down (tools/blender/render.py); the game draws them at BOSS_DRAW scale so the whole machine fits above the field.
+// Layers: boss/<id>-core (behind), -cover (gate, doors, lid: moved by how open the core is), -hull (-hull-1, -hull-2:
+// more broken in later phases). On top: cracks that spread as it loses health, smoke and sparks late in the fight.
+const BOSS_BOX = [420, 310], BOSS_ORIGIN = 0.86, BOSS_DRAW = 0.72;
+const tints = new Map();
+function tinted(img, col) {   // the picture's solid part in one colour (outline, hit flash)
+  const id = img.src + '|' + col;
+  let c = tints.get(id);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height), px = d.data, [r, gg, b] = [1, 3, 5].map((i) => parseInt(col.slice(i, i + 2), 16));
+  for (let i = 0; i < px.length; i += 4) { const on = px[i + 3] > 170; px[i] = r; px[i + 1] = gg; px[i + 2] = b; px[i + 3] = on ? 255 : 0; }
+  g.putImageData(d, 0, 0);
+  tints.set(id, c);
+  return c;
+}
+// the hull with its navy outline baked in (one drawImage a frame instead of nine)
+const outlined = new Map();
+function outlinedHull(img) {
+  let c = outlined.get(img.src);
+  if (c) return c;
+  const k = img.naturalWidth / BOSS_BOX[0], pad = Math.ceil(3 * k);
+  c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d'), ol = tinted(img, '#1D2147');
+  for (let a = 0; a < 8; a++) g.drawImage(ol, Math.cos(a * Math.PI / 4) * pad, Math.sin(a * Math.PI / 4) * pad);
+  g.drawImage(img, 0, 0);
+  if (outlined.size > 8) outlined.delete(outlined.keys().next().value);
+  outlined.set(img.src, c);
+  return c;
+}
+// cracks over the hull, more of them the less health it has (level 1-3), kept inside its outline
+const crackCache = new Map();
+function hullCracks(img, level, seed) {
+  const id = img.src + '|' + level;
+  let c = crackCache.get(id);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d'), k = img.naturalWidth / BOSS_BOX[0];
+  let q = seed;
+  const rnd = () => { q = (q * 16807) % 2147483647; return q / 2147483647; };
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (let i = 0; i < level * 5; i++) {
+    let x = (110 + rnd() * 200) * k, y = (90 + rnd() * 150) * k, a = rnd() * Math.PI * 2;
+    const pts = [[x, y]];
+    for (let s = 0; s < 4 + level; s++) { a += (rnd() - 0.5) * 1.6; const l = (8 + rnd() * 16) * k; x += Math.cos(a) * l; y += Math.sin(a) * l; pts.push([x, y]); }
+    for (const [w, col] of [[3.2 * k, 'rgba(20,16,50,.75)'], [1.2 * k, 'rgba(255,255,255,.25)']]) {
+      g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach(([px, py], j) => (j ? g.lineTo(px, py) : g.moveTo(px, py))); g.stroke();
+    }
+  }
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(img, 0, 0);
+  crackCache.set(id, c);
+  return c;
+}
+const isMachine = (st) => !!(st.machine && st.def.boss && art(`boss/${st.def.boss}-hull`));
+function bossLayer(boss, name, phase) {
+  for (let p = phase; p >= 1; p--) { const a = art(`boss/${boss}-${name}-${p}`); if (a) return a; }
+  return art(`boss/${boss}-${name}`) || (name === 'cover' ? art(`boss/${boss}-gate`) : null);
+}
+function drawMachineAt(ctx, st, now, cx, ghost) {
+  const f = st.fort, M = st.machine, boss = st.def.boss, D = M.def.art || {}, c = M.core;
+  const scale = D.scale || BOSS_DRAW, w = BOSS_BOX[0] * scale, h = BOSS_BOX[1] * scale;
+  const shake = M.trans > 0 ? Math.sin(now * 70) * 3 * Math.min(1, M.trans) : 0;
+  const x = cx - w / 2 + shake, y = FORT_Y + 10 - BOSS_ORIGIN * h + Math.sin(now * 1.6) * 1.5;
+  const hull = bossLayer(boss, 'hull', st.phase), cover = bossLayer(boss, 'cover', st.phase), core = bossLayer(boss, 'core', st.phase);
+  if (ghost) { ctx.save(); ctx.globalAlpha = 0.32 + 0.12 * Math.sin(now * 9 + cx); }
+  // the core glows brighter while it is open (a charging core builds up its glow)
+  if (core) {
+    ctx.drawImage(core, x, y, w, h);
+    const glow = c.mode === 'charge' ? Math.max(M.openK, M.charge * 0.6) : M.openK;
+    if (!ghost && (glow > 0.05 || M.coreFlash > 0)) {
+      const cores = c.mode === 'alternate' ? [[-c.dx, M.alt === 0], [c.dx, M.alt === 1]] : [[c.mode === 'gap' ? M.gapX : c.dx || 0, true]];
+      for (const [dx, on] of cores) {
+        if (!on) continue;
+        const gx = cx + dx, gy = y + (D.coreY || 0.6) * h, g = ctx.createRadialGradient(gx, gy, 2, gx, gy, 46);
+        const a = 0.25 * glow + 0.5 * M.coreFlash + 0.12 * glow * Math.sin(now * 8);
+        g.addColorStop(0, `rgba(${D.glow || '255,230,120'},${a})`); g.addColorStop(1, `rgba(${D.glow || '255,230,120'},0)`);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(gx - 50, gy - 50, 100, 100); ctx.restore();
+      }
+    }
+  }
+  // the cover: how it moves depends on the machine (a gate lifts, doors part, a lid fades, an iris shrinks).
+  // Most covers sit inside the hull's opening; one that stands in front of it (art.coverFront) is drawn after it.
+  const drawCover = () => {
+  if (cover) {
+    const k = c.mode === 'alternate' ? 0 : M.openK, rattle = c.mode === 'timer' && !M.exposed && M.t > 0 && M.t < 0.8 ? Math.sin(now * 60) * 1.5 : 0;
+    const kind = c.cover || 'lift';
+    if (kind === 'lift') ctx.drawImage(cover, x + rattle, y - k * (D.lift || 88) * scale, w, h);
+    else if (kind === 'split' || c.mode === 'alternate') {
+      // two doors: in 'alternate' each half belongs to one core and opens on its own
+      for (const side of [0, 1]) {
+        const open = c.mode === 'alternate' ? (M.alt === side ? M.openK : 0) : k, dir = side ? 1 : -1;
+        ctx.save(); ctx.beginPath(); ctx.rect(side ? cx : x - 40, y - 10, w / 2 + 40, h + 20); ctx.clip();
+        ctx.drawImage(cover, x + rattle + dir * open * (D.slide || 34) * scale, y, w, h); ctx.restore();
+      }
+    } else if (kind === 'fade') { ctx.save(); ctx.globalAlpha *= 1 - 0.9 * k; ctx.drawImage(cover, x + rattle, y, w, h); ctx.restore(); }
+    else if (kind === 'iris') {
+      const s = 1 - 0.85 * k, ox = cx, oy = y + (D.coreY || 0.6) * h;
+      ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s); ctx.translate(-ox, -oy); ctx.drawImage(cover, x, y, w, h); ctx.restore();
+    } else if (kind === 'spin') {   // a gear shield in front of the core turns so its gap follows M.gapX
+      const ox = cx, oy = y + (D.coreY || 0.6) * h, ang = -Math.asin(Math.max(-1, Math.min(1, M.gapX / (c.range || 1))));
+      ctx.save(); ctx.translate(ox, oy); ctx.rotate(ang); ctx.translate(-ox, -oy); ctx.drawImage(cover, x, y, w, h); ctx.restore();
+    }
+  }
+  };
+  if (!D.coverFront) drawCover();
+  // the hull with its outline, cracks as it weakens, a white flash when hit
+  const ratio = Math.max(0, f.hp / f.maxHp), crack = ratio < 0.25 ? 3 : ratio < 0.5 ? 2 : ratio < 0.8 ? 1 : 0;
+  ctx.drawImage(outlinedHull(hull), x, y, w, h);
+  if (crack) ctx.drawImage(hullCracks(hull, crack, boss.length * 7919 + 13), x, y, w, h);
+  if (!ghost && (f.flash > 0.05 || M.trans > 0)) {
+    ctx.globalAlpha = Math.max(f.flash * 0.35, M.trans > 0 ? 0.25 + 0.25 * Math.sin(now * 30) : 0);
+    ctx.drawImage(tinted(hull, '#FFFFFF'), x, y, w, h); ctx.globalAlpha = 1;
+  }
+  if (D.coverFront) drawCover();
+  if (ghost) { ctx.restore(); return; }
+  // smoke from the top late in the fight, sparks now and then once it is damaged
+  if (st.phase >= 1 && !QUALITY.low) {
+    for (const sx of (D.smoke || [-60, 40]).slice(0, st.phase)) {
+      for (let k = 0; k < 4; k++) {
+        const t = (now * 0.5 + k / 4 + sx * 0.01) % 1;
+        ctx.fillStyle = `rgba(50,46,70,${0.35 * (1 - t)})`;
+        ctx.beginPath(); ctx.arc(cx + sx * scale + Math.sin(k * 2.3 + now) * 8 * t, y + h * 0.18 - t * 60, 7 + t * 14, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    const sp = (now * 1.7) % 1;
+    if (sp < 0.25) {
+      const sx = cx + Math.sin(Math.floor(now * 1.7) * 12.9) * w * 0.3, sy = y + h * (0.35 + 0.3 * Math.abs(Math.sin(Math.floor(now * 1.7) * 7.1)));
+      ctx.strokeStyle = `rgba(255,220,120,${1 - sp * 4})`; ctx.lineWidth = 2;
+      ctx.beginPath(); for (let k = 0; k < 5; k++) { const a = k * 1.3 + now; ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.cos(a) * 10 * (1 + sp * 4), sy + Math.sin(a) * 10 * (1 + sp * 4)); } ctx.stroke();
+    }
+  }
+}
+// a machine fills the top of the arena: its health and next move are a card on the ceiling, on the side it is not on
+function drawMachineCard(ctx, st, now) {
+  const f = st.fort, it = st.intent && f.hp > 0 ? INTENTS[st.intent] : null, soon = it && st.intentT < 2;
+  const left = f.x >= W / 2, cx = left ? 84 : W - 84, cy = FORT_Y - 30, w = 148, h = it ? 66 : 30;
+  ctx.save(); ctx.translate(cx, cy - (it ? 0 : 18));
+  ctx.fillStyle = 'rgba(20,22,70,.9)'; roundRect(ctx, -w / 2, -h / 2, w, h, 14); ctx.fill();
+  ctx.strokeStyle = it ? it.color : '#C9A8FF'; ctx.lineWidth = soon ? 3 + Math.sin(now * 12) : 3; roundRect(ctx, -w / 2, -h / 2, w, h, 14); ctx.stroke();
+  // health, with marks where the next forms begin
+  const bw = 100, bx = -w / 2 + 10, by = -h / 2 + 8, shown = Math.max(0, f.shownHp / f.maxHp), lag = Math.max(0, f.lagHp / f.maxHp);
+  ctx.fillStyle = '#2A2F66'; roundRect(ctx, bx, by, bw, 12, 6); ctx.fill();
+  if (lag > 0) { ctx.fillStyle = '#FFFFFF'; roundRect(ctx, bx, by, Math.max(12, bw * lag), 12, 6); ctx.fill(); }
+  if (shown > 0) { const g = ctx.createLinearGradient(0, by, 0, by + 12); g.addColorStop(0, '#C9A8FF'); g.addColorStop(1, '#7B4FFF'); ctx.fillStyle = g; roundRect(ctx, bx, by, Math.max(12, bw * shown), 12, 6); ctx.fill(); }
+  for (const p of BOSSES[st.def.boss].phases.slice(1)) { ctx.fillStyle = PAL.navy; ctx.fillRect(bx + bw * p.at - 1, by - 2, 2, 16); }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '11px Lilita, sans-serif'; ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(String(Math.max(0, Math.ceil(f.hp))), bx + bw + (w / 2 - 10 - bx - bw) / 2 + 2, by + 6);
+  if (it) {
+    ctx.font = '16px Lilita, sans-serif'; ctx.fillStyle = it.color; ctx.fillText(it.label, 12, by + 28);
+    ctx.font = '13px Lilita, sans-serif'; ctx.fillStyle = soon ? '#FF9AA6' : 'rgba(255,255,255,.8)'; ctx.fillText(Math.max(0, Math.ceil(st.intentT)) + 's', -46, by + 28);
+    ctx.font = '10px Lilita, sans-serif'; ctx.fillStyle = '#E6EAFF'; ctx.fillText(it.desc, 0, by + 46);
+  }
+  ctx.textBaseline = 'alphabetic'; ctx.restore();
+}
+function drawMachine(ctx, st, now) {
+  const f = st.fort, M = st.machine;
+  for (const dx of M.decoys) drawMachineAt(ctx, st, now, dx, true);
+  drawMachineAt(ctx, st, now, f.x, false);
+  // a charging core shows how full it is
+  if (M.core.mode === 'charge' && M.openK < 0.5) {
+    const bw = 70, bx = f.x - bw / 2, by = FORT_Y - 8;
+    ctx.fillStyle = 'rgba(20,22,70,.75)'; roundRect(ctx, bx - 2, by - 2, bw + 4, 9, 4); ctx.fill();
+    ctx.fillStyle = '#9FB4FF'; roundRect(ctx, bx, by, bw * Math.min(1, M.charge), 5, 3); ctx.fill();
+  }
+  // a broken part leaves a smoking stump (until it grows back)
+  for (const p of M.def.parts || []) {
+    if (!M.regrow[p.kind + p.dx] && !(p.intent && M.lost.includes(p.intent))) continue;
+    const px = f.x + p.dx, py = p.y;
+    ctx.fillStyle = '#2A2440'; ctx.beginPath(); ctx.ellipse(px, py + 6, (p.r || 24) * 0.85, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4A4060'; ctx.beginPath(); ctx.ellipse(px, py + 3, (p.r || 24) * 0.7, 7, 0, 0, Math.PI * 2); ctx.fill();
+    for (let k = 0; k < 3; k++) {
+      const t = (now * 0.6 + k / 3) % 1;
+      ctx.fillStyle = `rgba(60,55,80,${0.45 * (1 - t)})`;
+      ctx.beginPath(); ctx.arc(px + Math.sin(k * 2 + now) * 6, py - t * 46, 6 + t * 10, 0, Math.PI * 2); ctx.fill();
+    }
+    const rg = M.regrow[p.kind + p.dx];
+    if (rg) { ctx.strokeStyle = '#7CF29A'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(px, py, (p.r || 24) * 0.7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - rg.t / p.regrow)); ctx.stroke(); }
+  }
+}
+
 function drawFort(ctx, st, now) {
   const f = st.fort;
   if (st.puzzle) {
@@ -1692,8 +1965,8 @@ function drawFort(ctx, st, now) {
   ctx.translate(ox, oy);
   const top = 46, bot = FORT_Y;
   const FX = f.x, FL = f.x - f.w / 2, FR = f.x + f.w / 2;
-  // the chasm on both sides of the fort: soldiers that miss fall in here
-  for (const [x0, x1] of [[LANE_L - 14, FL - 8], [FR + 8, LANE_R + 14]]) {
+  // the chasm on both sides of the fort: soldiers that miss fall in here (a machine boss has the brick ceiling instead)
+  if (!isMachine(st)) for (const [x0, x1] of [[LANE_L - 14, FL - 8], [FR + 8, LANE_R + 14]]) {
     if (x1 - x0 < 4) continue;
     const cg = ctx.createLinearGradient(0, 0, 0, bot + 10);
     cg.addColorStop(0, '#0B0C26'); cg.addColorStop(1, '#262A66');
@@ -1703,7 +1976,8 @@ function drawFort(ctx, st, now) {
   }
   const TT = THEMES[st.def.theme % THEMES.length];
   const [main, dark, light] = boss ? TT.boss : TT.fort;
-  if (boss) {
+  if (isMachine(st)) drawMachine(ctx, st, now);
+  else if (boss) {
     const art = bossArt(boss), bob = Math.sin(now * 2) * 3, pulse = boss === 'heart' ? 1 + 0.035 * Math.sin(now * 6) : 1;
     const aw = art.w * pulse, ah = art.h * pulse;
     ctx.drawImage(art, FX - aw / 2, bot - ah + 4 + bob, aw, ah);
@@ -1784,7 +2058,8 @@ function drawFort(ctx, st, now) {
     ctx.beginPath(); ctx.ellipse(FX, bot - 40, f.w / 2 + 24, 95 + Math.sin(now * 20) * 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
   ctx.restore();
-  // hp bar
+  // hp bar (a machine boss shows its health on its card on the ceiling instead, clear of the top of the screen)
+  if (isMachine(st)) return;
   const bw = 270, bx = W / 2 - bw / 2, by = 60;
   ctx.fillStyle = 'rgba(20,20,60,.55)'; roundRect(ctx, bx - 4, by - 4, bw + 8, 26, 13); ctx.fill();
   ctx.fillStyle = '#2A2F66'; roundRect(ctx, bx, by, bw, 18, 9); ctx.fill();
@@ -1903,7 +2178,11 @@ function drawDarkness(ctx, st) {
   g.globalCompositeOperation = 'destination-out';
   const hole = (x, y, r) => { const rg = g.createRadialGradient(x, y, r * 0.35, x, y, r); rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
   hole(st.cannon.x, CANNON_Y - 20, 190);
-  hole(st.fort.x, FORT_Y - 50, 110);
+  if (isMachine(st)) {   // a machine boss stays in sight: its gates, gaps and decoys must be readable in the dark
+    const lg = g.createLinearGradient(0, FORT_Y + 50, 0, FORT_Y + 110);
+    lg.addColorStop(0, 'rgba(0,0,0,1)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = lg; g.fillRect(0, 0, W, FORT_Y + 110);
+  } else hole(st.fort.x, FORT_Y - 50, 110);
   const step = Math.max(1, Math.floor(st.players.length / 120));
   for (let i = 0; i < st.players.length; i += step) { const u = st.players[i]; hole(u.x, u.y, u.champ ? 130 : 75); }
   ctx.drawImage(darkCanvas, 0, 0);
@@ -2224,6 +2503,7 @@ export function artTemplates() {
       add('block/' + kind, c, s, s, 'face only: the game adds outline, shadow, cracks and cuts it to circles and triangles');
     }
     for (const id of Object.keys(BOSSES)) add('boss/' + id, bossArt(id), 330, 150, 'stands on the bottom edge');
+    for (const [id, b] of Object.entries(BOSSES)) if (b.machine) for (const l of ['hull', 'gate', 'core']) add(`boss/${id}-${l}`, bossArt(id), BOSS_BOX[0], BOSS_BOX[1], 'machine boss layer (tools/blender/render.py): all three line up; hull front edge on the ground at ' + BOSS_ORIGIN + ' of the height');
     add('cannon/base', cannonPart('base'), 100, 50, 'cannon centre is at (50, 2); with a cannon/carriage file: 120 x 84, centre at (60, 40)');
     if (cannonPart('carriage')) add('cannon/carriage', cannonPart('carriage'), 96, 96, 'optional wheeled carriage, turns with the aim; pivot at the centre, pointing up');
     for (const el of Object.keys(CANNON_PAL)) {

@@ -1,6 +1,6 @@
 # Research: why crowd-shooter / math-gate games are so popular
 
-Working title of our game: **Hordebreak** (placeholder, change any time).
+Game title: **Blockfall Depths** (was the working title Hordebreak).
 Date: 2026-11-27.
 
 ## 1. The numbers
