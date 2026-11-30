@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- App icon (home screen / web app). Everything important stays inside the middle 80% so maskable crops keep it. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3B42A8"/>
+      <stop offset="1" stop-color="#15173D"/>
+    </linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A9B1E6"/><stop offset="1" stop-color="#6A73B4"/></linearGradient>
+    <linearGradient id="magma" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFB15C"/><stop offset="1" stop-color="#D2452A"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE27A"/><stop offset="1" stop-color="#E0A100"/></linearGradient>
+    <radialGradient id="ball" cx="0.38" cy="0.32" r="0.75"><stop offset="0" stop-color="#E9FFF8"/><stop offset="0.35" stop-color="#5FF0CC"/><stop offset="1" stop-color="#16A485"/></radialGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#7FFFE0" stop-opacity=".55"/><stop offset="1" stop-color="#7FFFE0" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- floor grid -->
+  <g stroke="#FFFFFF" stroke-opacity=".06" stroke-width="3">
+    <path d="M0 128H512M0 256H512M0 384H512M128 0V512M256 0V512M384 0V512"/>
+  </g>
+  <!-- blocks: navy outline, drop shadow, bevel -->
+  <g>
+    <rect x="80" y="104" width="104" height="104" rx="22" fill="#0E1030" opacity=".35" transform="translate(8 12)"/>
+    <rect x="72" y="96" width="112" height="112" rx="26" fill="#1D2147"/>
+    <rect x="80" y="104" width="96" height="96" rx="20" fill="url(#stone)"/>
+    <rect x="92" y="112" width="72" height="12" rx="6" fill="#FFFFFF" opacity=".35"/>
+  </g>
+  <g>
+    <rect x="216" y="80" width="104" height="104" rx="22" fill="#0E1030" opacity=".35" transform="translate(8 12)"/>
+    <rect x="208" y="72" width="112" height="112" rx="26" fill="#1D2147"/>
+    <rect x="216" y="80" width="96" height="96" rx="20" fill="url(#magma)"/>
+    <path d="M228 120l26 10 12-22 14 34 22-8" stroke="#FFE7A8" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g>
+    <rect x="352" y="104" width="104" height="104" rx="22" fill="#0E1030" opacity=".35" transform="translate(8 12)"/>
+    <rect x="344" y="96" width="112" height="112" rx="26" fill="#1D2147"/>
+    <rect x="352" y="104" width="96" height="96" rx="20" fill="url(#gold)"/>
+    <text x="400" y="172" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="58" text-anchor="middle" fill="#FFFFFF" stroke="#1D2147" stroke-width="7" paint-order="stroke">$</text>
+  </g>
+  <!-- the aim line and the ball flying up -->
+  <g fill="#FFFFFF">
+    <circle cx="250" cy="392" r="8" opacity=".85"/><circle cx="262" cy="360" r="8" opacity=".7"/><circle cx="274" cy="328" r="8" opacity=".55"/>
+  </g>
+  <circle cx="296" cy="262" r="64" fill="url(#glow)"/>
+  <circle cx="296" cy="262" r="40" fill="#1D2147"/>
+  <circle cx="296" cy="262" r="33" fill="url(#ball)"/>
+  <!-- the cannon -->
+  <g transform="translate(238 450) rotate(20)">
+    <rect x="-24" y="-72" width="48" height="80" rx="14" fill="#1D2147"/>
+    <rect x="-16" y="-66" width="32" height="68" rx="10" fill="#4A5170"/>
+    <rect x="-18" y="-54" width="36" height="9" rx="4" fill="#35E0B8"/>
+  </g>
+  <ellipse cx="238" cy="462" rx="70" ry="30" fill="#1D2147"/>
+  <ellipse cx="238" cy="456" rx="60" ry="22" fill="#9A6A3C"/>
+</svg>

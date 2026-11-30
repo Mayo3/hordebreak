@@ -1327,6 +1327,11 @@ function handleEventList(s, live) {
     } } catch (err) { if (!handleEvents.warned) { handleEvents.warned = true; console.error('effect error', e.t, err); } }
   }
 }
+// Installed web app (Add to Home Screen): a service worker keeps the game playable offline.
+// Only on the real website: never on the local dev server (it would serve stale code) or inside the Android app.
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor && !/^(localhost|127\.)/.test(location.hostname)) {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
 function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch { /* ignore */ } }
 
 // ---------- loop ----------
