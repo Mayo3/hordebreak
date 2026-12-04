@@ -2324,11 +2324,25 @@ function drawMachineCard(ctx, st) {
   if (lag > 0) { ctx.fillStyle = '#FFFFFF'; roundRect(ctx, bx, by, Math.max(12, bw * lag), bh, 6); ctx.fill(); }
   if (shown > 0) { const g = ctx.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, '#C9A8FF'); g.addColorStop(1, '#7B4FFF'); ctx.fillStyle = g; roundRect(ctx, bx, by, Math.max(12, bw * shown), bh, 6); ctx.fill(); }
   for (const p of BOSSES[st.def.boss].phases.slice(1)) { ctx.fillStyle = PAL.navy; ctx.fillRect(bx + bw * p.at - 1, by - 2, 2, bh + 4); }
+  // under the bar: FLAWLESS while nothing has hurt you this fight, CHAMPION for the red variant
+  let ly = by + bh + 14;
+  for (const [on, word] of [[st.flawless, 'FLAWLESS'], [st.champion, 'CHAMPION']]) {
+    if (!on) continue;
+    const img = cardTags[word] || (cardTags[word] = textImage(word, 12, { stroke: 3 }));
+    ctx.drawImage(img, cx - img.w / 2, ly - img.h / 2, img.w, img.h); ly += 15;
+  }
 }
+const cardTags = {};
 function drawMachine(ctx, st, now) {
   const f = st.fort, M = st.machine;
-  for (const dx of M.decoys) drawMachineAt(ctx, st, now, dx, true);
-  drawMachineAt(ctx, st, now, f.x, false);
+  if (st.champion) {   // a Champion glows red
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(f.x, FORT_Y - 60, 30, f.x, FORT_Y - 60, f.w * 0.75);
+    g.addColorStop(0, `rgba(255,40,40,${(0.28 + 0.12 * Math.sin(now * 4)).toFixed(2)})`); g.addColorStop(1, 'rgba(255,40,40,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, FORT_Y - 60, f.w * 0.75, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  for (const dx of M.decoys) withBossAnim(ctx, st, now, dx, () => drawMachineAt(ctx, st, now, dx, true));
+  withBossAnim(ctx, st, now, f.x, () => drawMachineAt(ctx, st, now, f.x, false));
   // a charging core shows how full it is
   if (M.core.mode === 'charge' && M.openK < 0.5) {
     const bw = 70, bx = f.x - bw / 2, by = FORT_Y - 8;
@@ -3246,4 +3260,38 @@ function cannonAura(run) {
   const evos = (run.synergies || []).filter((id) => id.startsWith('evo_'));
   if (evos.length) return EVO_COLOR[evos[evos.length - 1].slice(4)];
   return EL_AURA[cannonLook(run.stats).el] || null;
+}
+
+// ---- boss animation: the rendered layers move as one, anchored at the boss's feet ----
+// Everyone breathes, lunges when it acts (M.act), flinches when hit and sinks away when beaten; each boss adds its
+// own motion. Small amounts only: the shootable parts are drawn separately and must still line up.
+const BOSS_MOTION = {
+  twins: { bob: 6, rate: 1.3 }, stormidol: { bob: 8, rate: 1.0 }, shade: { bob: 5, rate: 1.7, sway: 0.02 },
+  broodmother: { rock: 0.015, rate: 1.2 }, frostking: { rock: 0.012, rate: 0.9 }, colossus: { breathe: 0.025, rate: 0.8 },
+  hive: { breathe: 0.03, rate: 0.9 }, siege: { tick: true }, heart: { beat: true }, warden: { rumble: true }, gatekeeper: {}, pyre: { breathe: 0.02, rate: 2.2 },
+};
+function withBossAnim(ctx, st, now, cx, draw) {
+  const M = st.machine, f = st.fort, m = BOSS_MOTION[st.def.boss] || {}, base = FORT_Y + 10;
+  const act = Math.max(0, ...Object.values(M.act || {}));
+  let sx = 1, sy = 1 + Math.sin(now * (m.rate || 1.6)) * (m.breathe || 0.012), dy = 0, rot = 0, jx = 0;
+  if (m.bob) dy -= (Math.sin(now * m.rate) * 0.5 + 0.5) * m.bob;
+  if (m.sway) rot += Math.sin(now * m.rate * 0.7) * m.sway;
+  if (m.rock) rot += Math.sin(now * m.rate) * m.rock;
+  if (m.tick) { sy = 1 + (Math.floor(now * 2) % 2 ? 0.012 : -0.006); }
+  if (m.beat) { const c = M.core, per = c.period || 2.4, ph = (st.t % per) / per; const b = ph < 0.12 ? Math.sin(ph / 0.12 * Math.PI) : 0; sx += b * 0.05; sy += b * 0.06; }
+  if (m.rumble && (M.heat || 0) > 0.4) jx += Math.sin(now * 55) * 2.5 * (M.heat - 0.4);
+  // an attack: squash then lunge toward the player
+  sy *= 1 + 0.05 * act; sx *= 1 - 0.025 * act; dy += 6 * act;
+  // a hit: a small flinch
+  if (f.flash > 0) { sx *= 1 - 0.015 * f.flash; jx += Math.sin(now * 90) * 1.5 * f.flash; }
+  // beaten: it shudders, sinks and fades
+  let alpha = 1;
+  if (f.hp <= 0) {
+    f.deadAt = f.deadAt || now; const k = Math.min(1, (now - f.deadAt) / 1.4);
+    jx += Math.sin(now * 70) * 4 * (1 - k); dy += k * 40; sy *= 1 - 0.15 * k; alpha = 1 - k;
+  }
+  ctx.save(); ctx.globalAlpha *= alpha;
+  ctx.translate(cx + jx, base + dy); ctx.rotate(rot); ctx.scale(sx, sy); ctx.translate(-cx, -base);
+  draw();
+  ctx.restore();
 }

@@ -591,3 +591,14 @@ body.compact-hud #hud { gap: 6px; }
 .st-col .mk { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 6px; }
 .st-col .mk svg { width: 16px; height: 16px; }
 .mk-shop { background: #2FB37E; } .mk-treasure { background: #E0A21F; } .mk-locked { background: #6E5A2E; } .mk-elite { background: #C2322A; }
+
+/* shop buttons: the two rerolls side by side, CONTINUE on its own row */
+#shopScreen .row { flex-wrap: wrap; justify-content: center; }
+#shopScreen #rerollBtn, #shopScreen #adRerollBtn { flex: 1 1 40%; min-width: 0; white-space: nowrap; font-size: 20px; }
+#shopScreen #leaveShopBtn { flex: 1 1 100%; }
+
+/* boss preview (floor intro + map) */
+.boss-rule { display: block; margin-top: 6px; font-size: 15px; opacity: .85; line-height: 1.3; }
+.map-boss { width: min(440px, 92%); margin: 0 auto 10px; padding: 8px 12px; border-radius: 14px; background: rgba(108, 79, 214, .35); display: grid; gap: 2px; text-align: center; }
+.map-boss b { color: #FFE16B; font-size: 15px; letter-spacing: .5px; }
+.map-boss span { font-size: 12.5px; opacity: .9; line-height: 1.25; }

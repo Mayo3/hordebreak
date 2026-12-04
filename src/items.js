@@ -30,23 +30,23 @@ export function lifeChange(run, d, heal) {
 }
 
 export const ITEMS = [
-  { id: 'rapid', name: 'Rapid Feeder', rarity: 'common', tags: [], desc: 'Fire rate +25%.', apply: (s) => { s.fireRate *= 1.25; } },
+  { id: 'rapid', name: 'Rapid Feeder', rarity: 'common', tags: [], desc: 'Fire rate +15%.', apply: (s) => { s.rateAdd += 0.15; } },
   { id: 'twin', name: 'Twin Barrel', rarity: 'uncommon', tags: [], desc: 'Every shot fires 2 balls side by side.', cons: 'Fire rate -10%', apply: (s) => { s.shots += 1; s.fireRate *= 0.9; } },
-  { id: 'boots', name: 'Quick Hands', rarity: 'common', tags: [], desc: 'Fire rate +20%.', apply: (s) => { s.fireRate *= 1.2; } },
+  { id: 'boots', name: 'Quick Hands', rarity: 'common', tags: [], desc: 'Fire rate +20%.', apply: (s) => { s.rateAdd += 0.2; } },
   { id: 'magnet', name: 'Scrap Magnet', rarity: 'common', tags: [], desc: '+60% coins from blocks.', apply: (s) => { s.coinMult *= 1.6; } },
-  { id: 'siege', name: 'Siege Rounds', rarity: 'common', tags: [], desc: 'Balls deal +60% damage.', apply: (s) => { s.siege *= 1.6; } },
-  { id: 'overcharge', name: 'Overcharge', rarity: 'common', tags: [], desc: 'Fire rate +35%.', cons: 'Damage -15%', apply: (s) => { s.fireRate *= 1.35; s.siege *= 0.85; } },
+  { id: 'siege', name: 'Siege Rounds', rarity: 'common', tags: [], desc: 'Balls deal +60% damage.', apply: (s) => { s.dmgAdd += 0.6; } },
+  { id: 'overcharge', name: 'Overcharge', rarity: 'uncommon', tags: [], desc: 'Fire rate +25%.', cons: 'Damage -15%', apply: (s) => { s.rateAdd += 0.25; s.siege *= 0.85; } },
   { id: 'homing', name: 'Hunter Instinct', rarity: 'uncommon', tags: [], desc: 'Balls steer toward nearby blocks.', apply: (s) => { s.homing += 1; } },
-  { id: 'glass', name: 'Glass Cannon', rarity: 'rare', tags: [], desc: 'Fire rate +60%, damage +50%.', cons: 'Blocks creep down 25% faster', apply: (s) => { s.fireRate *= 1.6; s.siege *= 1.5; s.stepMul *= 1.25; }, },
+  { id: 'glass', name: 'Glass Cannon', rarity: 'rare', tags: [], desc: 'Fire rate +35%, damage +40%.', cons: 'Blocks creep down 25% faster', apply: (s) => { s.rateAdd += 0.35; s.dmgAdd += 0.4; s.stepMul *= 1.25; }, },
 
-  { id: 'hotglass', name: 'Hot Glass', rarity: 'uncommon', tags: ['gate'], desc: 'Every split makes 1 more copy.', apply: (s) => { s.mulBonus += 1; } },
-  { id: 'prism', name: 'Prism Lens', rarity: 'uncommon', tags: ['gate'], desc: '20% of splits make 2 extra copies.', apply: (s) => { s.prismChance += 0.2; } },
+  { id: 'hotglass', name: 'Hot Glass', rarity: 'rare', tags: ['gate'], desc: 'Every split makes 1 more copy.', apply: (s) => { s.mulBonus += 1; } },
+  { id: 'prism', name: 'Prism Lens', rarity: 'uncommon', tags: ['gate'], desc: '15% of splits make 2 extra copies.', apply: (s) => { s.prismChance += 0.15; } },
   { id: 'midas', name: 'Gold Leaf', rarity: 'uncommon', tags: ['gate'], desc: 'Every 8 balls created by splits drop a coin.', apply: (s) => { s.midas += 1; } },
   { id: 'anchor', name: 'Hex Ward', rarity: 'common', tags: ['guard'], desc: 'Boss Guard and Heal do nothing.', apply: (s) => { s.anchor = true; } },
   { id: 'charger', name: 'Split Charger', rarity: 'uncommon', tags: ['gate', 'titan'], desc: 'Every split gives +1 damage to both halves.', apply: (s) => { s.gateHp += 1; } },
   { id: 'conduit', name: 'Conduit', rarity: 'uncommon', tags: ['gate', 'storm'], desc: 'Splits may fire a lightning bolt.', apply: (s) => { s.gateZap += 0.15; } },
 
-  { id: 'mitosis', name: 'Mitosis', rarity: 'common', tags: ['swarm'], desc: 'Balls that fade out: 35% to split into 2 mini balls.', apply: (s) => { s.splitChance += 0.35; } },
+  { id: 'mitosis', name: 'Mitosis', rarity: 'common', tags: ['swarm'], desc: 'Balls that fade out: 25% to split into 2 mini balls.', apply: (s) => { s.splitChance += 0.25; } },
   { id: 'pool', name: 'Ball Pit', rarity: 'common', tags: ['swarm'], desc: 'Every shot also releases a fast mini.', apply: (s) => { s.miniPerShot += 1; } },
   { id: 'brood', name: 'Cluster Cannon', rarity: 'uncommon', tags: ['swarm'], desc: 'Every 8th shot is a pod that bursts into 6 mini balls.', apply: (s) => { s.broodEvery = 8; } },
   { id: 'queen', name: 'Ball Queen', rarity: 'rare', tags: ['swarm'], desc: 'Mini balls can split again. +10% split chance.', apply: (s) => { s.splitDepth += 1; s.splitChance += 0.1; } },
@@ -67,6 +67,33 @@ export const ITEMS = [
   { id: 'patch', name: 'Patch Kit', rarity: 'common', tags: ['guard'], desc: 'Blocks creep down 15% slower.', apply: (s) => { s.stepMul *= 0.85; } },
   { id: 'bulwark', name: 'Bulwark', rarity: 'uncommon', tags: ['guard'], desc: '+20% max health, and heals that much.', apply: () => {}, pick: (run) => lifeChange(run, 20, true) },
   { id: 'vampire', name: 'Vampire Fang', rarity: 'rare', tags: ['guard'], desc: 'Every 30 blocks destroyed push all blocks back up one step.', apply: (s) => { s.vampire += 1; } },
+  // limits (computeStats): items that raise the ball limit and the copies a split may make
+  { id: 'fieldexpander', name: 'Field Expander', rarity: 'uncommon', tags: ['swarm'], desc: '+60 balls allowed on the field.', apply: (s) => { s.cap += 60; } },
+  { id: 'fissioncore', name: 'Fission Core', rarity: 'rare', tags: ['gate'], desc: 'Splits may make 1 more extra copy (the limit is 1), and every split makes 1 more.', apply: (s) => { s.mulCap += 1; s.mulBonus += 1; } },
+  { id: 'overdrive', name: 'Overdrive', rarity: 'rare', tags: [], desc: 'Fire rate is no longer soft-capped at 5 shots/s (still at most 9).', apply: (s) => { s.noSoftCap = true; } },
+  // build-shaping items (no extra balls): where and how balls hit
+  { id: 'tungsten', name: 'Tungsten Core', rarity: 'common', tags: ['titan'], desc: 'Balls +1 damage.', cons: 'Balls 10% slower', apply: (s) => { s.blockDmg = (s.blockDmg || 0) + 1; s.speed *= 0.9; } },
+  { id: 'bankshot', name: 'Bank Shot', rarity: 'uncommon', tags: [], desc: '+40% damage after a ball has bounced off a wall.', apply: (s) => { s.bankShot = true; } },
+  { id: 'firstblood', name: 'First Blood', rarity: 'common', tags: [], desc: "+2 damage on each ball's first hit.", apply: (s) => { s.firstBlood = (s.firstBlood || 0) + 2; } },
+  { id: 'executioner', name: 'Executioner', rarity: 'uncommon', tags: [], desc: 'Blocks under 20% health break at once.', apply: (s) => { s.executioner = true; } },
+  { id: 'giantslayer', name: 'Giant Slayer', rarity: 'uncommon', tags: [], desc: "+40% damage to a boss's parts.", apply: (s) => { s.partDmg = (s.partDmg || 1) * 1.4; } },
+  { id: 'thickskin', name: 'Thick Skin', rarity: 'common', tags: ['guard'], desc: 'Blocks that reach the line hurt you 25% less.', apply: (s) => { s.hurtMul = (s.hurtMul || 1) * 0.75; } },
+  { id: 'scholar', name: 'Scholar', rarity: 'common', tags: [], desc: '+30% XP toward level-ups.', apply: (s) => { s.xpBoost = (s.xpBoost || 0) + 0.3; } },
+  { id: 'topshelf', name: 'Top Shelf', rarity: 'uncommon', tags: [], desc: '+50% damage to blocks in the top half of the field.', apply: (s) => { s.topShelf = true; } },
+  { id: 'frontline', name: 'Front Line', rarity: 'common', tags: ['guard'], desc: '+40% damage to blocks close to the red line.', apply: (s) => { s.frontLine = true; } },
+  { id: 'piggybank', name: 'Piggy Bank', rarity: 'uncommon', tags: [], desc: 'After each room: 1 coin for every 25 you hold (up to 4).', apply: (s) => { s.piggy = true; } },
+  // boss relics (relic: true): never in shops or chests; beating a boss always offers its own
+  { id: 'r_plank', relic: 'gatekeeper', name: "Brakk's Plank", rarity: 'rare', tags: [], desc: "+40% damage to a boss's parts.", apply: (s) => { s.partDmg = (s.partDmg || 1) * 1.4; } },
+  { id: 'r_egg', relic: 'broodmother', name: "Skrell's Egg", rarity: 'rare', tags: ['swarm'], desc: 'Balls that fade out: +15% chance to split into minis.', apply: (s) => { s.splitChance += 0.15; } },
+  { id: 'r_banner', relic: 'twins', name: 'Twin Banners', rarity: 'rare', tags: [], desc: 'Fire rate +20% and +5% crit chance.', apply: (s) => { s.rateAdd += 0.2; s.critChance += 0.05; } },
+  { id: 'r_furnace', relic: 'warden', name: 'Furnace Heart', rarity: 'rare', tags: ['fire'], desc: '25% of balls are fire balls; explosions +20% bigger.', apply: (s) => { s.burnChance += 0.25; s.burnRadius *= 1.2; } },
+  { id: 'r_valve', relic: 'pyre', name: 'Magma Valve', rarity: 'rare', tags: ['fire'], desc: 'Burning blocks take double burn damage.', apply: (s) => { s.burnDmg += 1; s.burnChance += 0.1; } },
+  { id: 'r_lens', relic: 'frostking', name: 'Rimeclaw Lens', rarity: 'rare', tags: ['frost'], desc: 'After a wall bounce, balls deal +40% damage and crit 10% more often.', apply: (s) => { s.bankShot = true; s.critChance += 0.1; } },
+  { id: 'r_eye', relic: 'stormidol', name: 'Eye of Zul', rarity: 'rare', tags: ['storm'], desc: '30% of balls are charged with lightning.', apply: (s) => { s.chargedChance += 0.3; } },
+  { id: 'r_lantern', relic: 'shade', name: "Nyx's Lantern", rarity: 'rare', tags: [], desc: '+12% crit chance; crits deal x3.', apply: (s) => { s.critChance += 0.12; s.critMul = Math.max(s.critMul, 3); } },
+  { id: 'r_fist', relic: 'colossus', name: "Ograth's Fist", rarity: 'rare', tags: ['titan'], desc: 'Every 8th shot is a Giant Ball.', apply: (s) => { s.titanEvery = s.titanEvery ? Math.min(s.titanEvery, 8) : 8; } },
+  { id: 'r_spring', relic: 'siege', name: 'Mainspring', rarity: 'rare', tags: [], desc: 'Fire rate +25%.', apply: (s) => { s.rateAdd += 0.25; } },
+  { id: 'r_jelly', relic: 'hive', name: 'Royal Jelly', rarity: 'rare', tags: ['guard'], desc: '+25 max health, and heals that much.', apply: () => {}, pick: (run) => lifeChange(run, 25, true) },
   // crits (sim.js blockHit): a hit can crit for big damage
   { id: 'keenedge', name: 'Keen Edge', rarity: 'common', tags: [], desc: '+7% chance to crit.', apply: (s) => { s.critChance += 0.07; } },
   { id: 'assassin', name: "Assassin's Mark", rarity: 'uncommon', tags: [], desc: 'Crits deal x4 damage instead of x2.5.', apply: (s) => { s.critMul = Math.max(s.critMul, 4); } },
@@ -97,7 +124,7 @@ export const ITEMS = [
   { id: 'coupon', name: 'Coupon', rarity: 'common', tags: [], desc: 'Shop prices -30%.', apply: (s) => { s.discount = 0.7; } },
   { id: 'thunder', name: 'Thunderhead', rarity: 'common', tags: ['storm'], desc: 'Zaps deal +1 damage.', apply: (s) => { s.zapDmg += 1; } },
   { id: 'recycler', name: 'Recycler', rarity: 'uncommon', tags: ['swarm'], desc: 'Balls that hit blocks or the boss sometimes respawn at the cannon.', apply: (s) => { s.recycle += 0.15; } },
-  { id: 'overflow', name: 'Overflow', rarity: 'uncommon', tags: ['titan', 'swarm'], desc: '+100 balls allowed on the field; when the field is full, new balls add +2 damage to existing ones instead.', apply: (s) => { s.cap += 150; s.mergeHp = 2; } },
+  { id: 'overflow', name: 'Overflow', rarity: 'uncommon', tags: ['titan', 'swarm'], desc: '+80 balls allowed on the field; when the field is full, new balls add +2 damage to existing ones instead.', apply: (s) => { s.cap += 80; s.mergeHp = 2; } },
   { id: 'veteran', name: 'Hardened Balls', rarity: 'common', tags: ['titan'], desc: '20% of balls have +2 damage.', apply: (s) => { s.vetChance += 0.2; } },
   { id: 'twinchamp', name: 'Twin Giants', rarity: 'uncommon', tags: ['titan'], desc: 'Every 15th shot is a Giant Ball; with Colossus Core they come twice as often.', apply: (s) => { s.titanEvery = s.titanEvery ? Math.max(4, Math.ceil(s.titanEvery / 2)) : 15; } },
   { id: 'bigbang', name: 'Big Bang', rarity: 'uncommon', tags: ['fire', 'titan'], desc: 'Giant Balls explode when they die.', apply: (s) => { s.bigBang = true; } },
@@ -169,11 +196,11 @@ ITEMS.push(
   { id: 'spectral', name: 'Spectral Ball', rarity: 'rare', tags: [], desc: 'Balls are ghostly: they pass through the first 2 blocks they hit, damaging them.', apply: (s) => { s.spectral += 2; } },
   { id: 'poisonball', name: 'Poison Ball', rarity: 'uncommon', tags: ['swarm'], desc: 'Hits poison blocks: each stack deals 1 damage per second (up to 10).', apply: (s) => { s.poisonBall = true; } },
   { id: 'bigballs', name: 'Big Balls', rarity: 'uncommon', tags: ['titan'], desc: 'Balls are 35% bigger and deal +1 damage.', apply: (s) => { s.bigBall += 1; } },
-  { id: 'powercore', name: 'Power Core', rarity: 'uncommon', tags: ['titan'], desc: 'Ball damage +40%.', apply: (s) => { s.siege *= 1.4; } },
+  { id: 'powercore', name: 'Power Core', rarity: 'uncommon', tags: ['titan'], desc: 'Ball damage +40%.', apply: (s) => { s.dmgAdd += 0.4; } },
   { id: 'widebars', name: 'Wide Bars', rarity: 'common', tags: ['gate'], desc: 'Bounce bars are 50% wider.', apply: (s) => { s.barWidth *= 1.5; } },
   { id: 'cluster', name: 'Cluster Bounce', rarity: 'uncommon', tags: ['gate', 'swarm'], desc: 'Every split also throws out a mini ball.', apply: (s) => { s.cluster = true; } },
   { id: 'multiball', name: 'Multiball', rarity: 'rare', tags: ['gate'], desc: 'Pad and bar bounces split balls 1 more time, and every split makes 1 more copy.', apply: (s) => { s.wallSplits += 1; s.mulBonus += 1; } },
-  { id: 'gatling', name: 'Gatling Cannon', rarity: 'rare', tags: [], desc: 'Fire rate +60%.', cons: 'Shots spread wider', apply: (s) => { s.fireRate *= 1.6; s.spread *= 2.2; } },
+  { id: 'gatling', name: 'Gatling Cannon', rarity: 'rare', tags: [], desc: 'Fire rate +40%.', cons: 'Shots spread wider', apply: (s) => { s.rateAdd += 0.4; s.spread *= 2.2; } },
   { id: 'stopwatch', name: 'Stopwatch', rarity: 'common', tags: ['guard'], desc: 'Blocks wait 4 s longer before they start to creep down.', apply: (s) => { s.graceTurns += 1; } },
   { id: 'overclock', name: 'Overclock', rarity: 'uncommon', tags: [], desc: 'Fire rate x2 while you are below 20% health.', apply: (s) => { s.overclock = true; } },
   { id: 'timethief', name: 'Time Thief', rarity: 'uncommon', tags: ['guard'], desc: 'Every 15 blocks destroyed nudge all blocks back up a little.', apply: (s) => { s.timeThief = true; } },
@@ -186,24 +213,24 @@ ITEMS.push(
   { id: 'voltage', name: 'High Voltage', rarity: 'common', tags: ['storm'], desc: 'Lightning deals +1 damage.', apply: (s) => { s.zapDmg += 1; } },
   { id: 'deepfreeze', name: 'Deep Freeze', rarity: 'common', tags: ['frost'], desc: 'Chilled blocks take +1 more damage.', apply: (s) => { s.brittle += 1; } },
   { id: 'sharp', name: 'Sharpened Steel', rarity: 'uncommon', tags: [], desc: 'Balls +1 damage.', apply: (s) => { s.unitHp += 1; } },
-  { id: 'quickload', name: 'Quick Loader', rarity: 'common', tags: [], desc: 'Fire rate +15%.', apply: (s) => { s.fireRate *= 1.15; } },
+  { id: 'quickload', name: 'Quick Loader', rarity: 'common', tags: [], desc: 'Fire rate +15%.', apply: (s) => { s.rateAdd += 0.15; } },
   { id: 'padext', name: 'Pad Extender', rarity: 'uncommon', tags: ['gate'], desc: 'Wall bounce pads are twice as long.', apply: (s) => { s.gatePull += 1.7; } },
   { id: 'pipefit', name: 'Ring Master', rarity: 'common', tags: ['gate'], desc: 'The first ring of every pad maze makes 2 copies instead of 1.', apply: (s) => { s.mazeFirst += 1; } },
   { id: 'pressure', name: 'Pressure Valve', rarity: 'uncommon', tags: ['gate', 'titan'], desc: 'Balls that pass the last ring of a pad maze get 25% faster with +1 damage.', apply: (s) => { s.mazeBoost += 1; } },
   { id: 'plumbing', name: 'Extra Rings', rarity: 'uncommon', tags: ['gate'], desc: 'A pad maze in every room, and pad mazes get 1 more ring.', apply: (s) => { s.extraMaze += 1; s.mazeRings += 1; } },
   // ---- trade-offs: a clear upside, a real cost ----
-  { id: 'choke', name: 'Shotgun Choke', rarity: 'uncommon', tags: [], desc: '+2 balls per shot.', cons: 'Shots spread much wider', apply: (s) => { s.shots += 2; s.spread *= 2.5; } },
-  { id: 'loosebarrel', name: 'Loose Barrel', rarity: 'common', tags: [], desc: 'Fire rate +50%.', cons: 'Your aim wobbles', apply: (s) => { s.fireRate *= 1.5; s.wobble += 0.12; } },
-  { id: 'hairtrigger', name: 'Hair Trigger', rarity: 'common', tags: [], desc: 'Fire rate +80%.', cons: 'Damage -30%', apply: (s) => { s.fireRate *= 1.8; s.siege *= 0.7; } },
-  { id: 'leadcore', name: 'Lead Core', rarity: 'common', tags: ['titan'], desc: 'Damage +80%.', cons: 'Fire rate -30%', apply: (s) => { s.siege *= 1.8; s.fireRate *= 0.7; } },
-  { id: 'glassballs', name: 'Glass Balls', rarity: 'uncommon', tags: [], desc: 'Damage x2.', cons: 'Fire rate -35%', apply: (s) => { s.siege *= 2; s.fireRate *= 0.65; } },
+  { id: 'choke', name: 'Shotgun Choke', rarity: 'rare', tags: [], desc: '+2 balls per shot.', cons: 'Shots spread much wider', apply: (s) => { s.shots += 2; s.spread *= 2.5; } },
+  { id: 'loosebarrel', name: 'Loose Barrel', rarity: 'uncommon', tags: [], desc: 'Fire rate +30%.', cons: 'Your aim wobbles', apply: (s) => { s.rateAdd += 0.3; s.wobble += 0.12; } },
+  { id: 'hairtrigger', name: 'Hair Trigger', rarity: 'uncommon', tags: [], desc: 'Fire rate +45%.', cons: 'Damage -30%', apply: (s) => { s.rateAdd += 0.45; s.siege *= 0.7; } },
+  { id: 'leadcore', name: 'Lead Core', rarity: 'common', tags: ['titan'], desc: 'Damage +80%.', cons: 'Fire rate -30%', apply: (s) => { s.dmgAdd += 0.8; s.fireRate *= 0.7; } },
+  { id: 'glassballs', name: 'Glass Balls', rarity: 'uncommon', tags: [], desc: 'Damage x2.', cons: 'Fire rate -35%', apply: (s) => { s.dmgAdd += 1.0; s.fireRate *= 0.65; } },
   { id: 'rubberballs', name: 'Bouncy Rubber', rarity: 'common', tags: [], desc: 'Balls last 4 s longer.', cons: 'Damage -20%', apply: (s) => { s.life += 4; s.siege *= 0.8; } },
   { id: 'greedy', name: 'Greedy Gloves', rarity: 'common', tags: [], desc: 'Double coins.', cons: 'Blocks creep down 20% faster', apply: (s) => { s.coinMult *= 2; s.stepMul *= 1.2; } },
   { id: 'ironwill', name: 'Iron Will', rarity: 'uncommon', tags: ['guard'], desc: '+40% max health, and heals that much.', cons: 'Fire rate -15%', apply: (s) => { s.fireRate *= 0.85; }, pick: (run) => lifeChange(run, 40, true) },
   { id: 'bloodmoney', name: 'Blood Money', rarity: 'common', tags: [], desc: 'Shop prices -40%.', cons: '-20% max health', apply: (s) => { s.discount *= 0.6; }, pick: (run) => lifeChange(run, -20) },
   { id: 'slowtime', name: 'Slow Time', rarity: 'uncommon', tags: ['guard'], desc: 'Blocks creep down 35% slower.', cons: 'Fire rate -20%', apply: (s) => { s.stepMul *= 0.65; s.fireRate *= 0.8; } },
   { id: 'scattergun', name: 'Scattergun', rarity: 'uncommon', tags: ['swarm'], desc: 'Every shot fires 4 balls in a wide fan.', cons: 'Damage -40%', apply: (s) => { s.shots += 3; s.spread *= 1.8; s.siege *= 0.6; } },
-  { id: 'scope', name: 'Sniper Scope', rarity: 'uncommon', tags: [], desc: 'The full aim line, and damage +30%.', cons: 'Fire rate -25%', apply: (s) => { s.sight += 1; s.siege *= 1.3; s.fireRate *= 0.75; } },
+  { id: 'scope', name: 'Sniper Scope', rarity: 'uncommon', tags: [], desc: 'The full aim line, and damage +30%.', cons: 'Fire rate -25%', apply: (s) => { s.sight += 1; s.dmgAdd += 0.3; s.fireRate *= 0.75; } },
   { id: 'chaosbarrel', name: 'Chaos Barrel', rarity: 'uncommon', tags: ['fire', 'frost'], desc: '40% of balls are born with fire, ice or lightning.', cons: 'Your aim wobbles a little', apply: (s) => { s.burnChance += 0.14; s.frostChance += 0.13; s.chargedChance += 0.13; s.wobble += 0.07; } },
   { id: 'volatile', name: 'Volatile Core', rarity: 'rare', tags: ['fire'], desc: 'Every ball explodes when it fades.', cons: 'Damage -25%', apply: (s) => { s.burnChance = 1; s.siege *= 0.75; } },
   { id: 'floorspring', name: 'Floor Springs', rarity: 'uncommon', tags: ['gate'], desc: 'Balls bounce off the floor twice before they are lost.', cons: 'Fire rate -10%', apply: (s) => { s.floorBounces += 2; s.fireRate *= 0.9; } },
@@ -212,9 +239,9 @@ ITEMS.push(
   { id: 'lastbreath', name: 'Last Breath', rarity: 'rare', tags: ['guard'], desc: 'Double damage while you are below 20% health.', apply: (s) => { s.lastBreath = true; } },
   { id: 'gamblersdie', name: "Gambler's Die", rarity: 'uncommon', tags: [], desc: '25% of splits happen twice.', cons: 'Blocks creep down 10% faster', apply: (s) => { s.luckyGate += 0.25; s.stepMul *= 1.1; } },
   { id: 'wideload', name: 'Wide Load', rarity: 'common', tags: ['titan'], desc: 'Balls are 50% bigger with +1 damage.', cons: 'Fire rate -10%', apply: (s) => { s.bigBall += 1.4; s.fireRate *= 0.9; } },
-  { id: 'peashooter', name: 'Pea Shooter', rarity: 'common', tags: ['swarm'], desc: 'Fire rate +60%.', cons: 'Smaller balls, damage -25%', apply: (s) => { s.fireRate *= 1.6; s.siege *= 0.75; s.bigBall -= 0.4; } },
+  { id: 'peashooter', name: 'Pea Shooter', rarity: 'uncommon', tags: ['swarm'], desc: 'Fire rate +40%.', cons: 'Smaller balls, damage -25%', apply: (s) => { s.rateAdd += 0.4; s.siege *= 0.75; s.bigBall -= 0.4; } },
   { id: 'pinballwiz', name: 'Pinball Wizard', rarity: 'uncommon', tags: ['gate'], desc: '+2 bounce bars in every room.', cons: 'Wall pads 30% shorter', apply: (s) => { s.extraBars += 2; s.gatePull -= 0.5; } },
-  { id: 'echochamber', name: 'Echo Chamber', rarity: 'uncommon', tags: ['gate'], desc: 'Every split makes 1 more copy.', cons: 'Fire rate -25%', apply: (s) => { s.mulBonus += 1; s.fireRate *= 0.75; } },
+  { id: 'echochamber', name: 'Echo Chamber', rarity: 'rare', tags: ['gate'], desc: 'Every split makes 1 more copy.', cons: 'Fire rate -25%', apply: (s) => { s.mulBonus += 1; s.fireRate *= 0.75; } },
   { id: 'hothands', name: 'Hot Hands', rarity: 'uncommon', tags: ['fire'], desc: 'Every ball is a fire ball.', cons: 'Blocks creep down 15% faster', apply: (s) => { s.fireBall = true; s.stepMul *= 1.15; } },
   { id: 'coldfeet', name: 'Cold Feet', rarity: 'uncommon', tags: ['frost'], desc: 'Every ball is an ice ball.', cons: 'Fire rate -20%', apply: (s) => { s.iceBall = true; s.fireRate *= 0.8; } },
   { id: 'overvolt', name: 'Overvolt', rarity: 'uncommon', tags: ['storm'], desc: 'Lightning +2 damage, and 30% of balls are charged.', cons: 'Blocks creep down 15% faster', apply: (s) => { s.zapDmg += 2; s.chargedChance += 0.3; s.stepMul *= 1.15; } },
@@ -230,11 +257,11 @@ ITEMS.push(
   { id: 'firewall', name: 'Firewalls', rarity: 'common', tags: ['fire'], desc: 'Balls catch fire when they bounce off a wall.', apply: (s) => { s.wallFire = true; } },
   { id: 'rubber', name: 'Rubber Coating', rarity: 'common', tags: ['titan'], desc: 'Each wall bounce gives +1 damage (up to 3).', apply: (s) => { s.wallHp = true; } },
   { id: 'heavy', name: 'Heavy Shells', rarity: 'common', tags: ['titan'], desc: '+2 ball damage.', cons: 'Fire rate -35%', apply: (s) => { s.unitHp += 2; s.fireRate *= 0.65; } },
-  { id: 'berserk', name: 'Overheat', rarity: 'uncommon', tags: [], desc: '+45% damage to blocks and the boss.', cons: '-20% max health', apply: (s) => { s.siege *= 1.45; },
+  { id: 'berserk', name: 'Overheat', rarity: 'uncommon', tags: [], desc: '+45% damage to blocks and the boss.', cons: '-20% max health', apply: (s) => { s.dmgAdd += 0.45; },
     pick: (run) => lifeChange(run, -20) },
-  { id: 'spring', name: 'Rusty Spring', rarity: 'common', tags: [], desc: 'Fire rate +40%.', cons: 'Damage -15%', apply: (s) => { s.fireRate *= 1.4; s.siege *= 0.85; } },
+  { id: 'spring', name: 'Rusty Spring', rarity: 'common', tags: [], desc: 'Fire rate +40%.', cons: 'Damage -15%', apply: (s) => { s.rateAdd += 0.4; s.siege *= 0.85; } },
   { id: 'laser', name: 'Laser Sight', rarity: 'uncommon', tags: [], desc: 'The aim line shows the whole path, with every bounce.', apply: (s) => { s.sight += 1; } },
-  { id: 'pact', name: 'Swarm Pact', rarity: 'uncommon', tags: ['swarm'], desc: 'Every shot fires 3 balls.', cons: 'Damage -35%', apply: (s) => { s.shots += 2; s.siege *= 0.65; } },
+  { id: 'pact', name: 'Swarm Pact', rarity: 'rare', tags: ['swarm'], desc: 'Every shot fires 3 balls.', cons: 'Damage -35%', apply: (s) => { s.shots += 2; s.siege *= 0.65; } },
   { id: 'cursedcoin', name: 'Cursed Coin', rarity: 'common', tags: [], desc: 'Double coins from everything.', cons: 'Blocks have 15% more HP', apply: (s) => { s.coinMult *= 2; s.crack *= 1.15; } },
   { id: 'bloodpact', name: 'Blood Pact', rarity: 'rare', tags: ['gate'], desc: 'Every split makes 1 more copy.', cons: '-40% max health', apply: (s) => { s.mulBonus += 1; },
     pick: (run) => lifeChange(run, -40) },
@@ -322,7 +349,7 @@ for (const id of ['thunder', 'quickload', 'boots', 'spring']) { const i = ITEMS.
 
 export function baseStats() {
   return {
-    fireRate: 2.2, shots: 1, spread: 0.09, unitHp: 1, speed: 260, siege: 1.5, coinMult: 1, critChance: 0.05, critMul: 2.5,
+    fireRate: 2.2, shots: 1, spread: 0.09, unitHp: 1, speed: 260, siege: 1.5, coinMult: 1, critChance: 0.05, critMul: 2.5, rateAdd: 0, dmgAdd: 0, mulCap: 0,
     splitChance: 0, splitDepth: 1, miniSpeed: 1.25, miniPerShot: 0,
     burnChance: 0, burnRadius: 34, burnDmg: 1, wildfire: false,
     zapOnDeath: 0, zapChain: 0, gateZap: 0, teslaEvery: 0, tempest: false,
@@ -331,7 +358,7 @@ export function baseStats() {
     homing: 0, bulwark: 0, vampire: 0, surgeRate: 1,
     frostChance: 0, shatter: false, iceLine: false, coldSnap: false, frostPulse: false, chill: 0.5, enemySlow: 1,
     luckyGate: 0, jackpot: false, extraGates: 0, gatePull: 0, momentum: false, echo: 0, bloodlust: 0, discount: 1,
-    zapDmg: 2, floorBounces: 0, springs: false, life: 7, brittle: 1, extraBars: 0, twinPads: false, skyPad: 1, frostPads: false, chargePads: false, boostPads: false, goldPads: false, slideBars: false, growBars: false, freshBounce: 0, perpetual: false, longBarrel: false, scatterEvery: 0, spinUp: false, magazineEvery: 0, hotBarrel: false, cryoBarrel: false, fireBall: false, iceBall: false, stormBall: false, spectral: 0, poisonBall: false, bigBall: 0, barWidth: 1, cluster: false, comet: false, phantom: false, toxic: false, timeBonus: 0, timeMult: 1, crack: 1, blockDmg: 0, wreck: false, shrapnel: false, timeThief: false, overclock: false, recycle: 0, cap: 320, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
+    zapDmg: 2, floorBounces: 0, springs: false, life: 7, brittle: 1, extraBars: 0, twinPads: false, skyPad: 1, frostPads: false, chargePads: false, boostPads: false, goldPads: false, slideBars: false, growBars: false, freshBounce: 0, perpetual: false, longBarrel: false, scatterEvery: 0, spinUp: false, magazineEvery: 0, hotBarrel: false, cryoBarrel: false, fireBall: false, iceBall: false, stormBall: false, spectral: 0, poisonBall: false, bigBall: 0, barWidth: 1, cluster: false, comet: false, phantom: false, toxic: false, timeBonus: 0, timeMult: 1, crack: 1, blockDmg: 0, wreck: false, shrapnel: false, timeThief: false, overclock: false, recycle: 0, cap: 140, mergeHp: 0, wallSplits: 1, prismChance: 0, forkDist: 0, bountySplit: false, mirrorShot: false, chargedChance: 0, wardChance: 0, echoAll: false, bloodCap: 0.5, thornDmg: 2, superCount: 1, vetChance: 0, champCount: 1, bigBang: false, lastStand: false, secondWind: false, thorns: false,
     stepMul: 1, volleyBonus: 0, sight: 0, wobble: 0, frenzy: 0, lastBreath: false, bonusHearts: 0, graceTurns: 0, mazeFirst: 0, mazeBoost: 0, extraMaze: 0, mazeRings: 0, mazeAll: 0, mazeRuns: 1, wardCurses: [], wardAll: false, brushfire: 0, quakeEvery: 0, quakeFast: 1, quakeDmg: 0.2, aftershock: false, quakeFire: false,
   };
 }
@@ -383,7 +410,7 @@ export const SYNERGIES = [
   { id: 'glacier', name: 'Shatter Point', needs: [{ any: ['iceball'] }, { any: ['bigballs', 'demolisher', 'powercore'] }],
     desc: 'Chilled blocks below 25% HP shatter instantly.', apply: (s) => { s.shatterPoint = true; } },
   { id: 'ballstorm', name: 'Ball Storm', god: true, needs: [{ any: ['multiball'] }, { any: ['widebars'] }, { any: ['cluster'] }],
-    desc: 'Every pad and bar bounce splits, with no limit. GOD SYNERGY', apply: (s) => { s.wallSplits = 99; s.cap = Math.max(s.cap, 400); } },
+    desc: 'Every pad and bar bounce splits, with no limit. GOD SYNERGY', apply: (s) => { s.wallSplits = 99; s.cap = Math.max(s.cap, 260); } },
   { id: 'phoenix', name: 'Phoenix', needs: [{ any: ['mitosis', 'queen', 'bounty'] }, { any: ['ember', 'inferno', 'napalm', 'firewall'] }],
     desc: 'Mini balls are born burning, and burning balls split more often.', apply: (s) => { s.phoenix = true; s.splitChance += 0.15; } },
   { id: 'thundergod', name: 'Thunder God', god: true, needs: [{ any: ['chain'] }, { any: ['staticrounds'] }, { any: ['tesla'] }],
@@ -403,7 +430,7 @@ export const SYNERGIES = [
   { id: 'glassgod', name: 'Glass God', god: true, needs: [{ any: ['glass'] }, { any: ['secondwind'] }, { any: ['overclock'] }],
     desc: 'Below 20% health: fire rate x3 and balls +2 damage. GOD SYNERGY', apply: (s) => { s.glassGod = true; } },
   { id: 'swarm', name: 'Infinite Swarm', god: true, needs: [{ any: ['overflow'] }, { any: ['fork'] }, { any: ['brood'] }],
-    desc: 'Field cap 480, and every ball over it adds +3 damage to the others. GOD SYNERGY', apply: (s) => { s.cap = Math.max(s.cap, 480); s.mergeHp = 3; } },
+    desc: 'Field cap 300, and every ball over it adds +3 damage to the others. GOD SYNERGY', apply: (s) => { s.cap = Math.max(s.cap, 300); s.mergeHp = 3; } },
   { id: 'wildstorm', name: 'Firestorm', needs: [{ any: ['wildfire'] }, { any: ['inferno', 'firewall'] }, { any: ['napalm', 'ember'] }],
     desc: 'Every burning death explodes, explosions are 30% bigger and deal +1 damage.', apply: (s) => { s.burnChance = 1; s.burnRadius *= 1.3; s.burnDmg += 1; } },
   { id: 'ironwall', name: 'Iron Wall', needs: [{ any: ['bulwark'] }, { any: ['thorns', 'icewall'] }],
@@ -481,7 +508,7 @@ export function activeSynergies(itemIds, active) {
   return SYNERGIES.filter((sy) => sy.needs.every((g) => g.any.reduce((n, id) => n + count(id), 0) >= (g.n || 1))).map((sy) => sy.id);
 }
 
-export function computeStats(itemIds, active, cannon) {
+export function computeStats(itemIds, active, cannon, bonus = {}) {
   const s = baseStats();
   if (cannon && CANNON_BY_ID[cannon]) CANNON_BY_ID[cannon].apply(s);
   for (const id of itemIds) ITEM_BY_ID[id].apply(s);
@@ -496,6 +523,15 @@ export function computeStats(itemIds, active, cannon) {
   }
   for (const id of activeSynergies(itemIds, active)) SYN_BY_ID[id].apply(s);
   s.combos = activeCombos(s);
+  // diminishing returns (Isaac-style): damage and fire-rate bonuses add up instead of multiplying, damage follows a
+  // square root, fire rate is soft-capped at 5 shots/s and hard-capped at 9; a split makes at most 1 extra copy
+  // unless an item raises that (mulCap)
+  s.dmgAdd += bonus.dmg || 0; s.rateAdd += bonus.rateMul || 0;
+  s.siege *= Math.sqrt(1 + 2 * Math.max(0, s.dmgAdd));
+  s.fireRate = s.fireRate * (1 + Math.max(0, s.rateAdd)) + (bonus.rate || 0);
+  if (s.fireRate > 5 && !s.noSoftCap) s.fireRate = 5 + (s.fireRate - 5) * 0.5;
+  s.fireRate = Math.min(9, s.fireRate);
+  s.mulBonus = Math.min(s.mulBonus, 1 + s.mulCap);
   s.burnChance = Math.min(1, s.burnChance);
   s.life = Math.max(2, s.life);
   s.fireRate = Math.max(0.6, s.fireRate);
@@ -641,6 +677,30 @@ const G = {
   hotstreak: '<path d="M24 5c3 8 12 12 12 22a12 12 0 0 1-24 0c0-6 4-9 6-13 1 4 3 6 5 6-1-6 0-11 1-15z" fill="#fff"/><path d="M24 26c2 3 5 4 5 8a5 5 0 0 1-10 0c0-3 3-5 5-8z" fill="#FF7A2E"/>',
   adrenaline: '<path d="M4 26h9l4-10 6 20 5-14 3 4h13" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   feverdream: '<circle cx="24" cy="24" r="7" fill="#fff"/><circle cx="24" cy="24" r="13" stroke="#fff" stroke-width="3.5" fill="none" opacity=".8"/><circle cx="24" cy="24" r="19" stroke="#fff" stroke-width="2.5" fill="none" opacity=".5"/>',
+  tungsten: '<rect x="12" y="12" width="24" height="24" rx="5" fill="#fff"/><rect x="18" y="18" width="12" height="12" rx="2" fill="#7C86AE"/>',
+  bankshot: '<path d="M8 40L24 12l16 28" stroke="#fff" stroke-width="5" fill="none" stroke-linejoin="round"/><circle cx="24" cy="12" r="5" fill="#fff"/>',
+  firstblood: '<path d="M24 6c6 10 12 16 12 23a12 12 0 0 1-24 0c0-7 6-13 12-23z" fill="#fff"/>',
+  executioner: '<path d="M10 38l22-22M28 8l12 12-8 8-12-12z" stroke="#fff" stroke-width="5" fill="#fff" stroke-linejoin="round"/>',
+  giantslayer: '<path d="M24 6l5 12 13 1-10 8 4 13-12-7-12 7 4-13-10-8 13-1z" fill="#fff"/>',
+  thickskin: '<path d="M24 6l15 6v10c0 10-7 17-15 20-8-3-15-10-15-20V12z" fill="#fff"/>',
+  scholar: '<path d="M4 18l20-9 20 9-20 9z" fill="#fff"/><path d="M12 22v9c4 4 20 4 24 0v-9" stroke="#fff" stroke-width="4" fill="none"/>',
+  topshelf: '<path d="M24 8l12 14H12z" fill="#fff"/><rect x="10" y="30" width="28" height="6" rx="3" fill="#fff"/>',
+  frontline: '<rect x="6" y="30" width="36" height="6" rx="3" fill="#fff"/><path d="M24 26V8M16 16l8-8 8 8" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/>',
+  piggybank: '<ellipse cx="24" cy="26" rx="16" ry="12" fill="#fff"/><rect x="20" y="10" width="8" height="5" rx="2" fill="#fff"/>',
+  fieldexpander: '<rect x="6" y="10" width="36" height="28" rx="5" stroke="#fff" stroke-width="4" fill="none"/><circle cx="17" cy="24" r="4" fill="#fff"/><circle cx="31" cy="24" r="4" fill="#fff"/><circle cx="24" cy="17" r="3" fill="#fff"/>',
+  fissioncore: '<circle cx="24" cy="24" r="7" fill="#fff"/><circle cx="10" cy="12" r="5" fill="#fff"/><circle cx="38" cy="12" r="5" fill="#fff"/><circle cx="24" cy="42" r="4" fill="#fff"/>',
+  overdrive: '<path d="M8 34a16 16 0 1 1 32 0" stroke="#fff" stroke-width="5" fill="none"/><path d="M24 34l10-12" stroke="#fff" stroke-width="5" stroke-linecap="round"/>',
+  r_plank: '<path d="M6 36l4-20 8 8 6-14 6 14 8-8 4 20z" fill="#fff"/><rect x="6" y="38" width="36" height="5" rx="2" fill="#fff"/>',
+  r_egg: '<path d="M6 36l4-20 8 8 6-14 6 14 8-8 4 20z" fill="#fff"/><rect x="6" y="38" width="36" height="5" rx="2" fill="#fff"/>',
+  r_banner: '<path d="M6 36l4-20 8 8 6-14 6 14 8-8 4 20z" fill="#fff"/><rect x="6" y="38" width="36" height="5" rx="2" fill="#fff"/>',
+  r_furnace: '<path d="M6 36l4-20 8 8 6-14 6 14 8-8 4 20z" fill="#fff"/><rect x="6" y="38" width="36" height="5" rx="2" fill="#fff"/>',
+  r_valve: '<path d="M6 36l4-20 8 8 6-14 6 14 8-8 4 20z" fill="#fff"/><rect x="6" y="38" width="36" height="5" rx="2" fill="#fff"/>',
+  r_lens: '<path d="M6 36l4-20 8 8 6-14 6 14 8-8 4 20z" fill="#fff"/><rect x="6" y="38" width="36" height="5" rx="2" fill="#fff"/>',
+  r_eye: '<path d="M6 36l4-20 8 8 6-14 6 14 8-8 4 20z" fill="#fff"/><rect x="6" y="38" width="36" height="5" rx="2" fill="#fff"/>',
+  r_lantern: '<path d="M6 36l4-20 8 8 6-14 6 14 8-8 4 20z" fill="#fff"/><rect x="6" y="38" width="36" height="5" rx="2" fill="#fff"/>',
+  r_fist: '<path d="M6 36l4-20 8 8 6-14 6 14 8-8 4 20z" fill="#fff"/><rect x="6" y="38" width="36" height="5" rx="2" fill="#fff"/>',
+  r_spring: '<path d="M6 36l4-20 8 8 6-14 6 14 8-8 4 20z" fill="#fff"/><rect x="6" y="38" width="36" height="5" rx="2" fill="#fff"/>',
+  r_jelly: '<path d="M6 36l4-20 8 8 6-14 6 14 8-8 4 20z" fill="#fff"/><rect x="6" y="38" width="36" height="5" rx="2" fill="#fff"/>',
   keenedge: '<path d="M10 38L34 6l4 4-28 32z" fill="#fff"/><path d="M8 40l6-2-4-4z" fill="#fff"/>',
   assassin: '<circle cx="24" cy="24" r="14" stroke="#fff" stroke-width="4" fill="none"/><circle cx="24" cy="24" r="4" fill="#fff"/><path d="M24 4v10M24 34v10M4 24h10M34 24h10" stroke="#fff" stroke-width="4"/>',
   luckyseven: '<path d="M12 10h24l-12 30" stroke="#fff" stroke-width="7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>',
@@ -696,6 +756,7 @@ export function itemColor(item) {
   if (item.id === 'r_split') return '#3D7BFF';
   if (['combokeep', 'hotstreak', 'adrenaline', 'feverdream'].includes(item.id)) return '#FF4FA8';   // combo / Fever
   if (['keenedge', 'assassin', 'luckyseven'].includes(item.id)) return '#E8B020';   // crits
+  if (item.relic) return '#C0392B';   // boss relics
   return item.tags.length ? TAGS[item.tags[0]].color : '#7C86AE';
 }
 

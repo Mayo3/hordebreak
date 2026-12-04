@@ -59,11 +59,11 @@ export const randomSeed = () => (Math.random() * 2 ** 32) >>> 0;
 // ---------------- world ----------------
 export const FLOORS = [
   { name: 'Meadow Outpost', theme: 0, bosses: ['gatekeeper', 'broodmother', 'twins'] },
-  { name: 'Ember Canyon', theme: 1, bosses: ['broodmother', 'warden', 'pyre'] },
-  { name: 'Frost Keep', theme: 2, bosses: ['warden', 'stormidol', 'frostking'] },
-  { name: 'Storm Spire', theme: 3, bosses: ['stormidol', 'colossus', 'shade'] },
-  { name: 'Iron Citadel', theme: 4, bosses: ['colossus', 'warden', 'siege'] },
-  { name: 'The Heart', theme: 5, bosses: ['heart', 'hive'] },
+  { name: 'Ember Canyon', theme: 1, bosses: ['warden', 'pyre', 'broodmother'] },
+  { name: 'Frost Keep', theme: 2, bosses: ['frostking', 'stormidol', 'warden'] },
+  { name: 'Storm Spire', theme: 3, bosses: ['shade', 'colossus', 'stormidol'] },
+  { name: 'Iron Citadel', theme: 4, bosses: ['siege', 'hive', 'colossus'] },
+  { name: 'The Heart', theme: 5, bosses: ['heart'] },
 ];
 // Each floor comes in three versions (the first is the FLOORS entry): another theme and name, so runs do not all
 // look alike. Difficulty, blocks and bosses stay with the floor's number. A run picks one per floor from its seed,
@@ -196,10 +196,10 @@ export const BOSSES = {
   // one move: break the Launcher and it stops summoning rows, break the Ram and it stops slamming.
   gatekeeper: { name: 'Brakk the Gatekeeper', tip: 'Smash the plank plates first: the towers can only be hurt while the plates are down', phases: [
     { enter: ['mplates'] },
-    { at: 0.66, tip: 'Brakk bolts on fresh planks!', enter: ['mplates', 'row', 'bars'], core: { closed: 5 } },
-    { at: 0.33, tip: 'The gate jams half open... Brakk rams harder!', enter: ['mplates', 'row', 'sweeper', 'frenzy'], core: { open: 3, closed: 4 } },
+    { at: 0.66, tip: 'Brakk bolts on fresh planks!', enter: ['mplates', 'row'], core: { closed: 5 } },
+    { at: 0.33, tip: 'The gate jams half open... Brakk rams harder!', enter: ['mplates', 'row'], core: { open: 3, closed: 4 } },
   ], machine: {
-    w: 240, hull: 0.4, hp: 1.35, sway: [0, 35, 60], guard: 'plates',
+    w: 240, hull: 0.4, hp: 1.35, sway: [0, 0, 0], guard: 'plates',
     core: { mode: 'timer', w: 56, mult: 2.2, open: 2.4, closed: 5.5, cover: 'lift' },
     plates: { n: 3, gap: 34, y: FORT_Y + 22, kind: 'gk_plate', hp: 1.6 },
     parts: [{ kind: 'gk_launcher', dx: -92, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'crates', name: 'Launcher', hp: 4.5 },
@@ -209,74 +209,74 @@ export const BOSSES = {
   // hatch into blocks if left alone. Its jaws run its slam and its heal.
   broodmother: { name: 'Mother Skrell', tip: 'Only her eggs hurt her: break them before they hatch. Breaking a jaw (shells open) stops its move', phases: [
     { enter: ['eggs', 'row'] },
-    { at: 0.66, tip: 'The brood stirs: more eggs!', enter: ['eggs', 'row', 'bumpers'], core: { closed: 4.5 } },
-    { at: 0.33, tip: 'Mother Skrell shrieks!', enter: ['eggs', 'row', 'frenzy'], core: { open: 3, closed: 4 } },
+    { at: 0.66, tip: 'The brood stirs: more eggs!', enter: ['eggs', 'row'], core: { closed: 4.5 } },
+    { at: 0.33, tip: 'Mother Skrell shrieks!', enter: ['eggs', 'row'], core: { open: 3, closed: 4 } },
   ], machine: {
-    w: 250, hull: 0.4, hp: 1.5, sway: [0, 40, 60], guard: 'open', hatch: 8, eggKind: 'bm_egg', every: 5.5, eggWorth: 1 / 13, partWorth: 0,
+    w: 250, hull: 0.4, hp: 1.5, sway: [0, 0, 0], guard: 'open', hatch: 8, eggKind: 'bm_egg', every: 5.5, eggWorth: 1 / 13, partWorth: 0,
     core: { mode: 'timer', w: 64, mult: 2.2, open: 2.4, closed: 5.5, cover: 'split' }, art: { slide: 40, coreY: 0.5, glow: '255,160,80', smoke: [-70, 60] },
     parts: [{ kind: 'bm_jaw_l', dx: -70, y: FORT_Y + 30, r: 24, role: 'pod', intent: 'lay', name: 'Left Jaw', hp: 3.5, regrow: 12 },
       { kind: 'bm_jaw_r', dx: 70, y: FORT_Y + 30, r: 24, role: 'pod', intent: 'spit', name: 'Right Jaw', hp: 3.5, regrow: 12 }],
   } },
   // Twin windmill towers on one wagon. Only one door is open at a time and they swap; each twin's banner runs a move.
-  twins: { name: 'Kessa & Vex, the Twin Wardens', tip: 'Break both banners within 6 seconds of each other, or the fallen twin gets back up', phases: [
+  twins: { name: 'Kessa & Vex, the Twin Wardens', tip: 'Break both banners within 9 seconds of each other: a lone fallen banner gets back up', phases: [
     { enter: ['row'] },
-    { at: 0.66, tip: 'The twins swap faster!', enter: ['row', 'bars', 'shield'], core: { swap: 3.2 } },
-    { at: 0.33, tip: 'Vex goes wild!', enter: ['row', 'spinner', 'frenzy'], core: { swap: 2.4 } },
+    { at: 0.66, tip: 'The twins swap faster!', enter: ['row'], core: { swap: 3.2 } },
+    { at: 0.33, tip: 'Vex goes wild!', enter: ['row'], core: { swap: 2.4 } },
   ], machine: {
-    w: 245, hull: 0.3, hp: 1.7, sway: [0, 30, 50], guard: 'pair', every: 5.5,
+    w: 245, hull: 0.3, hp: 1.7, sway: [0, 0, 0], guard: 'pair', every: 5.5,
     core: { mode: 'alternate', dx: 68, w: 42, mult: 1.9, swap: 4, cover: 'split' }, art: { slide: 30, coreY: 0.73, smoke: [-95, 95] },
     parts: [{ kind: 'tw_kessa', dx: -36, y: FORT_Y + 32, r: 22, role: 'pod', intent: 'shieldwall', name: "Kessa's Banner", hp: 3.2 },
       { kind: 'tw_vex', dx: 36, y: FORT_Y + 32, r: 22, role: 'pod', intent: 'volley', name: "Vex's Banner", hp: 3.2 }],
   } },
   // A furnace tank. The furnace doors part when it vents; its spinning blades fight for it and are rebuilt.
   warden: { name: 'Varrok the Warden', tip: 'Shoot into the furnace while it vents: fill its heat gauge and it overheats. Breaking a blade stops its move', phases: [
-    { enter: ['bars'] },
+    { enter: [] },
     { at: 0.66, tip: 'The blades start spinning!', enter: ['spinner', 'row'], core: { closed: 4.8 } },
-    { at: 0.33, tip: 'Varrok overheats!', enter: ['spinner', 'row', 'sweeper', 'frenzy'], core: { open: 3, closed: 4 } },
+    { at: 0.33, tip: 'Varrok overheats!', enter: ['spinner', 'row'], core: { open: 3, closed: 4 } },
   ], machine: {
-    w: 250, hull: 0.4, hp: 1.4, sway: [0, 35, 55], guard: 'open', heat: 0.16, partWorth: 0,
-    core: { mode: 'timer', w: 70, mult: 2.2, open: 3, closed: 5, cover: 'split' }, art: { slide: 32, coreY: 0.64, glow: '255,140,60', smoke: [-80, 80] },
+    w: 250, hull: 0.4, hp: 1.4, sway: [0, 0, 0], guard: 'open', heat: 0.22, partWorth: 0,
+    core: { mode: 'timer', w: 70, mult: 2.2, open: 3.5, closed: 5, cover: 'split' }, art: { slide: 32, coreY: 0.64, glow: '255,140,60', smoke: [-80, 80] },
     parts: [{ kind: 'wd_blade', dx: -105, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'blade', name: 'Left Blade', hp: 3.2, regrow: 14 },
       { kind: 'wd_blade', dx: 105, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'lockdown', name: 'Right Blade', hp: 3.2, regrow: 14 }],
   } },
   // A volcano forge. A basalt crust seals its magma heart while any of its three valves holds; they reseal in time.
   pyre: { name: 'Ignar the Pyre Lord', tip: 'Break all three valves at once: only then does the crust crack and it gets hurt. Mind the marked spots', phases: [
     { enter: ['magmaWall', 'row'] },
-    { at: 0.66, tip: 'The pyre roars!', enter: ['magmaWall', 'row', 'bumpers'] },
-    { at: 0.33, tip: 'Firestorm!', enter: ['magmaWall', 'row', 'shield', 'frenzy'], core: { regrow: 11 } },
+    { at: 0.66, tip: 'The pyre roars!', enter: ['magmaWall', 'row'] },
+    { at: 0.33, tip: 'Firestorm!', enter: ['magmaWall', 'row'], core: { regrow: 11 } },
   ], machine: {
-    w: 245, hull: 0.35, hp: 1.6, sway: [0, 20, 35], guard: 'set', every: 5.5,
+    w: 245, hull: 0.35, hp: 1.6, sway: [0, 0, 0], guard: 'set', every: 5.5,
     core: { mode: 'parts', group: 'valve', w: 64, mult: 2.0, cover: 'fade' }, art: { coreY: 0.2, glow: '255,140,60', smoke: [-50, 50] },
     parts: [-110, 0, 110].map((dx, i) => ({ kind: 'py_valve', dx, y: FORT_Y + (i === 1 ? 40 : 30), r: 22, role: 'valve', name: 'Valve', hp: 3.4, regrow: 10, worth: 0.02 })),
   } },
   // An ice crab. Its ice plates bend shots away; break them all and the frost dome over its heart thaws, until they refreeze.
   frostking: { name: 'Rimeclaw the Frost King', tip: 'Its frost turns straight shots: only shots that bounced first (off a wall, pad or tunnel) can hurt it', phases: [
     { enter: ['iceWall'] },
-    { at: 0.66, tip: 'A blizzard howls!', enter: ['iceWall', 'row', 'spinner'] },
-    { at: 0.33, tip: 'Rimeclaw freezes solid!', enter: ['row', 'shield', 'sweeper', 'frenzy'] },
+    { at: 0.66, tip: 'A blizzard howls!', enter: ['iceWall', 'row'] },
+    { at: 0.33, tip: 'Rimeclaw freezes solid!', enter: ['row'] },
   ], machine: {
-    w: 256, hull: 0.35, hp: 1.35, sway: [0, 35, 55], guard: 'bank',
+    w: 256, hull: 0.35, hp: 1.35, sway: [0, 0, 0], guard: 'bank',
     core: { mode: 'parts', group: 'ice', w: 66, mult: 2.3, cover: 'fade' }, art: { coreY: 0.62, glow: '160,230,255', smoke: [-90, 90] },
     parts: [...[-54, -18, 18, 54].map((dx) => ({ kind: 'fk_ice', dx, y: FORT_Y + 22, r: 17, shape: 'square', role: 'ice', name: '', hp: 1.8, regrow: 12, worth: 0 })),
       { kind: 'fk_claw', dx: -118, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'icicles', name: 'Left Claw', hp: 4.5 },
       { kind: 'fk_claw', dx: 118, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'blizzard', name: 'Right Claw', hp: 4.5 }],
   } },
   // A floating totem. Its eye opens only while it discharges; its lightning rods charge it faster while they stand.
-  stormidol: { name: 'The Storm Idol of Zul', tip: 'Break charged blocks while its eye is open: their lightning strikes the idol. Rods make it charge faster', phases: [
+  stormidol: { name: 'The Storm Idol of Zul', tip: 'Shoot its eye while it is open, and break charged blocks then for big hits. Rods make it open more often', phases: [
     { enter: ['charged'] },
     { at: 0.66, tip: 'The idol opens a black hole!', enter: ['charged', 'hole', 'row'], core: { charge: 7 } },
-    { at: 0.33, tip: 'The storm breaks!', enter: ['orbit2', 'row', 'shield', 'frenzy'], core: { charge: 6, open: 3.5 } },
+    { at: 0.33, tip: 'The storm breaks!', enter: ['charged', 'row'], core: { charge: 6, open: 4 } },
   ], machine: {
-    w: 150, hull: 0.35, hp: 1.35, sway: [0, 45, 70], guard: 'open', conduct: 1 / 12, partWorth: 0,
-    core: { mode: 'charge', w: 56, mult: 2.4, charge: 8, open: 3, cover: 'iris' }, art: { coreY: 0.33, glow: '160,180,255', smoke: [-40, 40] },
+    w: 150, hull: 0.35, hp: 1.35, sway: [0, 20, 35], guard: 'open', conduct: 1 / 12, partWorth: 0,
+    core: { mode: 'charge', w: 70, mult: 2.4, charge: 8, open: 4, cover: 'iris' }, art: { coreY: 0.33, glow: '160,180,255', smoke: [-40, 40] },
     parts: [{ kind: 'si_rod', dx: -110, y: FORT_Y + 28, r: 22, role: 'rod', name: 'Rod', hp: 3, regrow: 15, worth: 0.03 },
       { kind: 'si_rod', dx: 110, y: FORT_Y + 28, r: 22, role: 'rod', name: 'Rod', hp: 3, regrow: 15, worth: 0.03 }],
   } },
   // A haunted lantern tower. It jumps between three spots and leaves ghost copies; only the real one can be hurt.
   shade: { name: 'Nyx the Shade', tip: 'Its wisps flicker in and out: hit them while they are solid, and watch where it jumps', phases: [
     { enter: ['shifters'] },
-    { at: 0.66, tip: 'The shadows multiply!', enter: ['shifters', 'hole', 'row'], core: { jump: 4.5 } },
-    { at: 0.33, tip: 'Nyx curses the field!', enter: ['orbit2', 'row', 'frenzy'], core: { jump: 3.6 } },
+    { at: 0.66, tip: 'The shadows multiply!', enter: ['shifters', 'row'], core: { jump: 4.5 } },
+    { at: 0.33, tip: 'Nyx curses the field!', enter: ['row'], core: { jump: 3.6 } },
   ], machine: {
     w: 110, hull: 0.55, hp: 1.05, guard: 'flicker',
     core: { mode: 'decoy', w: 60, mult: 2, spots: [-140, 0, 140], jump: 6, cover: 'fade' }, art: { coreY: 0.45, glow: '200,160,255', smoke: [-20, 20] },
@@ -286,21 +286,21 @@ export const BOSSES = {
   // A stone golem torso. Its chest opens only while both fists are broken - and they grow back.
   colossus: { name: 'Ograth the Colossus', tip: 'Only its own boulders hurt it: hit one enough and it flies back. Breaking a fist (right after a move) stops that move', phases: [
     { enter: ['plates'] },
-    { at: 0.66, tip: 'Ograth pounds the ground!', enter: ['row', 'bars'], core: { regrow: 14 } },
-    { at: 0.33, tip: 'Ograth goes berserk!', enter: ['row', 'spinner', 'sweeper', 'frenzy'] },
+    { at: 0.66, tip: 'Ograth pounds the ground!', enter: ['row'], core: { regrow: 14 } },
+    { at: 0.33, tip: 'Ograth goes berserk!', enter: ['row'] },
   ], machine: {
-    w: 245, hull: 0.35, hp: 1.35, sway: [0, 30, 50], guard: 'react', partWorth: 0, boulderWorth: 1 / 5,
+    w: 245, hull: 0.35, hp: 1.35, sway: [0, 0, 0], guard: 'react', partWorth: 0, boulderWorth: 1 / 5,
     core: { mode: 'parts', group: 'arm', w: 70, mult: 2.4, cover: 'split' }, art: { slide: 36, coreY: 0.55, glow: '120,255,200', smoke: [-90, 90] },
     parts: [{ kind: 'co_fist', dx: -128, y: FORT_Y + 34, r: 30, role: 'arm', intent: 'fistslam', name: 'Left Fist', hp: 4, regrow: 16, worth: 0.04 },
       { kind: 'co_fist', dx: 128, y: FORT_Y + 34, r: 30, role: 'arm', intent: 'stomp', name: 'Right Fist', hp: 4, regrow: 16, worth: 0.04 }],
   } },
   // Clockwork. A gear shield spins in front of its mainspring: only the gap lets hits through.
   siege: { name: 'Gearheart the Siege Engine', tip: 'Only the piston on the side of the gear gap can be hurt', phases: [
-    { enter: ['bars'] },
-    { at: 0.66, tip: 'Armour plates deployed!', enter: ['row', 'spinner'], core: { speed: 1.1 } },
-    { at: 0.33, tip: 'Overdrive!', enter: ['row', 'spinner', 'sweeper', 'frenzy'], core: { speed: 1.4 } },
+    { enter: ['row'] },
+    { at: 0.66, tip: 'Armour plates deployed!', enter: ['row'], core: { speed: 1.1 } },
+    { at: 0.33, tip: 'Overdrive!', enter: ['row'], core: { speed: 1.4 } },
   ], machine: {
-    w: 245, hull: 0.3, hp: 1.35, sway: [0, 25, 40], guard: 'gap',
+    w: 245, hull: 0.3, hp: 1.35, sway: [0, 0, 0], guard: 'gap',
     core: { mode: 'gap', w: 40, mult: 2.4, range: 60, speed: 0.85, cover: 'spin' }, art: { coreY: 0.53, glow: '255,190,90', smoke: [-130, 130], coverFront: true },
     parts: [{ kind: 'sg_piston', dx: -118, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'piston', name: 'Left Piston', hp: 4.5 },
       { kind: 'sg_piston', dx: 118, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'shell', name: 'Right Piston', hp: 4.5 }],
@@ -308,10 +308,10 @@ export const BOSSES = {
   // A living hive mound. Its great eye blinks open now and then; brood sacs feed it rows and healing, and grow back.
   hive: { name: 'Queen Murkla of the Hive', tip: 'Its brood sacs swallow balls: overfill one and it bursts, hurting the Queen', phases: [
     { enter: ['wall', 'regen'] },
-    { at: 0.66, tip: 'The hive hardens its shell!', enter: ['orbit2', 'row', 'regen', 'shield'], core: { closed: 4.2 } },
-    { at: 0.33, tip: 'The Queen rages!', enter: ['wall', 'row', 'regen', 'frenzy'], core: { open: 2.6, closed: 3.6 } },
+    { at: 0.66, tip: 'The hive hardens its shell!', enter: ['row', 'regen'], core: { closed: 4.2 } },
+    { at: 0.33, tip: 'The Queen rages!', enter: ['wall', 'row', 'regen'], core: { open: 2.6, closed: 3.6 } },
   ], machine: {
-    w: 260, hull: 0.4, hp: 0.95, sway: [0, 30, 50], guard: 'swallow', partWorth: 0, overfill: 9, burstWorth: 1 / 8,
+    w: 260, hull: 0.4, hp: 0.95, sway: [0, 0, 0], guard: 'swallow', partWorth: 0, overfill: 9, burstWorth: 1 / 8,
     core: { mode: 'timer', w: 64, mult: 2.4, open: 2.4, closed: 4.5, cover: 'iris' }, art: { coreY: 0.6, glow: '255,200,80', smoke: [-80, 80] },
     parts: [{ kind: 'hv_sac', dx: -112, y: FORT_Y + 30, r: 24, role: 'pod', intent: 'swarm', name: 'Brood Sac', hp: 4, regrow: 14 },
       { kind: 'hv_sac', dx: 112, y: FORT_Y + 30, r: 24, role: 'pod', intent: 'honey', name: 'Brood Sac', hp: 4, regrow: 14 }],
@@ -319,10 +319,10 @@ export const BOSSES = {
   // The last machine: a vast heart in an iron cage. It can be hurt only on the beat, which quickens as it weakens.
   heart: { name: 'The Heart of the Horde', tip: 'The pumps can only be hurt on the beat', phases: [
     { enter: ['orbit', 'plates'] },
-    { at: 0.66, tip: 'The Heart beats faster!', enter: ['orbit2', 'row', 'spinner'], core: { period: 2.0, window: 0.65 } },
-    { at: 0.33, tip: 'The Heart bleeds!', enter: ['orbit2', 'row', 'hole', 'regen', 'shield', 'sweeper', 'frenzy'], core: { period: 1.6, window: 0.6 } },
+    { at: 0.66, tip: 'The Heart beats faster!', enter: ['orbit2', 'row'], core: { period: 2.0, window: 0.65 } },
+    { at: 0.33, tip: 'The Heart bleeds!', enter: ['orbit2', 'row', 'regen'], core: { period: 1.6, window: 0.6 } },
   ], machine: {
-    w: 230, hull: 0.4, hp: 1.0, sway: [0, 25, 45], guard: 'open',
+    w: 230, hull: 0.4, hp: 1.0, sway: [0, 0, 0], guard: 'open',
     core: { mode: 'pulse', w: 100, mult: 2.4, period: 2.4, window: 0.8, cover: 'fade' }, art: { coreY: 0.55, glow: '255,90,110', smoke: [-110, 110] },
     parts: [{ kind: 'ht_pump', dx: -125, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'heal', name: 'Pump', hp: 5, regrow: 20 },
       { kind: 'ht_pump', dx: 125, y: FORT_Y + 30, r: 26, role: 'pod', intent: 'summon', name: 'Pump', hp: 5, regrow: 20 }],
@@ -350,9 +350,9 @@ export const LEVEL_UPS = {
   split: { name: 'Fission', desc: '+5% chance for balls to split', color: '#4D8BFF', give: (run) => { run.bonus.split = (run.bonus.split || 0) + 0.05; } },
   fever: { name: 'Hot Blood', desc: 'Fever fills 15% faster', color: '#FF4FA8', give: (run) => { run.bonus.fever = (run.bonus.fever || 0) + 0.15; } },
   heal:  { name: 'Patch Up', desc: 'Heal 15 health', color: '#5CFF9D', give: (run) => { run.coreHp = Math.min(run.coreMax, run.coreHp + 15); } },
-  coins: { name: 'Windfall', desc: '+12 coins', color: '#FFD84D', give: (run) => { run.coins += 12; } },
+  coins: { name: 'Windfall', desc: '+8 coins', color: '#FFD84D', give: (run) => { run.coins += 8; } },
 };
-export const lvlNeed = (lvl) => Math.round(13 * Math.pow(1.22, lvl));
+export const lvlNeed = (lvl) => Math.round(28 * Math.pow(1.32, lvl));
 export function levelUpOptions(run, R = Math.random) {
   const keys = Object.keys(LEVEL_UPS).filter((k) => k !== 'heal' || run.coreHp < run.coreMax);
   return keys.sort(() => R() - 0.5).slice(0, 3);
@@ -362,18 +362,15 @@ function gainXp(st, e) {
   if (st.puzzle || st.demo || e.part || e.egg) return;
   const run = st.run;
   run.lvl = run.lvl || 0;
-  run.lvlXp = (run.lvlXp || 0) + (e.maxHp >= blockBaseHp(st.def) * 1.5 ? 3 : 1);
+  run.lvlXp = (run.lvlXp || 0) + (e.maxHp >= blockBaseHp(st.def) * 1.5 ? 3 : 1) * (1 + (run.stats.xpBoost || 0));
   if (run.lvlXp >= lvlNeed(run.lvl)) { run.lvlXp -= lvlNeed(run.lvl); run.lvl++; ev(st, { t: 'levelUp', lvl: run.lvl }); }
 }
 
 // item stats + permanent run bonuses (shards)
 export function recalc(run) {
-  const s = computeStats(run.items, run.active, run.cannon);
   const b = run.bonus || {};
-  s.siege *= 1 + (b.dmg || 0);
-  s.fireRate += b.rate || 0;
+  const s = computeStats(run.items, run.active, run.cannon, b);   // (damage / fire-rate bonuses and their caps are in there)
   s.speed *= 1 + (b.spd || 0);
-  s.fireRate *= 1 + (b.rateMul || 0);
   s.splitChance += b.split || 0;
   s.feverGain = (s.feverGain || 0) + (b.fever || 0);
   s.timeBonus += 2 * (run.timeCrystals || 0);
@@ -471,7 +468,7 @@ function blockCells(name, L) {
 export const HP_GROWTH = 2;
 // Ascension (unlocked by winning; picked before a run): each level adds one rule on top of the ones before.
 export const ASCENSION = [
-  'Blocks +15% health', 'Blocks creep 10% faster', 'Bosses +20% health', 'Shop prices +25%', 'Twice as many elite doors',
+  'Blocks +15% health', 'Blocks creep 10% faster', 'Bosses fight in their Extreme form', 'Shop prices +25%', 'Twice as many elite doors',
   'Start with 20 less max health', 'Blocks +15% more health', 'Bosses act 15% more often', 'Fewer shops and treasure rooms', 'The Fever bar needs 25% more hits',
 ];
 export const ascOn = (x, n) => ((x && x.asc) || 0) >= n;   // x: a run or a room def
@@ -505,7 +502,7 @@ export function refreshLife(run, fill = true) {
   run.coreMax = max; run.coreHp = Math.min(run.coreHp, max); run.lifeScale = sc;
 }
 // damage to your health from something with block-sized numbers (n): in floor-1 terms, so 100 health lasts as long on every floor
-export const dmgOf = (run, n) => Math.max(1, Math.round(n / (run.lifeScale || 1)));
+export const dmgOf = (run, n) => Math.max(1, Math.round((n / (run.lifeScale || 1)) * ((run.stats && run.stats.hurtMul) || 1)));
 export const heartOf = (run) => Math.max(1, Math.round(run.coreMax * 0.2));   // what one old heart is worth now
 export const lowLife = (run) => run.coreHp <= run.coreMax * 0.2;
 export function healLife(run, frac = 0.2) { run.coreHp = Math.min(run.coreMax, run.coreHp + Math.max(1, Math.round(run.coreMax * frac))); }
@@ -645,7 +642,11 @@ function createRun(seed, opts) {
   const floorsMax = Math.min(FLOORS.length, opts.floorsMax || 3);
   return {
     seed, rand: makeRng(seed), floor: 0, room: 0, floorsMax, pool, floorPick: pickFloors(seed),
-    bossOrder: FLOORS.map((f) => f.bosses[Math.floor(bossR() * f.bosses.length)]),
+    bossOrder: FLOORS.map((f) => {
+      const seen = opts.bossSeen || {}, least = Math.min(...f.bosses.map((b) => seen[b] || 0));
+      const pool = f.bosses.filter((b) => (seen[b] || 0) === least);
+      return pool[Math.floor(bossR() * pool.length)];
+    }),
     curses: [], side: 0,
     coreHp: LIFE_BASE, coreMax: LIFE_BASE, lifeMax0: LIFE_BASE, lifeScale: 1, coins: 0, coinFrac: 0,
     items: [], board: [null, null, null, null, null, null, null, null, null],
@@ -757,7 +758,7 @@ export function draftOptions(run, kind, n = 3) {
   const owned = tagCounts(run.items);
   const picks = [];
   for (let k = 0; k < n; k++) {
-    let cands = ITEMS.filter((i) => run.pool.includes(i.id) && (i.rune || !run.items.includes(i.id)) && i.id !== run.active && !picks.includes(i) && (kind !== 'rune' || i.rune)
+    let cands = ITEMS.filter((i) => !i.relic && run.pool.includes(i.id) && (i.rune || !run.items.includes(i.id)) && i.id !== run.active && !picks.includes(i) && (kind !== 'rune' || i.rune)
       // at most one ability per choice; the start choice is 1 ability + 2 items
       && !i.active && itemAllowed(i, run.stats) && wardUseful(i, run));
     if (!cands.length) break;
@@ -776,6 +777,8 @@ export function draftOptions(run, kind, n = 3) {
     picks.push(byR[Math.floor(R() * byR.length)]);
   }
   for (let i = picks.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [picks[i], picks[j]] = [picks[j], picks[i]]; }
+  // a boss always offers its own relic as one of the choices
+  if (kind === 'boss' && run.relicFor) { const r = ITEMS.find((it) => it.relic === run.relicFor && !run.items.includes(it.id)); if (r) picks[0] = r; }
   return picks.map((i) => i.id);
 }
 
@@ -792,9 +795,9 @@ export function shopStock(run, n = 3) {
 }
 export function roomCoins(floor, type) {
   if (type === 'puzzle') return 4 + floor;
-  return type === 'boss' ? 10 + 2 * floor : type === 'elite' ? 14 + 4 * floor : 2 + Math.floor(floor / 2);
+  return type === 'boss' ? 10 + 2 * floor : type === 'elite' ? 12 + 3 * floor : 1 + Math.floor(floor / 2);
 }
-export const rewardCoins = (floor) => 4 + 2 * floor;
+export const rewardCoins = (floor) => 3 + floor;
 export function roomReward(run) { return roomCoins(run.floor, roomDef(run).type); }
 // How dangerous a door's room is, 1-4 (shown as pips on the map): later rooms, elites, their twists and curses add up.
 export function doorDanger(run, d) {
@@ -822,7 +825,7 @@ export function doorPayout(run, d) {
 // Shop prices rise with each floor; Coupon discounts everything.
 export function shopPrice(run, what) {
   const base = what === 'heal' ? 25 + 10 * (run.healBought || 0) : what === 'reroll' ? 10 + 5 * run.shopRerolls
-    : what === 'container' ? 40 : what === 'vital' ? 45 : what === 'key' ? 25 : 60;
+    : what === 'container' ? 40 : what === 'vital' ? 55 : what === 'key' ? 30 : 80;
   return Math.round(base * (1 + 0.22 * run.floor) * run.stats.discount * (ascOn(run, 4) ? 1.25 : 1));
 }
 
@@ -1981,7 +1984,7 @@ export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
   const mult = def.type === 'boss' ? (def.floor === 0 ? 0.9 : def.floor === 1 ? 0.75 : 0.85) : def.type === 'elite' ? 0.75 : 1;
-  const fortHp = Math.round(def.type === 'boss' ? (ascOn(def, 3) ? 1.2 : 1) * 1.3 * 42 * (def.floor ? 1.3 : 1.12) * Math.pow(1.85, def.floor) : 68 * Math.pow(d, 2.05) * mult);
+  const fortHp = Math.round(def.type === 'boss' ? 1.3 * 42 * (def.floor ? 1.3 : 1.12) * Math.pow(1.85, def.floor) : 68 * Math.pow(d, 2.05) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -2901,7 +2904,7 @@ function creep(st, dt) {
     // cleared the whole field before the next row: a bonus, and the next row comes in straight away
     st.fieldClears = (st.fieldClears || 0) + 1; st.run.fieldClears = (st.run.fieldClears || 0) + 1;
     if (s.aftershock && s.quakeEvery) st.pendingQuake = true;   // the next row gets shaken as it lands
-    const n = gainCoins(st.run, (5 + 2 * st.def.floor) * s.coinMult);
+    const n = gainCoins(st.run, (3 + st.def.floor) * s.coinMult);
     st.coins += n;
     ev(st, { t: 'fieldClear', n, k: st.fieldClears });
     st.rowAcc = 0; spawnRow(st);
@@ -2931,7 +2934,7 @@ function advanceBlocks(st, dy) {
   if (!breached) return;
   st.enemies = st.enemies.filter((e) => !e.dead);
   run.coreHp -= lost; run.floorLeaks++; st.hurtTurns++; st.dmgTaken += lost;
-  ev(st, { t: 'heartLost', n: lost });
+  st.flawless = false; ev(st, { t: 'heartLost', n: lost });
   if (run.coreHp <= 0 && s.secondWind && !run.secondWindUsed) { run.secondWindUsed = true; run.coreHp = heartOf(run); ev(st, { t: 'secondwind' }); }
 }
 
@@ -2989,7 +2992,19 @@ const BOSS_INTENTS = {
   hive: ['swarm', 'honey', 'summon', 'swarm'],
   heart: ['pulse', 'mimic', 'summon', 'mimic'],
 };
-const SUMMON_KIND = { pyre: 'magma', frostking: 'ice', stormidol: 'charged', shade: 'shift', broodmother: 'splitter', colossus: 'armor', warden: 'armor', siege: 'armor', hive: 'regrow', heart: 'absorber' };
+// each boss sends its own rows: its block kind, in its own formation
+const SUMMON_FORM = { gatekeeper: 'wall', broodmother: 'v', twins: 'split', warden: 'line', pyre: 'scatter', frostking: 'line', stormidol: 'cols', shade: 'scatter', colossus: 'heavy', siege: 'wall', hive: 'comb', heart: 'ring' };
+function formationCols(st, form, n) {
+  const R = st.R, all = [...Array(BCOLS).keys()];
+  if (form === 'wall') { const a = Math.floor(R() * (BCOLS - n + 1)); return all.slice(a, a + n); }
+  if (form === 'split') { const h = Math.ceil(n / 2); return [...all.slice(0, h), ...all.slice(BCOLS - (n - h))]; }
+  if (form === 'v') { const c = 4, out = [c]; for (let k = 1; out.length < n; k++) { out.push(c - k, c + k); } return out.filter((x) => x >= 0 && x < BCOLS).slice(0, n); }
+  if (form === 'cols') return all.filter((c) => c % 2 === 0).slice(0, n);
+  if (form === 'comb') return all.filter((c) => c % 2 === (st.combFlip = !st.combFlip) % 2 || c % 2 === 1).slice(0, n);
+  if (form === 'ring') return [0, 1, 7, 8, 2, 6, 3, 5].slice(0, n);
+  return all.sort(() => R() - 0.5).slice(0, n);
+}
+const SUMMON_KIND = { gatekeeper: 'stone', twins: 'stone', pyre: 'magma', frostking: 'ice', stormidol: 'charged', shade: 'shift', broodmother: 'splitter', colossus: 'armor', warden: 'armor', siege: 'armor', hive: 'regrow', heart: 'absorber' };
 // moves a boss only starts using in later phases
 const PHASE_INTENTS = { twins: [[], ['crossfire'], ['crossfire', 'crossfire']], gatekeeper: [[], [], ['spears']] };
 export function pickIntent(st) {
@@ -3005,16 +3020,13 @@ function doIntent(st, k) {
   if (st.machine) { st.machine.act[k] = 1; st.machine.vulnUntil = st.t + 4.5; }   // the pod that runs this move kicks (and a reacting boss opens up)
   const hp = blockBaseHp(st.def) * (0.75 + 0.15 * st.phase);
   if (k === 'summon') {
-    const n = 4 + st.phase + Math.min(2, Math.floor(f / 2));
-    const cols = [...Array(BCOLS).keys()].sort(() => R() - 0.5);
-    let made = 0;
-    for (const c of cols) {
-      if (made >= n) break;
+    const form = SUMMON_FORM[st.def.boss], heavy = form === 'heavy';
+    const n = Math.max(3, 4 + st.phase + Math.min(2, Math.floor(f / 2)) - (heavy ? 2 : 0));
+    const want = SUMMON_KIND[st.def.boss], kind = want && BLOCKS[want] && BLOCKS[want].floor <= f + 1 ? want : 'stone';   // (its own kind once that kind is unlocked)
+    for (const c of formationCols(st, form, n)) {
       const x = BX0 + c * BCELL, y = BY0;
       if (st.enemies.some((e) => !e.dead && Math.hypot(e.x - x, e.y - y) < 42)) continue;
-      const kind = SUMMON_KIND[st.def.boss] && BLOCKS[SUMMON_KIND[st.def.boss]].floor <= f + 1 && R() < 0.5 ? SUMMON_KIND[st.def.boss] : 'stone';
-      mkBlock(st, kind, x, y, hp * BLOCKS[kind].hpMul);
-      made++;
+      mkBlock(st, kind, x, y, hp * BLOCKS[kind].hpMul * (heavy ? 1.7 : 1));
     }
   } else if (k === 'barrage') {
     // lobs a few blocks deep into the field, well below the top rows
@@ -3068,10 +3080,10 @@ function freeCell(st, R, rows = [2, 5]) {
 }
 function hurtByBolt(st, n, x, y) {
   const run = st.run;
-  n = dmgOf(run, n);
+  n = dmgOf(run, n); st.flawless = false;
   run.coreHp -= n; st.dmgTaken += n; st.hurtTurns++;
   st.stunUntil = Math.max(st.stunUntil, st.t + 0.45);
-  ev(st, { t: 'boltHit', x, y, n }); ev(st, { t: 'heartLost', n });
+  ev(st, { t: 'boltHit', x, y, n }); st.flawless = false; ev(st, { t: 'heartLost', n });
   if (run.coreHp <= 0 && run.stats.secondWind && !run.secondWindUsed) { run.secondWindUsed = true; run.coreHp = heartOf(run); ev(st, { t: 'secondwind' }); }
 }
 function updateBolts(st, dt) {
@@ -3092,7 +3104,7 @@ function updateBolts(st, dt) {
       b.x += b.vx * dt; b.y += b.vy * dt;
       if (b.y <= FORT_Y + 20) {
         b.dead = true; const M = st.machine, lost = st.fort.maxHp * ((M && M.def.boulderWorth) || 0.1);
-        if (!M || M.trans <= 0) { st.fort.hp -= lost; st.fort.flash = 1; st.fort.shake = 1; st.bossDmg = (st.bossDmg || 0) + lost; }
+        if (!M || M.trans <= 0) { st.fort.hp -= capLoss(st, lost, true); st.fort.flash = 1; st.fort.shake = 1; st.bossDmg = (st.bossDmg || 0) + lost; }
         ev(st, { t: 'boulderHit', x: b.x, y: FORT_Y, n: Math.round(lost) });
       }
       continue;
@@ -3104,6 +3116,11 @@ function updateBolts(st, dt) {
     if (b.y >= CANNON_Y - 26) {
       b.dead = true;
       if (Math.abs(b.x - CANNON_X) < 50) hurtByBolt(st, b.dmg, b.x, b.y); else ev(st, { t: 'boltMiss', x: b.x, y: b.y, kind: b.kind });
+      if (b.kind === 'boulder') {   // a boulder you did not send back stays on the field as an armoured block
+        st.secretFail = true;
+        const x = clamp(Math.round((b.x - BX0) / BCELL) * BCELL + BX0, BX0, BX0 + (BCOLS - 1) * BCELL);
+        if (!st.enemies.some((e) => !e.dead && Math.hypot(e.x - x, e.y - 520) < 44)) { const a = mkBlock(st, 'armor', x, 520, blockBaseHp(st.def) * 1.5); a.dropT = st.t; st.blocksTotal = (st.blocksTotal || 0) + 1; }
+      }
     }
   }
   if (st.bolts.some((b) => b.dead)) st.bolts = st.bolts.filter((b) => !b.dead);
@@ -3143,7 +3160,7 @@ const ZONE_FIRE = {
       if (e.y + e.r >= DANGER_Y) { e.dead = true; const n = dmgOf(run, e.hp); lost += n; ev(st, { t: 'breach', x: e.x, y: e.y, n }); }
     }
     for (const u of st.players) if (!u.dead && !u.champ && Math.abs(u.x - z.x) < z.w / 2 && u.y < DANGER_Y) { u.dead = true; st.pDeaths.push([u, 'silent']); }
-    if (lost) { st.enemies = st.enemies.filter((e) => !e.dead); run.coreHp -= lost; st.dmgTaken += lost; st.hurtTurns++; ev(st, { t: 'heartLost', n: lost }); }
+    if (lost) { st.enemies = st.enemies.filter((e) => !e.dead); run.coreHp -= lost; st.dmgTaken += lost; st.hurtTurns++; st.flawless = false; ev(st, { t: 'heartLost', n: lost }); }
     ev(st, { t: 'ramHit', x: z.x });
   },
   // Kessa's shield wall: a barrier across one half of the field for a while
@@ -3204,6 +3221,11 @@ const MOVES_3 = {
   },
   darkness(st) { st.darkUntil = st.t + 5 + st.phase; ev(st, { t: 'darkness' }); },
   boulder(st) {
+    if (st.phase >= 2) {   // one huge boulder that needs many balls
+      const f = st.fort, left = st.R() < 0.5, x = f.x + (left ? -110 : 110), hp = boltHp(st, 2.2 + 0.6 * st.phase) * 2.5;
+      st.bolts.push({ x, y: FORT_Y + 50, vx: (left ? 1 : -1) * 45, vy: 44, r: 40, hp, maxHp: hp, dmg: boltDmg(st, 2.4), kind: 'boulder', huge: true, born: st.t, delay: 0 });
+      return;
+    }
     if (st.phase >= 1 && !st.twoBoulders) { st.twoBoulders = true; SIGNATURE_MOVES.boulder(st); st.twoBoulders = false; }
     const f = st.fort, left = st.twoBoulders ? false : st.R() < 0.5, x = f.x + (left ? -128 : 128), hp = boltHp(st, 2.2 + 0.6 * st.phase);
     st.bolts.push({ x, y: FORT_Y + 50, vx: (left ? 1 : -1) * 60, vy: 52 + 8 * st.phase, r: 27, hp, maxHp: hp, dmg: boltDmg(st, 1.6), kind: 'boulder', born: st.t, delay: 0 });
@@ -3283,10 +3305,11 @@ const MOVES_2 = {
     st.zones.push({ kind: 'icicles', xs: [...Array(n)].map((_, i) => CANNON_X + (i - (n - 1) / 2) * 46), t: 0.9, warn: 0.9 });
   },
   lightning(st) {
-    const n = 2 + st.phase, xs = [];
+    const rods = st.enemies.filter((e) => e.part === 'rod' && !e.dead).length;
+    const n = Math.min(4, 2 + st.phase + rods), xs = [];   // (at most 4: columns must be 60 apart, only ~5 fit)
     // one column always over the cannon on later phases
     if (st.phase >= 1) xs.push(CANNON_X);
-    while (xs.length < n) { const x = BX0 + Math.floor(st.R() * BCOLS) * BCELL; if (!xs.some((q) => Math.abs(q - x) < 60)) xs.push(x); }
+    for (let guard = 0; xs.length < n && guard < 60; guard++) { const x = BX0 + Math.floor(st.R() * BCOLS) * BCELL; if (!xs.some((q) => Math.abs(q - x) < 60)) xs.push(x); }
     st.zones.push({ kind: 'lightning', xs, w: 46, t: 1.3, warn: 1.3 });
   },
   conductors(st) {
@@ -3312,8 +3335,8 @@ const SIGNATURE_MOVES = {
     st.zones.push({ kind: 'ram', x: best, y: (FORT_Y + DANGER_Y) / 2, w: BCELL, h: DANGER_Y - FORT_Y, t: 1.4, warn: 1.4 });
   },
   lay(st) {
-    const hp = blockBaseHp(st.def) * (0.75 + 0.15 * st.phase) * 0.7, spd = 0.6 * (st.R() < 0.5 ? 1 : -1);
-    for (let i = 0; i < 3; i++) mkBlock(st, BOSSES[st.def.boss].machine.eggKind || 'stone', st.fort.x, 300, hp, { egg: true, shape: 'circle', r: 15, orbit: { ang: st.R() * 6.28, spd, rx: 165, ry: 60, cy: 290 } });
+    const hp = blockBaseHp(st.def) * (0.75 + 0.15 * st.phase) * 0.7, spd = 0.6 * (st.phase >= 1 ? -1 : 1) * (st.phase >= 1 ? 1.4 : 1);   // later: a second orbit, the other way and faster
+    for (let i = 0; i < 3; i++) mkBlock(st, BOSSES[st.def.boss].machine.eggKind || 'stone', st.fort.x, 300, hp, { egg: true, shape: 'circle', r: 15, orbit: { ang: st.R() * 6.28, spd, rx: st.phase >= 1 ? 120 : 165, ry: st.phase >= 1 ? 45 : 60, cy: 290 } });
     ev(st, { t: 'lay', x: st.fort.x });
   },
   spit(st) {
@@ -3339,13 +3362,32 @@ const SIGNATURE_MOVES = {
 
 Object.assign(SIGNATURE_MOVES, MOVES_2, MOVES_3);
 
+// each boss's enrage is a move that adds pressure, never one that shuts your shots down (no lava river, lockdown, darkness)
+const BOSS_ENRAGE = { gatekeeper: 'ram', broodmother: 'lay', twins: 'volley', warden: 'blade', pyre: 'eruption', frostking: 'icicles',
+  stormidol: 'lightning', shade: 'summon', colossus: 'boulder', siege: 'shell', hive: 'swarm', heart: 'pulse' };
 function bossTurn(st) {
   st.bossGuard = 1;
   if (st.intent) doIntent(st, st.intent);
   pickIntent(st);
-  // a long fight turns into a race: the boss starts slamming every move
-  if (st.t > 90) st.intent = 'slam';
-  st.intentT = Math.max(3, (ascOn(st.def, 8) ? 0.85 : 1) * 0.85 * ((st.machine && st.machine.def.every) || INTENT_EVERY) - (st.def.floor ? 1.3 : 1) * st.phase);   // (0.85: bosses act more often)
+  // a long fight turns into a race: from 100 s every other move is the boss's own enrage move (warned at 85 s)
+  if (st.t > 85 && !st.enrageWarned) { st.enrageWarned = true; ev(st, { t: 'enrageWarn', name: BOSSES[st.def.boss].name }); }
+  if (st.t > 100) { st.enrageN = (st.enrageN || 0) + 1; if (st.enrageN % 2) st.intent = BOSS_ENRAGE[st.def.boss] || 'slam'; if (!st.enraged) { st.enraged = true; ev(st, { t: 'enrage', name: BOSSES[st.def.boss].name }); } }   // every other move
+  st.intentT = (st.t < (st.twinRage || 0) ? 0.7 : 1) * (st.champion ? 0.8 : 1) * (st.enraged ? 0.85 : 1) * Math.max(3, (ascOn(st.def, 8) ? 0.85 : 1) * 0.85 * ((st.machine && st.machine.def.every) || INTENT_EVERY) - (st.def.floor ? 1.3 : 1) * st.phase);   // (0.85: bosses act more often)
+}
+
+// Boss damage cap (Enter the Gungeon / Dead Cells): a machine loses at most 10% of its health per 3 s, so strong builds
+// still see every move; hitting the cap shows STAGGERED. (Replaces the old hidden part-health scaling.)
+// Big designed hits (a Warden overheat, a returned boulder, a burst sac) always land in full; they still fill the cap.
+function capLoss(st, lost, big = false) {
+  if (!st.machine || lost <= 0) return lost;
+  const M = st.machine, f = st.fort, cap = f.maxHp * 0.1;
+  if (!(st.t < (M.capEnd || 0))) { M.capEnd = st.t + 3; M.capLost = 0; }
+  if (big || lost >= f.maxHp * 0.08) { M.capLost += lost; return lost; }   // a kill-rule hit (set, pair, overheat...) is never cut
+  const take = Math.max(0, Math.min(lost, cap - M.capLost));
+  M.capLost += take;
+  if (take < lost && !M.capShown) { M.capShown = M.capEnd; ev(st, { t: 'staggered', x: f.x }); }
+  if (st.t >= (M.capShown || 0)) M.capShown = 0;
+  return take;
 }
 
 // ---------------- boss machines ----------------
@@ -3378,10 +3420,17 @@ function setupMachine(st) {
   // the boss's health goes down only when its numbered parts break: clearing every part about 1.7 times kills it
   const units = (m.parts || []).reduce((a, p) => a + (p.hp || 3), 0) + (m.plates ? m.plates.n * (m.plates.hp || 1.4) : 0);
   st.machine.share = 1 / (1.7 * Math.max(1, units));
+  // Champion (after your first win, 1 boss in 5): tougher parts, faster moves, a bigger reward
+  st.champion = !!st.run.champOk && st.R() < 0.2;
+  if (st.champion) for (const e of st.enemies) if (e.part) { e.hp *= 1.3; e.maxHp *= 1.3; }
+  // Ascension 3: the Extreme form starts in its second phase
+  st.extremeStart = ascOn(st.def, 3);
+  st.flawless = true; st.secretFail = false;
 }
 // boss parts are the only way to hurt a machine, so they are softer than their size suggests
 const PART_HP = 0.5;
-const partHp = (st) => PART_HP / (1 + 0.16 * st.def.floor);   // later floors: more ways to miss, so softer parts
+// boss parts: a little softer on later floors (more ways to miss), and tougher the more level-ups you have (up to +60%)
+const partHp = (st) => (PART_HP / (1 + 0.06 * st.def.floor)) * (st.champion ? 1.3 : 1);   // (Champion bosses: tougher parts)
 function addPart(st, p) {
   const hp = blockBaseHp(st.def) * (p.hp || 3) * partHp(st);
   const e = mkBlock(st, p.kind, st.fort.x + p.dx, p.y, hp, { shape: p.shape || 'circle', rot: p.rot || 0, r: p.r || 24, fixed: true, part: p.role || 'pod', dx: p.dx, y0: p.y, intent: p.intent, podName: p.name, spec: p });
@@ -3411,12 +3460,17 @@ export function partOpen(st, e) {
   if (!M || !e.part) return true;
   if (M.trans > 0) return false;
   const rule = M.def.guard, alive = (role) => st.enemies.some((o) => o.part === role && !o.dead);
+  if (M.borrow === 'bank' && st.hitBall && !((st.hitBall.bounces || 0) > 0)) return false;   // the Heart borrowed the Frost King's rule
   if (rule === 'plates') return e.part === 'plate' || !alive('plate');
   if (rule === 'open') return M.openK > 0.6 || M.exposed;
   if (rule === 'side') return (e.dx < 0 ? 0 : 1) === M.alt && M.openK > 0.6;
   if (rule === 'pair' || rule === 'swallow') return true;
-  if (rule === 'bank') return !st.hitBall || (st.hitBall.bounces || 0) > 0 || !!st.hitBall.tunneled;
-  if (rule === 'gap') return Math.abs(M.gapX) > 12 && Math.sign(M.gapX) === Math.sign(e.dx);
+  if (rule === 'bank') {   // P1 any bounce or tunnel, P2 a real bounce (no tunnels), P3 two bounces
+    const u = st.hitBall; if (!u) return true;
+    const b = u.bounces || 0;
+    return st.phase >= 2 ? b >= 2 : st.phase >= 1 ? b >= 1 : b > 0 || !!u.tunneled;
+  }
+  if (rule === 'gap') return Math.abs(M.gapX) > 12 && (st.phase >= 2 || Math.sign(M.gapX) === Math.sign(e.dx));
   if (rule === 'shell') return e.part === 'ice' || !alive('ice');
   if (rule === 'flicker') return Math.sin(st.t * 2.2 + e.dx * 0.05) > -0.15;
   if (rule === 'react') return st.t < (M.vulnUntil || 0);
@@ -3427,7 +3481,7 @@ function machineHit(st, x) {
   const M = st.machine, f = st.fort, c = M.core;
   if (M.trans > 0) return 0;
   let cx = f.x + (c.dx || 0), open = M.exposed || M.openK > 0.6;
-  if (c.mode === 'gap') { cx = f.x + M.gapX; open = true; }
+  if (c.mode === 'gap') { cx = f.x + M.gapX; open = true; if (st.phase >= 2 && Math.abs(x - (f.x - M.gapX)) < c.w / 2) cx = f.x - M.gapX; }   // phase 3: a second gap, mirrored
   if (c.mode === 'alternate') {
     const near = Math.abs(x - (f.x - c.dx)) < Math.abs(x - (f.x + c.dx)) ? 0 : 1;
     cx = f.x + (near ? c.dx : -c.dx); open = near === M.alt && M.openK > 0.6;
@@ -3439,8 +3493,43 @@ function machineHit(st, x) {
   }
   return M.hull;
 }
+// boss-specific behaviour that is not a move: Pyre's rotating valves, Hive's leaking sacs and the Queen moving fill,
+// Siege's second gap (see machineHit / partOpen)
+const BOSS_LIVE = {
+  pyre(st, dt) {
+    if (st.phase < 2) return;
+    st.rotT = (st.rotT || 0) + dt;
+    if (st.rotT < 3.2) return;
+    st.rotT = 0;
+    const slots = [-110, 0, 110];
+    for (const e of st.enemies) if (e.part === 'valve' && !e.dead) { e.dx = slots[(slots.indexOf(e.dx) + 1) % 3]; e.flash = 1; }
+    for (const k in st.machine.regrow) { const r = st.machine.regrow[k]; if (r.spec) r.spec = { ...r.spec }; }
+    ev(st, { t: 'rotate', x: st.fort.x });
+  },
+  hive(st, dt) {
+    const sacs = st.enemies.filter((e) => e.part === 'pod' && !e.dead);
+    for (const e of sacs) e.fill = Math.max(0, (e.fill || 0) - dt * 0.35);   // sacs leak: focus beats spreading
+    if (st.phase >= 2 && sacs.length === 2) {
+      st.moveT = (st.moveT || 0) + dt;
+      if (st.moveT > 4) { st.moveT = 0; const [a, b] = sacs[0].fill >= sacs[1].fill ? sacs : [sacs[1], sacs[0]]; const m = Math.min(3, b.fill); b.fill -= m; a.fill += m; ev(st, { t: 'absorbed', x: a.x, y: a.y }); }
+    }
+  },
+};
+const BOSS_PHASE = {
+  gatekeeper(st, idx) {   // the towers swap jobs
+    if (idx < 2) return;
+    for (const e of st.enemies) if (e.part === 'pod' && !e.dead) e.intent = e.intent === 'ram' ? 'crates' : e.intent === 'crates' ? 'ram' : e.intent;
+  },
+  heart(st, idx) {   // the final boss borrows the rules of bosses beaten this run
+    const beaten = st.run.bossIds || [];
+    if (idx === 1 && beaten.includes('frostking')) st.machine.borrow = 'bank';
+    if (idx === 2 && beaten.includes('twins')) st.machine.def = { ...st.machine.def, guard: 'pair' };
+    ev(st, { t: 'borrow', x: st.fort.x });
+  },
+};
 function updateMachine(st, dt) {
   const M = st.machine, f = st.fort, c = M.core, d = M.def;
+  if (BOSS_LIVE[st.def.boss]) BOSS_LIVE[st.def.boss](st, dt);
   M.trans = Math.max(0, M.trans - dt);
   if (M.heat) M.heat = Math.max(0, M.heat - dt * 0.008);
   // the machine rocks sideways (more in later phases); a decoy machine jumps between spots instead
@@ -3472,7 +3561,7 @@ function updateMachine(st, dt) {
     if (M.hatchT <= 0) {
       M.hatchT = d.hatch;
       const eggs = st.enemies.filter((e) => e.egg && !e.dead);
-      for (const e of eggs.slice(0, 3)) { const b = mkBlock(st, 'stone', clamp(e.x, 60, W - 60), BY0, blockBaseHp(st.def) * 0.8); b.dropT = st.t; if (d.eggWorth) e.dead = true; }
+      for (const e of eggs.slice(0, 3)) { const b = mkBlock(st, st.phase >= 2 ? 'splitter' : 'stone', clamp(e.x, 60, W - 60), BY0, blockBaseHp(st.def) * 0.8); b.dropT = st.t; if (d.eggWorth) e.dead = true; st.secretFail = true; }
       if (d.eggWorth) st.enemies = st.enemies.filter((e) => !e.dead);
       // she never runs out of eggs for long
       if (d.eggWorth && st.enemies.filter((e) => e.egg && !e.dead).length < 2) SIGNATURE_MOVES.lay(st);
@@ -3491,7 +3580,7 @@ function updateMachine(st, dt) {
     else {
       const rods = st.enemies.filter((e) => e.part === 'rod' && !e.dead).length;
       M.charge += dt / c.charge * (1 + 0.6 * rods);
-      if (M.charge >= 1) { M.t = -c.open; ev(st, { t: 'discharge', x: f.x }); }
+      if (M.charge >= 1) { M.t = -c.open; M.eyeDmg = 0; ev(st, { t: 'discharge', x: f.x }); }
     }
   } else if (c.mode === 'pulse') want = want || (st.t % c.period) < c.window;
   else if (c.mode === 'parts') want = want || !st.enemies.some((e) => e.part === c.group && !e.dead);
@@ -3510,7 +3599,7 @@ function machinePartDown(st, e) {
   let pairRevive = false;
   if (M.def.guard === 'pair') {   // the twins: only when both fall close together; a lone fallen twin gets back up
     const other = st.enemies.find((o) => o !== e && !o.dead && o.part === e.part);
-    if (other) { units = 0; pairRevive = true; ev(st, { t: 'twinWait', x: e.x, y: e.y, t: 6 }); }
+    if (other) { units = 0; pairRevive = true; st.twinRage = st.t + 9; ev(st, { t: 'twinWait', x: e.x, y: e.y, t: 9 }); }   // the survivor rages until both are down
     else {
       units = (M.def.parts || []).reduce((a, q) => a + (q.hp || 3), 0) * 1.25;
       for (const k in M.regrow) M.regrow[k].t = Math.max(M.regrow[k].t, 10);
@@ -3521,14 +3610,14 @@ function machinePartDown(st, e) {
     units = rest.length ? 0 : (M.def.parts || []).filter((q) => (q.role || 'pod') === e.part).reduce((a, q) => a + (q.hp || 3), 0) * 1.3;
   }
   const lost = st.fort.maxHp * M.share * units;
-  if (lost > 0) { st.fort.hp -= lost; st.fort.flash = 1; st.fort.shake = 1; st.bossDmg = (st.bossDmg || 0) + lost; ev(st, { t: 'partHit', x: e.x, y: e.y, n: Math.round(lost) }); }
+  if (lost > 0) { st.fort.hp -= capLoss(st, lost); st.fort.flash = 1; st.fort.shake = 1; st.bossDmg = (st.bossDmg || 0) + lost; ev(st, { t: 'partHit', x: e.x, y: e.y, n: Math.round(lost) }); }
   if (st.run.stats.aftershock && st.run.stats.quakeEvery) st.pendingQuake = true;
   if (e.part === 'plate') {
     if (!st.enemies.some((o) => o !== e && !o.dead && o.part === 'plate')) { M.exposed = true; M.plateT = 12; ev(st, { t: 'coreExposed', x: st.fort.x }); }
     return;
   }
   // every part grows back (so there is always something to break)
-  if (p) M.regrow[p.kind + p.dx] = { t: pairRevive ? 6 : M.core.regrow || p.regrow || 14, spec: p };
+  if (p) M.regrow[p.kind + p.dx] = { t: pairRevive ? 9 : M.core.regrow || p.regrow || 14, spec: p };
   if (e.intent) { M.lost.push(e.intent); if (st.intent === e.intent) pickIntent(st); }
   ev(st, { t: 'podDown', x: e.x, y: e.y, name: e.podName || (p && p.name) || '', intent: e.intent, regrow: !!(p && p.regrow) });
   if (M.core.mode === 'parts' && e.part === M.core.group && !st.enemies.some((o) => o !== e && !o.dead && o.part === M.core.group)) ev(st, { t: 'coreExposed', x: st.fort.x });
@@ -3536,6 +3625,7 @@ function machinePartDown(st, e) {
 // a new phase: the machine shrugs off hits for a moment while it changes; what it gains drops or rises in
 function machinePhase(st, idx, ph) {
   const M = st.machine;
+  if (BOSS_PHASE[st.def.boss]) BOSS_PHASE[st.def.boss](st, idx);
   if (ph.core) Object.assign(M.core, ph.core);
   if (ph.hull !== undefined) M.hull = ph.hull;
   M.trans = 1.6; M.warn = 0;
@@ -3611,7 +3701,8 @@ export function step(st, dt, input) {
   }
   if (st.def.boss) {
     const phases = BOSSES[st.def.boss].phases, next = phases[st.phase + 1];
-    if (next && st.fort.hp > 0 && st.fort.hp / st.fort.maxHp <= next.at) enterPhase(st, st.phase + 1);
+    if (st.extremeStart && st.phase === 0 && st.t > 0.8) { st.extremeStart = false; enterPhase(st, 1); }
+    else if (next && st.fort.hp > 0 && st.fort.hp / st.fort.maxHp <= next.at) enterPhase(st, st.phase + 1);
   }
   st.fort.shieldT = Math.max(0, (st.fort.shieldT || 0) - dt);
   if (st.def.boss && st.phase >= 1 && !st.machine) st.fort.x = st.fort.bx + Math.sin(st.t * (0.35 + 0.15 * st.phase) * (st.bossSpeed || 1)) * 110;
@@ -3871,12 +3962,20 @@ export function step(st, dt, input) {
         if (M.def.heat && M.openK > 0.6 && !M.trans && Math.abs(u.x - (fort.x + (M.core.dx || 0))) < M.core.w / 2) {
           M.heat = (M.heat || 0) + M.def.heat * Math.min(3, u.hp); M.coreFlash = 1;
           if (M.heat >= 1) {   // overheat: a big hit, and its blades are blown off
-            M.heat = 0; const lost = fort.maxHp * 0.2;
-            fort.hp -= lost; fort.flash = 1; fort.shake = 1; st.bossDmg = (st.bossDmg || 0) + lost;
+            M.heat = 0; const lost = fort.maxHp * 0.2; st.meltUntil = st.t + 4; ev(st, { t: 'meltdown', x: fort.x });   // 4 s of double damage
+            fort.hp -= capLoss(st, lost, true); fort.flash = 1; fort.shake = 1; st.bossDmg = (st.bossDmg || 0) + lost;
             ev(st, { t: 'overheat', x: fort.x, n: Math.round(lost) });
             for (const e of st.enemies) if (e.part === 'pod' && !e.dead) { e.dead = true; machinePartDown(st, e); }
             st.enemies = st.enemies.filter((e) => !e.dead);
           }
+          continue;
+        }
+        // the Storm Idol's open eye can be shot directly (up to 12% of its health per opening)
+        if (M.def.conduct && M.openK > 0.6 && !M.trans && Math.abs(u.x - (fort.x + (M.core.dx || 0))) < M.core.w / 2 && (M.eyeDmg || 0) < 0.12) {
+          const lost = Math.min(0.12 - (M.eyeDmg || 0), 0.006 * Math.min(3, u.hp)) * fort.maxHp;
+          M.eyeDmg = (M.eyeDmg || 0) + lost / fort.maxHp; M.coreFlash = 1;
+          fort.hp -= capLoss(st, lost); fort.flash = 1; st.bossDmg = (st.bossDmg || 0) + lost;
+          ev(st, { t: 'partHit', x: u.x, y: FORT_Y - 20, n: Math.round(lost) });
           continue;
         }
         if (st.R() < 0.15) ev(st, { t: 'ping', x: u.x, y: FORT_Y });
@@ -3983,8 +4082,10 @@ function blockHit(st, u, e, c) {
     const cap = M.def.overfill + 2 * st.phase;
     if (e.fill >= cap) {
       const lost = st.fort.maxHp * M.def.burstWorth;
-      st.fort.hp -= lost; st.fort.flash = 1; st.fort.shake = 1; st.bossDmg = (st.bossDmg || 0) + lost;
+      st.fort.hp -= capLoss(st, lost, true); st.fort.flash = 1; st.fort.shake = 1; st.bossDmg = (st.bossDmg || 0) + lost;
       ev(st, { t: 'burst', x: e.x, y: e.y, n: Math.round(lost) });
+      st.bursts = (st.bursts || 0) + 1;
+      for (let k = 0; k < Math.min(10, Math.round(e.fill)); k++) { const b = mkPlayer(st, e.x, e.y + 20, s.unitHp, { ang: Math.PI + (st.R() - 0.5) * 1.4, force: true }); if (b) b.rev = true; }
       e.dead = true; blockDied(st, e, 'burst'); st.enemies = st.enemies.filter((o) => !o.dead);
     } else if (st.R() < 0.5) ev(st, { t: 'absorbed', x: e.x, y: e.y });
     return true;
@@ -4020,9 +4121,11 @@ function blockHit(st, u, e, c) {
   else if (u.evo === 'overload') zap(st, e.x, e.y, Math.max(1, dmg * 0.4), 3, 120);
   if (u.evo === 'ricochet') u.bk = Math.min(5, (u.bk || 0) + 1);
   if (u.evo === 'diamond') u.cut = true;
+  if (s.firstBlood) u.fb = true;
+  if (s.executioner && !e.dead && !e.part && e.hp < e.maxHp * 0.2) hurtEnemy(st, e, e.hp + 1, 'exec');
   if (e.dead && !e.part) {   // one ball breaking 4 (and 8) blocks in one flight: a trick shot
     u.kills = (u.kills || 0) + 1;
-    if (u.kills === 4 || u.kills === 8) { const n = gainCoins(st.run, u.kills === 8 ? 4 : 2); st.coins += n; ev(st, { t: 'trick', x: e.x, y: e.y, k: u.kills, n }); }
+    if (u.kills === 4 || u.kills === 8) { const n = gainCoins(st.run, u.kills === 8 ? 2 : 1); st.coins += n; ev(st, { t: 'trick', x: e.x, y: e.y, k: u.kills, n }); }
   }
   if (dmg >= 3 && st.R() < 0.5) ev(st, { t: 'dmgNum', x: e.x, y: e.y - e.r, n: Math.round(dmg) });
   e.hitT = st.t;
@@ -4061,6 +4164,12 @@ export function blockDamage(st, u, e) {
   if (s.bigBall > 0 && !u.mini) dmg += s.bigBall;   // smaller balls (Pea Shooter) shrink, but lose no extra damage
   if (s.lastBreath && lowLife(st.run)) dmg *= 2;
   if (feverOn(st)) dmg *= 2;
+  if (st.t < (st.meltUntil || 0)) dmg *= 2;   // Warden meltdown
+  if (s.bankShot && (u.bounces || 0) > 0) dmg *= 1.4;
+  if (s.firstBlood && !u.fb) dmg += s.firstBlood;
+  if (s.partDmg && e.part) dmg *= s.partDmg;
+  if (s.topShelf && e.y < 420) dmg *= 1.5;
+  if (s.frontLine && e.y > 470) dmg *= 1.4;
   if (u.evo === 'midas') dmg *= 3;
   if (u.evo === 'railgun') dmg *= 1.5;
   if (u.evo === 'quick') dmg += u.qd || 0;
@@ -4079,7 +4188,7 @@ function comboHit(st, e) {
   st.combo = st.t - (st.comboT || -9) < comboWindow(st) ? (st.combo || 0) + 1 : 1; st.comboT = st.t;
   if (st.combo > (st.bestCombo || 0)) st.bestCombo = st.combo;
   if ([25, 50, 100, 200].includes(st.combo)) {
-    const n = gainCoins(st.run, (st.combo >= 100 ? 6 : st.combo >= 50 ? 3 : 1) + st.def.floor); st.coins += n;
+    const n = st.combo >= 50 ? gainCoins(st.run, st.combo >= 200 ? 3 : st.combo >= 100 ? 2 : 1) : 0; st.coins += n;
     ev(st, { t: 'comboMile', n: st.combo, coins: n, x: e.x, y: e.y });
   }
   if (st.puzzle || feverOn(st) || st.combo < 8) return;
@@ -4159,13 +4268,13 @@ function blockDied(st, e, cause) {
     const M = st.machine;
     if (M.openK > 0.6 && M.trans <= 0) {
       const lost = st.fort.maxHp * M.def.conduct;
-      st.fort.hp -= lost; st.fort.flash = 1; st.bossDmg = (st.bossDmg || 0) + lost;
+      st.fort.hp -= capLoss(st, lost); st.fort.flash = 1; st.bossDmg = (st.bossDmg || 0) + lost;
       ev(st, { t: 'conduct', x: e.x, y: e.y, x2: st.fort.x, y2: FORT_Y - 20, n: Math.round(lost) });
     } else { M.charge = Math.min(0.98, (M.charge || 0) + 0.22); ev(st, { t: 'conduct', x: e.x, y: e.y, x2: st.fort.x, y2: FORT_Y - 20, n: 0 }); }   // closed: it only charges the idol
   }
   if (e.egg && st.machine && st.machine.def.eggWorth && st.machine.trans <= 0) {
     const lost = st.fort.maxHp * st.machine.def.eggWorth;
-    st.fort.hp -= lost; st.fort.flash = 1; st.bossDmg = (st.bossDmg || 0) + lost;
+    st.fort.hp -= capLoss(st, lost); st.fort.flash = 1; st.bossDmg = (st.bossDmg || 0) + lost;
     ev(st, { t: 'partHit', x: e.x, y: e.y, n: Math.round(lost) });
   }
   st.blocksBroken++;

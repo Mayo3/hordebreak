@@ -755,6 +755,8 @@ exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'extras.py'),
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scenery.py'), encoding='utf8').read())
 # ---------- the modern cannon (replaces the field gun's pieces): tools/blender/cannon2.py ----------
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cannon2.py'), encoding='utf8').read())
+# ---------- characters instead of forts for five bosses: tools/blender/bosses2.py ----------
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bosses2.py'), encoding='utf8').read())
 
 
 

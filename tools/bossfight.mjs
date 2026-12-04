@@ -1,7 +1,7 @@
 // Boss fight harness: fights each boss many times with a bot (the balance bot's aim) and a mid-run kit,
 // and reports how long fights take, how many hearts they cost and how often the bot loses.
 // Usage: node tools/bossfight.mjs [fights=20] [boss,boss...]
-import { newRun, newStage, step, STEPS, FLOORS, BOSSES, addItem, makeRng, traceRay, draftOptions, refreshLife } from '../src/sim.js';
+import { newRun, newStage, step, STEPS, FLOORS, BOSSES, addItem, makeRng, traceRay, draftOptions, refreshLife, takeLevelUp, recalc } from '../src/sim.js';
 import { ITEM_BY_ID, tagCounts, itemQuality } from '../src/items.js';
 
 const N = +process.argv[2] || 20;
@@ -38,6 +38,9 @@ function kit(run, R) {
     const sc = (id) => itemQuality(ITEM_BY_ID[id]) + ITEM_BY_ID[id].tags.reduce((s, t) => s + (c[t] || 0) * 2.5, 0) + R() * 2;
     addItem(run, opts.sort((a, b) => sc(b) - sc(a))[0]);
   }
+  // and the level-ups a run gets on the way (about 3 per floor; sim.js LEVEL_UPS)
+  for (let k = 0; k < 3 * (run.floor + 1); k++) { takeLevelUp(run, ['dmg', 'rate', 'spd'][k % 3]); run.lvl = (run.lvl || 0) + 1; }
+  recalc(run);
 }
 
 const rows = [];
@@ -60,6 +63,7 @@ for (const boss of Object.keys(BOSSES)) {
       st.events.length = 0;
       if (run.coreHp <= 0) break;
     }
+    if (process.env.V) { const src = {}; console.log(`  ${boss} #${i}: ${st.result || (run.coreHp <= 0 ? 'died' : 'timeout')} at ${st.t.toFixed(0)}s, boss ${Math.round(100 * st.fort.hp / st.fort.maxHp)}%, phase ${st.phase}, health ${Math.round(run.coreHp)}, balls ${st.players.length}, blocks ${st.enemies.filter((e) => e.block && !e.dead && !e.part).length}`); }
     if (st.result === 'win') { wins++; t += st.t; }
     hearts += 5 * (1 - Math.max(0, run.coreHp) / run.coreMax); phases += st.phase || 0;   // in old hearts (20% each)
   }

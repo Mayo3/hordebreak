@@ -364,9 +364,11 @@ function startRun(kind, seed) {
     floorsMax: fixed ? FLOORS.length : save.floorsUnlocked,
     pool: fixed ? ITEMS.map((i) => i.id) : ITEMS.filter((i) => isUnlocked(i.id)).map((i) => i.id),
     custom: kind === 'seeded', daily: kind === 'daily',
+    bossSeen: fixed ? null : save.bossSeen,   // normal runs meet the bosses you have seen least
   });
   run.kind = kind;
   run.newUnlocks = [];
+  run.champOk = kind === 'normal' && (save.wins || 0) > 0;   // Champion bosses after your first win
   if (kind === 'normal') {   // account level head starts (levels.js)
     const pk = perks(save.level || 1);
     run.coins += pk.coins; run.freeRerolls = pk.reroll;
@@ -463,7 +465,7 @@ function openFloorIntro() {
   $('floorScreen').style.background = `radial-gradient(circle at 50% 35%, ${T.outA}ee, ${T.tint}f2 55%, #0B0C26f5)`;
   $('flKicker').textContent = `FLOOR ${run.floor + 1} OF ${run.floorsMax}`;
   $('flTitle').textContent = f.name.toUpperCase();
-  $('flSub').textContent = `Boss: ${BOSSES[run.bossOrder[run.floor]].name}`;
+  { const B = BOSSES[run.bossOrder[run.floor]]; $('flSub').innerHTML = `Boss: <b>${B.name}</b><br><small class="boss-rule">${B.tip}</small>`; }
   const cs = floorCurses(run), sig = SIGNATURE[run.floor] || SIGNATURE[0];
   $('flCurses').innerHTML = `<div class="curse sig"><i>★</i><div><b>${sig.name.toUpperCase()}</b><br><span>${sig.desc}</span></div></div>` + (cs.length ? cs.map((c) => `<div class="curse"><i>${CURSE_ICON[c]}</i><div><b>${CURSES[c].name}</b><br><span>${CURSES[c].desc}</span></div></div>`).join('') : '');
   show('floorScreen');
@@ -490,6 +492,7 @@ function openMap(skipIntro) {
   $('mapCurses').innerHTML = rawFloorCurses(run).map((c) => live.includes(c) ? `<span class="curse-chip">${CURSE_ICON[c]} ${CURSES[c].name}</span>` : `<span class="curse-chip warded">${CURSE_ICON[c]} <s>${CURSES[c].name}</s> WARDED</span>`).join('');
   // the whole floor (sim.js floorMap): under every step still ahead, what it holds besides plain fights
   const fmap = floorMap(run), used = run.floorUsed || {};
+  { const B = BOSSES[run.bossOrder[run.floor]]; $('mapBoss').innerHTML = `<b>♛ ${B.name}</b><span>${B.tip}</span>`; }
   $('mapSteps').innerHTML = Array.from({ length: STEPS }, (_, i) => {
     const kinds = i < run.room ? [] : [...new Set(fmap[i].map((d) => d.type).filter((t) => ['shop', 'treasure', 'locked', 'elite'].includes(t) && !(i === run.room && (run.stepUsed || []).includes(t)) && !(t === 'locked' && used.locked)))];
     const ico = kinds.map((t) => `<b class="mk mk-${t}" title="${ROOM_LABEL[t] || 'Vault'}">${NODE_ICON[t] || ''}</b>`).join('');
@@ -569,6 +572,7 @@ function finishRoom() {
 
 // ---------- combat ----------
 function startStage() {
+  if (run && roomDef(run).type === 'boss') { const b = run.bossOrder[run.floor]; save.bossSeen = { ...(save.bossSeen || {}), [b]: ((save.bossSeen || {})[b] || 0) + 1 }; persist(); }
   pendingLvl = 0;
   st = newStage(run);
   music.play(st.def.boss ? 'boss' : 'floor', { seed: run.floor + 1 });
@@ -634,7 +638,15 @@ function roomWon() {
   gainCoins(run, reward);
   if (def.type === 'boss') {
     run.bossesBeaten.push(def.floor);
+    run.bossIds = [...(run.bossIds || []), def.boss];   // the final boss borrows these bosses' rules
+    run.relicFor = def.boss;                             // its relic is one of the reward choices
     healLife(run);
+    const bonus = [];
+    if (st.flawless) { lifeChange(run, 15, true); bonus.push('FLAWLESS: +15 max health'); }
+    if (st.champion) { gainCoins(run, 30); run.keys = (run.keys || 0) + 1; bonus.push('CHAMPION SLAIN: +30 coins, +1 key'); }
+    const secret = (def.boss === 'broodmother' && !st.secretFail) ? 'No egg hatched' : (def.boss === 'colossus' && !st.secretFail) ? 'No boulder landed' : (def.boss === 'hive' && (st.bursts || 0) >= 2) ? 'Every sac burst' : '';
+    if (secret) { gainCoins(run, 25); run.keys = (run.keys || 0) + 1; bonus.push(`SECRET: ${secret}! +25 coins, +1 key`); }
+    if (bonus.length) toast(`<div class="t-k">BOSS BONUS</div>${bonus.map((b) => `<div class="t-d">${b}</div>`).join('')}`, 4000);
   }
   pendingChests = st.chests || 0;
   // leftover time turns into coins
@@ -644,6 +656,7 @@ function roomWon() {
   let fastText = '';
   if (fast) { const n = 6 + 2 * run.floor; gainCoins(run, n); fastText = `FAST CLEAR +${n}`; if (st.timeLeft >= st.timeLimit * 0.66 && Math.random() < 0.35 + 0.05 * (run.luck || 0)) { run.keys = (run.keys || 0) + 1; fastText += ' · +1 KEY'; } }
   const statLine = st.creep ? [`${Math.round(st.t)}s`, st.fieldClears ? `${st.fieldClears} FIELD CLEAR${st.fieldClears > 1 ? 'S' : ''}` : '', st.hurtTurns ? '' : 'NO DAMAGE TAKEN', `${st.maxBalls} balls`, st.bestCombo ? `best combo ×${st.bestCombo}` : ''].filter(Boolean).join(' · ') : '';
+  if (run.stats.piggy) gainCoins(run, Math.min(4, Math.floor(run.coins / 25)));   // Piggy Bank
   const rw = run.cur && run.cur.reward;
   let rwText = '';
   pendingDraft = null;
@@ -916,6 +929,9 @@ function setsHtml(inner = false) {
   return inner ? chips : `<div class="sets-row">${chips}</div>`;
 }
 
+// the shop shows one item at a time; rerolling (coins) swaps it for another
+const SHOP_ITEMS = 1;
+
 // ---------- draft ----------
 const price = (it) => shopPrice(run, it.id);
 
@@ -1027,7 +1043,7 @@ function openShop() {
   hud(false);
   $('shopStage').textContent = `${run.floor + 1} · ROOM ${run.room + 1}`;
   $('shopTitle').textContent = 'SHOP';
-  shopOffers = shopStock(run, 3).map((id) => ({ id, sold: false }));
+  shopOffers = shopStock(run, SHOP_ITEMS).map((id) => ({ id, sold: false }));
   markSeen(shopOffers.map((o) => o.id));
   run.healBought = 0; run.containerBought = false; run.vitalBought = false; run.adReroll = false; run.keysBought = 0;
   renderShop(true);
@@ -1127,7 +1143,7 @@ $('adRerollBtn').onclick = async () => {
   if (run.adReroll) return;
   if (!(await rewardedAd('reroll'))) return;
   run.adReroll = true;
-  shopOffers = shopStock(run, 3).map((id) => ({ id, sold: false }));
+  shopOffers = shopStock(run, SHOP_ITEMS).map((id) => ({ id, sold: false }));
   markSeen(shopOffers.map((o) => o.id));
   renderShop(true);
 };
@@ -1136,7 +1152,7 @@ $('rerollBtn').onclick = () => {
   const rp = shopPrice(run, 'reroll');
   if (run.freeRerolls > 0) run.freeRerolls--;
   else { if (run.coins < rp) return; run.coins -= rp; run.shopRerolls++; }
-  shopOffers = shopStock(run, 3).map((id) => ({ id, sold: false }));
+  shopOffers = shopStock(run, SHOP_ITEMS).map((id) => ({ id, sold: false }));
   markSeen(shopOffers.map((o) => o.id));
   renderShop(true);
 };
@@ -1396,6 +1412,7 @@ function handleEventList(s, live) {
       }
       case 'plates': fx.burst(e.x, e.y, '#C9A27A', 10, 140, 4, 0.4); if (live) sfx.block(); break;
       case 'bossTrans': {   // a machine changes form: it shudders, stone and splinters rain off it, a roar
+        if (live) { timeScale = 0.3; slowT = 0.5; vibrate([20, 30, 60]); }   // a hit-stop beat that marks the new phase
         const T = THEMES[st.def.theme % THEMES.length], [c1, c2] = [T.boss[0], T.boss[1]];
         fx.addShake(16); fx.flash = 0.35;
         for (let k = 0; k < 9; k++) fx.chunks(e.x + (Math.random() - 0.5) * 220, FORT_Y - 30 - Math.random() * 90, k % 2 ? c1 : '#A3ACBE', c2, 5);
@@ -1497,7 +1514,12 @@ function handleEventList(s, live) {
       case 'split': if (Math.random() < 0.5) fx.burst(e.x, e.y, C.green, 2, 70, 3, 0.3); break;
       case 'pod': fx.ring(e.x, e.y, 46, C.green, 0.35, 5); fx.burst(e.x, e.y, C.green, 8, 160, 4, 0.4); break;
       case 'heal': fx.text(70, LEAK_Y + 6, '+1', '#5CFF9D', 24); if (live) sfx.heal(); break;
-      case 'enrage': if (live) toast('<div class="t-k">THE FORT IS</div><div class="t-t" style="color:#FF6A4D">ENRAGED</div><div class="t-d">More enemies every second. Break it fast!</div>', 2200); break;
+      case 'enrage': if (live) { toast(`<div class="t-k">${e.name ? e.name.toUpperCase() : 'THE BOSS'} IS</div><div class="t-t" style="color:#FF6A4D">ENRAGED</div><div class="t-d">Its fiercest move, again and again. Finish it!</div>`, 2400); vibrate([40, 40, 80]); } break;
+      case 'enrageWarn': if (live) toast('<div class="t-k">15 SECONDS</div><div class="t-t" style="color:#FFC83D">UNTIL IT ENRAGES</div>', 2000); break;
+      case 'staggered': if (live) { addCallout('STAGGERED', e.x, 210, 26); sfx.clash && sfx.clash(); } break;
+      case 'meltdown': if (live) { addCallout('MELTDOWN!', e.x, 230, 32); fx.flash = 0.35; vibrate([30, 30, 60]); } break;
+      case 'rotate': if (live) addCallout('VALVES TURN', e.x, 230, 22); break;
+      case 'borrow': if (live && st.machine && (st.machine.borrow || st.machine.def.guard === 'pair')) toast(`<div class="t-k">THE HEART REMEMBERS</div><div class="t-t" style="color:#FF5A8A">${st.machine.borrow === 'bank' ? 'ONLY BANK SHOTS HURT ITS PUMPS' : 'BREAK BOTH PUMPS TOGETHER'}</div>`, 3200); break;
     } } catch (err) { if (!handleEvents.warned) { handleEvents.warned = true; console.error('effect error', e.t, err); } }
   }
 }
