@@ -24,6 +24,7 @@
       <div id="itemStrip"></div>
       <div class="pill coin" id="coinPill"><i class="coin-ico"></i><b id="coinNum">0</b></div>
       <div class="pill key" id="keyPill"><svg viewBox="0 0 24 24" class="key-ico"><circle cx="7" cy="12" r="5" fill="none" stroke="#FFD84D" stroke-width="3"/><path d="M12 12h10M18 12v5M21 12v3" stroke="#FFD84D" stroke-width="3"/></svg><b id="keyNum">0</b></div>
+      <button class="icon-btn speed-btn" id="speedBtn" aria-label="Game speed">1×</button>
       <button class="icon-btn" id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button>
     </div>
 
@@ -152,6 +153,10 @@
     </section>
 
     <!-- pause -->
+    <section class="screen" id="introScreen">
+      <div id="introCards"></div>
+      <div class="intro-tap">TAP TO CONTINUE</div>
+    </section>
     <section class="screen" id="pauseScreen">
       <h2 class="screen-title">PAUSED</h2>
       <div class="seed-tag" id="pauseSeed"></div>

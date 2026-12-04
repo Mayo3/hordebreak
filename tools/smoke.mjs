@@ -22,7 +22,8 @@ const mode = () => page.evaluate(() => window.__hb && window.__hb.mode);
 const shot = async (name) => { await page.screenshot({ path: OUT + name + '.png' }); console.log('shot', name, '| mode', await mode()); };
 const click = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
 let floorShot = 0;
-async function waitMode(m, ms = 8000) { const t = Date.now(); while (Date.now() - t < ms) { const cur = await mode(); if (cur === m) return true; if (cur === 'floor' && m !== 'floor') { if (floorShot++ < 2) { await wait(900); await shot('00-floor-intro-' + floorShot); } await page.evaluate(() => document.getElementById('flGo').click()); } await wait(100); } throw new Error(`timeout waiting for mode ${m}, got ${await mode()}`); }
+let introShot = false;
+async function waitMode(m, ms = 8000) { const t = Date.now(); while (Date.now() - t < ms) { const cur = await mode(); if (cur === m) return true; if (cur === 'intro' && m !== 'intro') { if (!introShot) { introShot = true; await shot('03b-intro-cards'); } await wait(400); await page.evaluate(() => document.getElementById('introScreen').click()); } if (cur === 'floor' && m !== 'floor') { if (floorShot++ < 2) { await wait(900); await shot('00-floor-intro-' + floorShot); } await page.evaluate(() => document.getElementById('flGo').click()); } await wait(100); } throw new Error(`timeout waiting for mode ${m}, got ${await mode()}`); }
 // play for real for a bit: hold fire and sweep the cannon
 async function play(ms) {
   await page.evaluate(() => { window.__hb.input.firing = true; });
@@ -63,6 +64,7 @@ try {
     const idx = doors.indexOf(want);
     await page.evaluate((i) => { const b = document.querySelectorAll('#mapDoors .door')[i]; b.click(); }, idx);
     await wait(700);
+    if ((await mode()) === 'intro') await waitMode('play');
     const m = await mode();
     if (m === 'play') {
       const isPuzzle = await page.evaluate(() => !!window.__hb.st.puzzle);

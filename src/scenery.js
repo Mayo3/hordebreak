@@ -2,6 +2,8 @@
 // river, a stream, storm clouds, a conveyor, a pulsing vein) and the life on the room's floor (glow
 // running through the grout, drifting cloud shadows). Everything is drawn from a few cached textures
 // and glow sprites, so it costs a handful of drawImage calls a frame; low quality turns most of it off.
+import { art } from './assets.js';
+
 const W = 540, LANE_L = 26, LANE_R = 514, FLOOR_END = 902;
 const TILE = (LANE_R - LANE_L) / 12;   // matches the tiles in the Blender arena pictures
 
@@ -112,7 +114,7 @@ function pump() {
   setTimeout(tick, 0);
 }
 export function prepareScenery(key, urgent = false) {
-  if (!LOOKS[key]) return;
+  if (!LOOKS[key] || art(`scenery/${key}-base`)) return;   // nothing to build when the strip is rendered
   for (const which of ['over', 'base']) {
     const j = job(key, which);
     if (j.done) continue;
@@ -124,6 +126,9 @@ export function prepareScenery(key, urgent = false) {
 }
 export function prepareAllScenery() { for (const key of Object.keys(LOOKS)) prepareScenery(key); }
 function tex(key, which) {
+  // rendered strips (tools/blender/scenery.py) when there are some; else the code-made noise
+  const pic = art(`scenery/${key}-${which}`);
+  if (pic) return pic;
   const j = job(key, which);
   if (j.done) return j.c;
   if (!queue.includes(j)) prepareScenery(key, true);
@@ -132,7 +137,7 @@ function tex(key, which) {
 // a texture scrolled sideways across a band (x offset wraps), stretched to the band's height
 function scroll(ctx, img, x0, y, h, off) {
   if (!img) return;
-  const w = img.width * TS;
+  const w = img.tagName === 'IMG' ? 640 : img.width * TS;   // a rendered strip covers 640 game units
   let x = -(((off % w) + w) % w);
   for (; x < W; x += w) ctx.drawImage(img, x0 + x, y, w, h);
 }

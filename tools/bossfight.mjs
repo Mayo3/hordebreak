@@ -18,6 +18,10 @@ function botAim(st, R) {
     let v = (t.blockHits || 0) * 2 + (st.def.boss && t.end === 'top' && Math.abs(t.x - st.fort.x) < st.fort.w / 2 ? 5 : 0);
     // machine bosses are hurt only through their parts: shots that pass a part are worth the most
     if (st.machine) for (const e of st.enemies) if (e.part && !e.dead && !e.immune && t.pts.some((p) => p && Math.hypot(p[0] - e.x, p[1] - e.y) < (e.br || e.r) + 10)) v += 3;
+    // a heat boss (Warden): shots into the open furnace
+    if (st.machine && st.machine.def.heat && st.machine.openK > 0.6 && t.end === 'top' && Math.abs(t.x - st.fort.x) < st.machine.core.w / 2) v += 6;
+    // boss projectiles in the path: worth shooting down (a boulder hit back is how Ograth gets hurt)
+    for (const b of st.bolts || []) if (!b.back && t.pts.some((p) => p && Math.hypot(p[0] - b.x, p[1] - b.y) < b.r + 14)) v += b.kind === 'boulder' ? 6 : 2;
     if (t.end === 'blocked' && !t.blockHits) v -= 1;
     for (const e of st.enemies) if (e.block && !e.dead && e.y > 480 && t.pts.some((p) => p && Math.hypot(p[0] - e.x, p[1] - e.y) < 40)) v += 2;
     if (v > bv) { bv = v; best = a; }
@@ -51,7 +55,7 @@ for (const boss of Object.keys(BOSSES)) {
     const st = newStage(run);
     const input = { angle: 0, firing: true };
     for (let g = 0; !st.result && g < 60 * 240; g++) {
-      if (g % 90 === 0) input.angle = botAim(st, R);
+      if (g % (st.bolts && st.bolts.some((b) => b.kind === 'boulder') ? 30 : 90) === 0) input.angle = botAim(st, R);
       step(st, 1 / 60, input);
       st.events.length = 0;
       if (run.coreHp <= 0) break;

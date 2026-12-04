@@ -109,6 +109,73 @@ def soot(K, x, y, z, r, tags, mat=None):
     return K.ball(x, y - 1, z, r, mat or scorch(), tags, sx=1.0, sy=0.1, sz=0.75, seg=16)
 
 
+# ---------- floor themes: every boss is rendered once for each floor it fights on ----------
+# A boss's own materials are "dressed" for the floor: their colours lean towards the floor's palette, and what faces up
+# gets the floor's weather (moss, soot, snow, rust ...). Emission (glows) is left alone. Files get '@<theme>' (boss
+# layers) or '.<theme>' (shootable parts: block/<kind>.<theme>@circle); the game falls back to the plain ones.
+THEME_DRESS = {
+    'meadow': dict(tint='#5E9E4A', amount=0.18, top='#6FBF4A', top_amt=0.55, top_rough=0.9),
+    'ember':  dict(tint='#7A2818', amount=0.42, top='#1A100E', top_amt=0.65, top_rough=0.95, heat='#FF5A10'),
+    'frost':  dict(tint='#4A8EC4', amount=0.35, top='#F4FCFF', top_amt=0.85, top_rough=0.35),
+    'storm':  dict(tint='#4A4AA0', amount=0.38, top='#B8BAF0', top_amt=0.25, top_rough=0.6),
+    'iron':   dict(tint='#4A5468', amount=0.42, top='#9A4E26', top_amt=0.28, top_rough=0.9),
+    'heart':  dict(tint='#C84A7E', amount=0.38, top='#FF9AC0', top_amt=0.2, top_rough=0.4),
+}
+BOSS_THEME = None   # set by render.py for a themed pass
+
+
+def tkey(key):
+    """the file name for the current theme pass"""
+    if not BOSS_THEME: return key
+    if key.startswith('block/'):
+        kind, rest = key[6:].split('@', 1)
+        return f'block/{kind}.{BOSS_THEME}@{rest}'
+    return f'{key}@{BOSS_THEME}'
+
+
+def _sock(node, ident):
+    return next(x for x in list(node.inputs) + list(node.outputs) if x.identifier == ident)
+
+
+def dress_materials():
+    """leans every not-yet-dressed material towards the floor theme (see THEME_DRESS)"""
+    if not BOSS_THEME: return
+    D = THEME_DRESS[BOSS_THEME]
+    for m in bpy.data.materials:
+        if not m.use_nodes or m.get('dressed') or m.name.startswith('Dots'): continue
+        nt = m.node_tree; p = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+        if not p: continue
+        m['dressed'] = 1
+        base = p.inputs['Base Color']
+        if base.links: src = base.links[0].from_socket
+        else:
+            rgb = nt.nodes.new('ShaderNodeRGB'); rgb.outputs[0].default_value = base.default_value; src = rgb.outputs[0]
+        glowy = p.inputs['Emission Strength'].default_value > 0.5
+        tint = nt.nodes.new('ShaderNodeMix'); tint.data_type = 'RGBA'; tint.blend_type = 'COLOR'
+        tint.inputs[0].default_value = D['amount'] * (0.4 if glowy else 1)
+        nt.links.new(src, _sock(tint, 'A_Color')); _sock(tint, 'B_Color').default_value = hexcol(D['tint'])
+        # how much a point faces up (world normal z), broken up by noise so the edge looks natural
+        geo = nt.nodes.new('ShaderNodeNewGeometry'); sep = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(geo.outputs['Normal'], sep.inputs[0])
+        nz = nt.nodes.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 9; nz.inputs['Detail'].default_value = 3
+        add = nt.nodes.new('ShaderNodeMath'); add.operation = 'MULTIPLY_ADD'; add.inputs[1].default_value = 0.35
+        nt.links.new(nz.outputs['Fac'], add.inputs[0]); nt.links.new(sep.outputs['Z'], add.inputs[2])
+        ramp = nt.nodes.new('ShaderNodeMapRange'); ramp.inputs['From Min'].default_value = 0.78; ramp.inputs['From Max'].default_value = 0.92
+        ramp.inputs['To Max'].default_value = D['top_amt'] * (0 if glowy else 1)
+        nt.links.new(add.outputs[0], ramp.inputs['Value'])
+        top = nt.nodes.new('ShaderNodeMix'); top.data_type = 'RGBA'; top.blend_type = 'MIX'
+        nt.links.new(ramp.outputs['Result'], top.inputs[0]); nt.links.new(_sock(tint, 'Result_Color'), _sock(top, 'A_Color'))
+        _sock(top, 'B_Color').default_value = hexcol(D['top'])
+        nt.links.new(_sock(top, 'Result_Color'), base)
+        # the weather is matte (snow a little glossy), whatever is under it
+        if not p.inputs['Roughness'].links:
+            r0 = p.inputs['Roughness'].default_value
+            rm = nt.nodes.new('ShaderNodeMix'); rm.data_type = 'FLOAT'; nt.links.new(ramp.outputs['Result'], rm.inputs[0])
+            _sock(rm, 'A_Float').default_value = r0; _sock(rm, 'B_Float').default_value = D['top_rough']
+            nt.links.new(_sock(rm, 'Result_Float'), p.inputs['Roughness'])
+        if D.get('heat') and not glowy:   # ember: a faint red heat in the low, dark parts
+            p.inputs['Emission Color'].default_value = hexcol(D['heat']); p.inputs['Emission Strength'].default_value = max(p.inputs['Emission Strength'].default_value, 0.12)
+
+
 def render_layers(sc, key, kit, glow=None):
     """renders boss/<key>-core, -cover, -hull, -hull-1, -hull-2 from one tagged build"""
     boss_camera(sc)
@@ -122,10 +189,11 @@ def render_layers(sc, key, kit, glow=None):
     def show(fn):
         for o in obs: o.hide_render = 'cutter' in tags(o) or not fn(tags(o))
     if lamp: lamp.hide_render = False
-    show(lambda t: 'core' in t); render_to(sc, f'boss/{key}-core')
+    dress_materials()
+    show(lambda t: 'core' in t); render_to(sc, tkey(f'boss/{key}-core'))
     if lamp: lamp.hide_render = True
     if any('cover' in tags(o) for o in obs):
-        show(lambda t: 'cover' in t); render_to(sc, f'boss/{key}-cover')
+        show(lambda t: 'cover' in t); render_to(sc, tkey(f'boss/{key}-cover'))
     # the hull is rendered with the cover there as a holdout: wherever the closed cover stands in front of the hull,
     # the hull picture is see-through, so the cover (drawn under it) shows - and the core once the cover moves away
     covers = [o for o in obs if 'cover' in tags(o)]
@@ -136,7 +204,7 @@ def render_layers(sc, key, kit, glow=None):
              and not (t & gone) and not (t & {'stub1', 'stub2'} - want)
              and not ('scorch1' in t and stage < 1) and not ('scorch2' in t and stage < 2))
         for o in covers: o.hide_render = False; o.is_holdout = True
-        render_to(sc, f'boss/{key}-hull' + ('' if stage == 0 else f'-{stage}'))
+        render_to(sc, tkey(f'boss/{key}-hull' + ('' if stage == 0 else f'-{stage}')))
         for o in covers: o.is_holdout = False
     if lamp: bpy.data.objects.remove(lamp, do_unlink=True)
 
@@ -151,7 +219,8 @@ def render_part(sc, key, build):
     """a shootable part, rendered like a block (radius 1 = the block radius; build places objects in blender units)"""
     clear_objects(); part_camera(sc)
     objs = build() or []
-    render_to(sc, key)
+    dress_materials()
+    render_to(sc, tkey(key))
 
 
 def pod_base(mat, rim):

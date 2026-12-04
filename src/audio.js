@@ -174,10 +174,11 @@ export const sfx = {
   // a block breaking: crunch plus a pop that climbs with quick successive breaks
   pop(mat = 'stone') {
     if (!ok('pop', 0.035)) return;
-    if (ac.currentTime - breakReset > 0.8) breakStep = 0;
+    // quick successive breaks climb a pentatonic scale over two octaves (like Peggle), then hold at the top
+    if (ac.currentTime - breakReset > 1.0) breakStep = 0;
     breakReset = ac.currentTime;
-    const m = MAT[mat] || MAT.stone, step = Math.min(7, breakStep++);
-    const f = 180 * Math.pow(2, step / 12);
+    const m = MAT[mat] || MAT.stone, step = Math.min(10, breakStep++), PENTA = [0, 2, 4, 7, 9];
+    const f = 180 * Math.pow(2, (Math.floor(step / 5) * 12 + PENTA[step % 5]) / 12);
     noise({ dur: 0.12, vol: 0.09, f: Math.min(1400, m.n * 0.6), f1: 250, type: 'lowpass' });
     tone({ type: 'triangle', f0: f * 1.6, f1: f, dur: 0.08, vol: 0.05 });
   },

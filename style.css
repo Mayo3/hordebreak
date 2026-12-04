@@ -498,3 +498,20 @@ body.lowfx *, body.lowfx *::before, body.lowfx *::after { animation-iteration-co
 
 /* start of the run: BACK under the cannon choice */
 #draftScreen .menu { margin-top: 18px; }
+
+/* new blocks / maze pieces: explained before the room starts, the room waits behind */
+#introScreen { background: rgba(16, 18, 52, .62); justify-content: center; gap: 14px; cursor: pointer; }
+#introCards { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.ic-card { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-radius: 20px; background: linear-gradient(135deg, rgba(29, 33, 71, .96), rgba(60, 50, 140, .96)); box-shadow: 0 10px 30px rgba(0, 0, 0, .4), inset 0 0 0 3px rgba(255, 255, 255, .15); animation: introIn .45s var(--ease-back) both; }
+@keyframes introIn { from { opacity: 0; transform: translateY(18px) scale(.85); } to { opacity: 1; transform: none; } }
+.ic-card img { width: 84px; height: 84px; flex: none; object-fit: contain; }
+.ic-card .t-k { font-size: 14px; opacity: .8; } .ic-card .t-t { font-size: 28px; color: var(--gold); line-height: 1; } .ic-card .t-d { font-size: 15px; opacity: .92; margin-top: 4px; font-family: system-ui, sans-serif; font-weight: 700; }
+.intro-tap { font-size: 20px; opacity: .9; animation: pulseTap 1.2s ease-in-out infinite; }
+@keyframes pulseTap { 50% { opacity: .45; transform: scale(.96); } }
+
+/* phones: the HUD keeps a readable size (--hud is set in layout(), 1 on tablets and desktop) */
+#hud { transform: scale(var(--hud, 1)); transform-origin: top left; right: auto; width: calc((100% - 16px) / var(--hud, 1)); }
+#bottomHud { transform: scale(var(--hud, 1)); transform-origin: bottom left; right: auto; width: calc(100% / var(--hud, 1)); }
+#statsHud { transform: scale(var(--hud, 1)); transform-origin: bottom right; bottom: calc(44px * var(--hud, 1)); }
+.speed-btn { width: auto; min-width: 36px; padding: 0 6px; font-size: 16px; color: #fff; }
+.speed-btn.on { background: #FFC83D; color: #1D2147; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .25), 0 0 10px rgba(255, 200, 61, .6); }

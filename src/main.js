@@ -1,11 +1,11 @@
 // Game flow, meta progression (unlocks), input, HUD and screens.
 import {
   W, LANE_L, LANE_R, CANNON_Y, LEAK_Y, FORT_Y, DANGER_Y, FLOORS, STEPS, BOSSES, CURSES, SIDE_ROOMS, floorCurses, rawFloorCurses, DMG_LABEL, ELITE_MODS, PUZZLES, REWARDS, chooseDoor, previewDoor, shopStock, doorDanger, refreshLife, healLife, lowLife, newRun, newStage, step, draftOptions, addItem, roomReward, roomCoins, rewardCoins, doorPayout, gainCoins,
-  INTENTS, SIGNATURE, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS, forceArena } from './sim.js';
+  INTENTS, SIGNATURE, advanceRoom, roomDef, autoAim, shopPrice, unplacedRunes, previewStage, slotPos, SHARDS, recalc, serializeRun, deserializeRun, seedToStr, strToSeed, dailySeed, randomSeed, BLOCKS, forceArena, floorOf } from './sim.js';
 import { CANNONS, CANNON_BY_ID, ITEMS, ITEM_BY_ID, TAGS, RARITY, iconSvg, tagCounts, activeSets, LOCKED_AT_START, UNLOCK_HINT, SYNERGIES, SYN_BY_ID, activeSynergies, COMBOS, ITEM_NEEDS, ELEMENT_OF } from './items.js';
 import { draw, FX, VIEW, THEMES, drawPreview, QUALITY, warmTheme, showBanner, clearBanner, drawBanner, prewarm, blockColors } from './render.js';
 import { initAudio, sfx, setMuted, setVolumes, music, setSoundFloor } from './audio.js';
-import { loadAssets } from './assets.js';
+import { loadAssets, art } from './assets.js';
 import { chunkySvg, tileIcon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -42,6 +42,8 @@ function layout() {
   stageEl.style.setProperty('--band-bot', VIEW.bot + 'px');
   scale = Math.min(vw / W, vh / stageH);
   stageEl.style.transform = `translate(-50%, -50%) scale(${scale})`;
+  // the HUD is drawn in stage units, so on a phone it shrinks with the stage: grow it back (1 on tablets)
+  stageEl.style.setProperty('--hud', Math.min(1.4, Math.max(1, 0.95 / scale)).toFixed(3));
   // low quality renders at a lower resolution (the biggest win on tablets)
   const k = Math.min(QUALITY.low ? 1.25 : 2.5, scale * (window.devicePixelRatio || 1)) * (QUALITY.res || 1);
   canvas.width = Math.round(W * k); canvas.height = Math.round(stageH * k);
@@ -112,6 +114,7 @@ window.addEventListener('keydown', (e) => {
   initAudio();
   keys.add(e.code);
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'paused') resume(); }
+  if ((e.code === 'Space' || e.code === 'Enter') && mode === 'intro') $('introScreen').click();
   if (e.code === 'KeyE' || e.code === 'ShiftLeft') input.surge = true;
   if (e.code === 'Space' && st && st.puzzle && mode === 'play') input.shoot = true;
   if (mode === 'play' && (e.code === 'Space' || e.code.startsWith('Arrow'))) hideHint();
@@ -256,6 +259,12 @@ $('helpBtn2').onclick = () => openHelp('pause');
 $('helpBack').onclick = () => { if (helpFrom === 'pause') { mode = 'paused'; show('pauseScreen'); } else titleScreen(); };
 $('codexBack').onclick = () => titleScreen();
 $('pauseBtn').onclick = () => pause();
+// Rooms run at BASE_SPEED (a brisker pace than real time); the 2x button doubles it. Kept between rooms and runs.
+const BASE_SPEED = 1.4;
+let gameSpeed = save.speed === 2 ? 2 : 1;
+const showSpeed = () => { $('speedBtn').textContent = gameSpeed + '×'; $('speedBtn').classList.toggle('on', gameSpeed === 2); };
+$('speedBtn').onclick = () => { gameSpeed = gameSpeed === 2 ? 1 : 2; save.speed = gameSpeed; persist(); showSpeed(); };
+showSpeed();
 $('resumeBtn').onclick = () => resume();
 $('quitBtn').onclick = () => endRun(false, true);
 $('goBtn').style.display = 'none';
@@ -378,6 +387,8 @@ $('draftBack').onclick = () => {
   titleScreen();
 };
 function cannonIcon(id) {
+  const pic = art('cannon/icon-' + id);   // rendered from the real cannon model (tools/blender/extras.py)
+  if (pic) return `<img src="${pic.src}" width="76" height="76" alt="" style="margin:-6px">`;
   const barrels = id === 'shotgun' ? 3 : id === 'gatling' ? 2 : 1, wide = id === 'sniper' ? 14 : 10, col = { standard: '#35E0B8', gatling: '#FFC83D', shotgun: '#FF8A3A', sniper: '#7FD8FF', splitter: '#A88BFF' }[id];
   let tubes = '';
   for (let k = 0; k < barrels; k++) { const x = 24 + (k - (barrels - 1) / 2) * 11; tubes += `<rect x="${x - wide / 2}" y="${id === 'sniper' ? 4 : 9}" width="${wide}" height="${id === 'sniper' ? 26 : 20}" rx="4" fill="${col}" stroke="#1D2147" stroke-width="2.5"/>`; }
@@ -407,7 +418,7 @@ function openFloorIntro() {
   mode = 'floor';
   hud(false);
   run.introFloor = run.floor;
-  const f = FLOORS[run.floor], T = THEMES[f.theme];
+  const f = floorOf(run), T = THEMES[f.theme];
   $('floorScreen').style.background = `radial-gradient(circle at 50% 35%, ${T.outA}ee, ${T.tint}f2 55%, #0B0C26f5)`;
   $('flKicker').textContent = `FLOOR ${run.floor + 1} OF ${run.floorsMax}`;
   $('flTitle').textContent = f.name.toUpperCase();
@@ -416,7 +427,7 @@ function openFloorIntro() {
   $('flCurses').innerHTML = `<div class="curse sig"><i>★</i><div><b>${sig.name.toUpperCase()}</b><br><span>${sig.desc}</span></div></div>` + (cs.length ? cs.map((c) => `<div class="curse"><i>${CURSE_ICON[c]}</i><div><b>${CURSES[c].name}</b><br><span>${CURSES[c].desc}</span></div></div>`).join('') : '<div class="fl-sub">No curses on this floor.</div>');
   show('floorScreen');
   sfx.set();
-  setTimeout(() => { if (run) warmTheme(FLOORS[run.floor].theme); }, 600);
+  setTimeout(() => { if (run) warmTheme(floorOf(run).theme); }, 600);
 }
 $('flGo').onclick = () => openMap(true);
 
@@ -425,7 +436,7 @@ function openMap(skipIntro) {
   mode = 'map';
   hud(false);
   saveCurrent();
-  const f = FLOORS[run.floor];
+  const f = floorOf(run);
   $('mapKicker').textContent = `FLOOR ${run.floor + 1} OF ${run.floorsMax}` + (run.daily ? ' · DAILY' : run.custom ? ' · SEEDED' : '');
   $('mapTitle').textContent = f.name.toUpperCase();
   const T = THEMES[f.theme];
@@ -445,7 +456,7 @@ function openMap(skipIntro) {
   $('mapLuck').style.display = 'none';
   renderOwned($('mapItems'), false);
   show('mapScreen');
-  setTimeout(() => { if (run && mode === 'map') warmTheme(FLOORS[run.floor].theme); }, 450);
+  setTimeout(() => { if (run && mode === 'map') warmTheme(floorOf(run).theme); }, 450);
 }
 
 const DOOR_INFO = {
@@ -539,14 +550,31 @@ function startStage() {
     for (const o of st.obstacles) { if (o.kind === 'deflector') mazeKinds.push('maze'); if (o.kind === 'ring') mazeKinds.push('ring_' + o.type); }
     if (st.enemies.some((e) => e.stack)) mazeKinds.push('stack');
     const newMaze = [...new Set(mazeKinds)].filter((k) => MAZE_TIPS[k] && !save.tipsShown.includes(k));
-    const cards = [...kinds.map((k) => [k, `<div class="t-k">NEW BLOCK</div><div class="t-t">${BLOCKS[k].name.toUpperCase()}</div><div class="t-d">${BLOCKS[k].tip}</div>`]),
-      ...newMaze.map((k) => [k, `<div class="t-k">NEW</div><div class="t-t">${MAZE_TIPS[k][0]}</div><div class="t-d">${MAZE_TIPS[k][1]}</div>`])].slice(0, 2);
+    const pic = (k) => { const a = art(`block/${k}@square-0`); return a ? `<img src="${a.src}" alt="">` : ''; };
+    const cards = [...kinds.map((k) => [k, `<div class="ic-card">${pic(k)}<div><div class="t-k">NEW BLOCK</div><div class="t-t">${BLOCKS[k].name.toUpperCase()}</div><div class="t-d">${BLOCKS[k].tip}</div></div></div>`]),
+      ...newMaze.map((k) => [k, `<div class="ic-card"><div><div class="t-k">NEW</div><div class="t-t">${MAZE_TIPS[k][0]}</div><div class="t-d">${MAZE_TIPS[k][1]}</div></div></div>`])].slice(0, 4);
     if (cards.length) {
       save.tipsShown.push(...cards.map(([k]) => k)); persist();
-      setTimeout(() => { if (mode === 'play') for (const [, html] of cards) toast(html, 3400); }, save.aimHint ? 1900 : 10500);
+      showIntro(cards.map(([, html]) => html));
     }
   }
 
+}
+
+// What is new in this room is explained before it starts: the room waits behind the cards until you tap.
+function showIntro(cards) {
+  mode = 'intro'; input.firing = false; drag = null;
+  menuT = 0;   // draw the new room a few frames, so it shows behind the cards
+  $('introCards').innerHTML = cards.join('');
+  show('introScreen');
+  const go = () => {
+    if (mode !== 'intro') return;
+    mode = 'play'; show(null);
+    clearTimeout(hintTimer);
+    if (!save.aimHint && !st.puzzle) hintTimer = setTimeout(() => { if (mode === 'play' && !drag) { $('hint').classList.remove('hidden'); hintShown = true; hintTimer = setTimeout(hideHint, 8000); } }, 900);
+  };
+  // a short wait first, so a tap meant for the door does not skip the cards
+  setTimeout(() => { $('introScreen').onclick = go; }, 350);
 }
 
 function roomWon() {
@@ -1152,7 +1180,13 @@ function handleEventList(s, live) {
       case 'shot': if (live) sfx.shot(); fx.burst(e.x, e.y - 10, C.mint, 2, 80, 3, 0.25); break;
       case 'gate': if (live) sfx.gate(); if (Math.random() < 0.35) fx.burst(e.x, e.y, e.div ? C.coral : C.blue, 2, 90, 3, 0.3); break;
       case 'pdie': fx.burst(e.x, e.y, e.burn ? C.fire : e.frost ? C.ice : C.mint, 4, 110, 3.5, 0.4); break;   // silent: balls fade all the time
-      case 'edie': if (e.block) { const [b1, b2] = blockColors(e.block); fx.chunks(e.x, e.y, b1, b2, e.cause === 'end' ? 5 : 7); fx.burst(e.x, e.y, '#FFFFFF', 3, 140, 3, 0.25); if (live) sfx.pop(e.block); break; }
+      case 'edie': if (e.block) {
+        const [b1, b2] = blockColors(e.block); fx.chunks(e.x, e.y, b1, b2, e.cause === 'end' ? 5 : e.big ? 12 : 7); fx.burst(e.x, e.y, '#FFFFFF', e.big ? 8 : 3, e.big ? 220 : 140, 3, 0.25); if (live) sfx.pop(e.block);
+        // hit-stop: a big block or a boss part freezes the game for a blink, with a ring and a kick of shake
+        if (e.big && live && timeScale === 1 && e.cause !== 'end') { timeScale = 0.12; slowT = 0.07; fx.addShake(4); fx.ring(e.x, e.y, 46, '#FFFFFF', 0.25, 6); }
+        break;
+      }
+      case 'roomClear': if (live) { timeScale = 0.25; slowT = 0.9; fx.flash = 0.35; fx.ring(e.x, e.y, 160, '#FFE16B', 0.7, 10); fx.burst(e.x, e.y, '#FFE16B', 40, 360, 5, 0.9); fx.confettiBurst(); sfx.fieldClear && sfx.fieldClear(); vibrate([30, 30, 60]); } break;
         fx.burst(e.x, e.y, e.type === 'warded' ? C.storm : C.coral, e.cause === 'end' ? 8 : 5, e.cause === 'end' ? 240 : 120, 4, 0.45); if (live) sfx.pop(); break;
       case 'clash': if (live) sfx.clash(); break;
       case 'boom': {
@@ -1164,7 +1198,7 @@ function handleEventList(s, live) {
       case 'freeze': fx.flash = 0.35; fx.text(W / 2, 520, 'FREEZE!', C.ice, 34); if (live) sfx.zap(); break;
       case 'zap': fx.zap(e.pts); if (live) sfx.zap(); break;
       case 'dmgNum': if (!QUALITY.low || Math.random() < 0.4) fx.text(e.x + (Math.random() - 0.5) * 14, e.y, String(e.n), e.n >= 8 ? '#FF7AD9' : '#FFE16B', 14 + Math.min(10, e.n), 0.5); break;
-      case 'comboMile': if (live) { fx.text(W - 86, 260, `×${e.n}!`, '#FF7AD9', 30, 0.8); if (e.n % 100 === 0) sfx.coin(); } break;
+      case 'comboMile': if (live && e.n % 100 === 0) sfx.coin(); break;   // the combo meter (render.js drawCombo) shows the count
       case 'timePlus': fx.text(e.x || 270, (e.y || 500) - 10, `+${e.n}s`, '#FFB0C8', 22); break;
       case 'timeUp': if (live) banner('TIME', "TIME'S UP!", 'The run is over', 'boss', 1600); break;
       case 'blockHit': if (live) sfx.hit(e.mat); break;
@@ -1312,6 +1346,32 @@ function handleEventList(s, live) {
       case 'portal': fx.ring(e.x, e.y, 34, '#7FD0FF', 0.25, 4); fx.ring(e.x2, e.y2, 34, '#FFB347', 0.25, 4); if (live && Math.random() < 0.3) sfx.zap(); break;
       case 'switch': fx.ring(e.x, e.y, 60, '#35E0B8', 0.4, 6); fx.text(e.x, e.y - 26, 'DOOR OPEN!', '#35E0B8', 20); if (live) { sfx.block(); sfx.coin(); } break;
       case 'absorb': fx.burst(e.x, e.y, '#8E97AA', 3, 60, 2.5, 0.3); break;
+      case 'tunnel': {
+        const now = performance.now() / 1000; s.tunFlash = s.tunFlash || {}; s.tunFlash[0] = s.tunFlash[1] = now + 0.15;
+        if (Math.random() < 0.35) { fx.ring(e.x, e.y, 26, e.id ? '#FFB347' : '#7FD0FF', 0.25, 4); fx.ring(e.x2, e.y2, 26, e.id ? '#7FD0FF' : '#FFB347', 0.25, 4); }
+        if (live && Math.random() < 0.3) sfx.zap();
+        break;
+      }
+      case 'boltPop': fx.burst(e.x, e.y, e.kind === 'acid' ? '#B8FF7A' : e.kind === 'crate' ? '#C8913A' : '#FFE0B8', 8, 140, 3.5, 0.35); if (live) sfx.clash(); break;
+      case 'boltHit': fx.ring(e.x, e.y, 40, '#FF5A6A', 0.3, 6); fx.text(e.x, e.y - 30, '-' + e.n, '#FF7A8C', 22); fx.addShake(5); if (live) { sfx.leak(); vibrate(40); } break;
+      case 'boltMiss': fx.burst(e.x, e.y, '#8E97AA', 4, 70, 2.5, 0.3); break;
+      case 'boltLand': fx.burst(e.x, e.y, '#C8913A', 8, 110, 3, 0.35); fx.addShake(2); if (live) sfx.fortHit(false); break;
+      case 'ramHit': fx.addShake(9); fx.flash = 0.25; if (live) { sfx.boom(); vibrate(60); } break;
+      case 'wallUp': fx.ring(e.x, e.y, 60, '#7FB2FF', 0.35, 5); if (live) sfx.block(); break;
+      case 'lay': fx.ring(e.x, FORT_Y + 40, 60, '#FFD08A', 0.35, 5); break;
+      case 'twinWait': fx.text(e.x, e.y - 30, 'THE OTHER ONE - QUICK!', '#FFE16B', 18, 1.4); break;
+      case 'overheat': fx.ring(e.x, FORT_Y, 140, '#FF6A1A', 0.6, 10); fx.burst(e.x, FORT_Y + 20, '#FFB347', 40, 300, 5, 0.8); fx.text(e.x, FORT_Y + 90, 'OVERHEAT! -' + e.n, '#FFC83D', 28, 1.4); fx.addShake(12); fx.flash = 0.4; if (live) { sfx.boom(); sfx.fortDown(); vibrate([60, 40, 90]); } break;
+      case 'conduct': fx.zap([[e.x, e.y], [e.x2, e.y2]]); if (e.n) fx.text(e.x2, e.y2 + 60, '-' + e.n, '#FFE16B', 22); if (live) sfx.zap(); break;
+      case 'bolt': fx.zap([[e.x, e.y0], [e.x, (e.y0 + e.y1) / 2], [e.x, e.y1]]); fx.ring(e.x, e.y1 - 40, 50, '#FFE16B', 0.25, 6); fx.flash = 0.2; if (live) sfx.shock(); break;
+      case 'freeze': fx.flash = 0.15; if (live) sfx.block(); break;
+      case 'burst': fx.ring(e.x, e.y, 80, '#FFD84D', 0.45, 8); fx.burst(e.x, e.y, '#FFB020', 30, 260, 5, 0.6); fx.text(e.x, e.y - 40, 'BURST! -' + e.n, '#FFD84D', 24, 1.2); fx.addShake(8); if (live) { sfx.boom(); vibrate(60); } break;
+      case 'boulderBack': fx.ring(e.x, e.y, 50, '#FFE16B', 0.3, 6); fx.text(e.x, e.y - 30, 'RETURN!', '#FFE16B', 20); if (live) sfx.fortHit(true); break;
+      case 'boulderHit': fx.burst(e.x, e.y + 20, '#C9B8A0', 30, 260, 6, 0.7); fx.text(e.x, e.y + 70, '-' + e.n, '#FFE16B', 26, 1.2); fx.addShake(12); if (live) { sfx.boom(); vibrate([50, 30, 70]); } break;
+      case 'darkness': if (live) sfx.warn(); break;
+      case 'hands': if (live) sfx.warn(); break;
+      case 'pulse': fx.addShake(4); if (live) sfx.fortHit(true); break;
+      case 'echo': break;
+      case 'spiked': fx.burst(e.x, e.y, '#FF4A5A', 5, 110, 3, 0.3); if (live) sfx.clash(); break;
       case 'padHit': st && (st.padFlash = st.padFlash || {}, st.padFlash[e.top ? 'T' : e.left ? 'L' : 'R'] = performance.now() / 1000 + 0.12); if (live) sfx.pad(); break;
       case 'arena': break;
       case 'wardPop': fx.ring(e.x, e.y, 22, '#F2557A', 0.25, 4); break;
@@ -1382,7 +1442,7 @@ function frame(now) {
     void kbFire;
     // the cannon fires all the time (after the room intro); you only aim
     const inp = { aimX: input.aimX, angle: input.angle, firing: !st.puzzle && st.t > 0.9, shoot: input.shoot, surge: false };
-    const ff = 1;
+    const ff = gameSpeed * BASE_SPEED;
     acc += real * timeScale * ff;
     let n = 0;
     // the simulation gets a time budget per frame: on a slow device a busy volley plays a little
@@ -1418,7 +1478,7 @@ function frame(now) {
   const live = mode === 'play' || mode === 'cleared';
   menuT = live ? 0 : menuT + real;
   if (live || menuT < 0.45) {
-    fx.update(real * (mode === 'play' ? timeScale : 1));
+    fx.update(real * (mode === 'play' ? timeScale * gameSpeed * BASE_SPEED : 1));
     if (st && mode !== 'title') { draw(ctx, st, fx, tsec, VIEW); drawBanner(ctx); }
   }
 }

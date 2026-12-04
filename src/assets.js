@@ -4,7 +4,10 @@
 const ART = new Map();     // 'ball/p' -> loaded Image
 // Big full-screen pictures (arena backgrounds) are not loaded up front: only the one in use is kept in
 // memory, so a phone holds one ~8 MB background instead of all six. See loadArt / keepOnly.
-const LAZY = /^bg\//;
+// Also lazy: a floor's own versions of things (boss layers 'boss/x-hull@frost', boss parts 'block/x.frost@circle')
+// and the scenery strips 'scenery/frost-base': only the floor being played keeps them (see loadTheme).
+const THEME_RE = /@(meadow|ember|frost|storm|iron|heart)$|\.(meadow|ember|frost|storm|iron|heart)@|^scenery\/(meadow|ember|frost|storm|iron|heart)-/;
+const LAZY = new RegExp('^bg/|' + THEME_RE.source);
 const LAZY_URL = new Map();  // 'bg/ember' -> url
 const pending = new Map();   // key -> Promise
 const SOUND = new Map();   // 'sfx/hit' -> url (decoded by audio.js once sound is unlocked)
@@ -35,6 +38,14 @@ export function loadArt(key) {
 // frees the big pictures matching prefix except the one still in use
 export function keepOnly(prefix, key) {
   for (const k of [...ART.keys()]) if (k.startsWith(prefix) && k !== key && LAZY_URL.has(k)) ART.delete(k);
+}
+// loads every file made for one floor theme and frees the other floors' ones
+let curTheme = null;
+export function loadTheme(theme) {
+  if (theme === curTheme || !LAZY_URL.size) return;   // (before the manifest is in, try again next frame)
+  curTheme = theme;
+  for (const k of [...ART.keys()]) { const m = k.match(THEME_RE); if (m && (m[1] || m[2] || m[3]) !== theme) ART.delete(k); }
+  for (const k of LAZY_URL.keys()) { const m = k.match(THEME_RE); if (m && (m[1] || m[2] || m[3]) === theme) loadArt(k); }
 }
 export function artLights(key) { return LIGHTS[key] || null; }
 export function soundUrl(key) { return SOUND.get(key) || null; }

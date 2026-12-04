@@ -1,6 +1,6 @@
 # Renders Blockfall Depths's 3D sprites into assets/art/.
 #   blender -b --factory-startup -P tools/blender/render.py -- <what> [--draft]
-#   what: blocks | blocks:magma,ice | shapes:hex,pent | bosses | boss:gatekeeper | balls | cannon | pads | wallpads[:iron] | bg | bg:ember,frost | all     (--draft = fewer samples, for quick looks)
+#   what: blocks | blocks:magma,ice | shapes:hex,pent | bosses | boss:gatekeeper | icons | barrels | traps | yard | extras | balls | cannon | pads | wallpads[:iron] | bg | bg:ember,frost | all     (--draft = fewer samples, for quick looks)
 # Look: low-poly, soft sun from the top left, a soft drop shadow (shadow catcher), seen from slightly
 # in front (TILT). Objects are nudged so their top face lines up with the game's 2D footprint.
 import bpy, bmesh, math, os, sys
@@ -146,7 +146,7 @@ BLOCKS = {   # material look per block kind
     'magma': dict(color='#2E0E08', color2='#4A1A0E', rough=0.8, emit='#FF5A10', emit_strength=0.12, noise_bump=0.45),
     'ice': dict(color='#BFF0FF', rough=0.08, coat=0.8),
     'armor': dict(color='#AEB6C6', rough=0.3, metal=0.85),
-    'shift': dict(color='#B57CFF', rough=0.4, emit='#8A50D8', emit_strength=0.3),
+    'shift': dict(color='#F06AE6', rough=0.4, emit='#A0209A', emit_strength=0.3),   # pink, like BLOCK_COL in src/render.js
     'charged': dict(color='#7A88FF', rough=0.35, emit='#4A5CE0', emit_strength=0.4),
     'regrow': dict(color='#5ED67E', rough=0.6, noise_bump=0.15),
     'shielded': dict(color='#5EB4F0', rough=0.35, coat=0.5),
@@ -749,16 +749,30 @@ def render_ceiling(sc, key, px_scale):
 
 # ---------- bosses: tools/blender/bosses.py ----------
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bosses.py'), encoding='utf8').read())
+# ---------- cannon icons and barrels, traps, the gun yard: tools/blender/extras.py ----------
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'extras.py'), encoding='utf8').read())
+# ---------- scenery strips above and below the room: tools/blender/scenery.py ----------
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scenery.py'), encoding='utf8').read())
+# ---------- the modern cannon (replaces the field gun's pieces): tools/blender/cannon2.py ----------
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cannon2.py'), encoding='utf8').read())
 
 
 
 what = ARGS[0] if ARGS else 'test'
 sc = reset()
 if what.startswith('blocks:'): render_blocks(sc, what.split(':', 1)[1].split(','))
+# themed boss pass: bosstheme:<theme>[:id,id]  (one theme per Blender run: dressed materials stay dressed)
+if what == 'scenery' or what.startswith('scenery:'): render_scenery(sc, what.split(':', 1)[1].split(',') if ':' in what else None)
+if what.startswith('bosstheme:'):
+    bits = what.split(':'); BOSS_THEME = bits[1]
+    for key in (bits[2].split(',') if len(bits) > 2 else BOSS_RENDER): BOSS_RENDER[key](sc)
 if what.startswith('boss:'):
     for key in what.split(':', 1)[1].split(','): BOSS_RENDER[key](sc)
 if what in ('bosses', 'all'):
     for f in BOSS_RENDER.values(): f(sc)
+if what in EXTRAS: EXTRAS[what](sc)
+if what == 'extras':
+    for f in EXTRAS.values(): f(sc)
 if what.startswith('shapes:'): render_blocks(sc, list(BLOCKS), what.split(':', 1)[1].split(','))   # every kind, only these shapes
 if what in ('test', 'blocks', 'all'): render_blocks(sc, ['stone', 'coin'] if what == 'test' else list(BLOCKS))
 if what in ('test', 'balls', 'all'): render_balls(sc)
