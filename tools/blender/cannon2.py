@@ -255,3 +255,261 @@ def render_yard(sc):
 
 
 EXTRAS.update({'icons': render_icons, 'barrels': render_barrels, 'yard': render_yard})
+
+
+# ---- modern traps: the same boxes as extras.py TRAP_BOX, re-made in the turret's steel-and-hazard style ----
+def render_traps2(sc):
+    _old_traps(sc)   # tar, bumper, hole and the rest stay as they were; the six below are replaced
+    M = _m2()
+    chrome = material('t2_chrome', '#D8DEE8', rough=0.12, metal=1.0)
+    spk = material('t2_spike', '#C9D0DC', rough=0.3, metal=0.7)
+    red = material('t2_red', '#FF3B3B', rough=0.2, emit='#FF2A2A', emit_strength=2.6)
+    redp = material('t2_redp', '#C8283A', rough=0.35, metal=0.4, coat=0.5)
+    basalt = material('t2_basalt', '#2A2026', color2='#16101A', rough=0.85, noise_bump=0.6)
+    lava = material('t2_lava', '#FF8A2A', color2='#C2361A', rough=0.4, emit='#FF5A10', emit_strength=2.0, noise_bump=0.25)
+    coil = material('t2_coil', '#C9783A', rough=0.25, metal=1.0)
+    orb = material('t2_orb', '#5A78FF', rough=0.05, coat=1.0, emit='#7F98FF', emit_strength=1.3)
+    cyan = M['glow']
+
+    def frame(kind, topdown=False):
+        w, h, fx, fy = TRAP_BOX[kind]
+        clear_objects()
+        set_view(sc, 0 if topdown else TILT, not topdown)
+        sc.render.resolution_x, sc.render.resolution_y = int(w * 4), int(h * 4)
+        sc.camera.data.ortho_scale = max(w, h) * U
+        sc.camera.data.shift_x = (0.5 - fx) * w / max(w, h)
+        sc.camera.data.shift_y = (fy - 0.5) * h / max(w, h)
+
+    def stripes(x0, x1, y0, y1, z0, z1, w=6.0):
+        """diagonal hazard stripes filling the band x0..x1, y0..y1"""
+        _box(x0, y0, x1, y1, z0, z1, M['dark'], 0.005)
+        sk = (y1 - y0) * 0.8
+        x = x0
+        while x < x1:
+            a, b = max(x, x0), min(x + w, x1 - sk)
+            if b > a: _poly([(a, y0), (b, y0), (b + sk, y1), (a + sk, y1)], z1, z1 + 0.25, M['hazard'], 0.002)
+            x += 2 * w
+
+    def smooth(o):
+        bpy.context.view_layer.objects.active = o; bpy.ops.object.shade_smooth(); return o
+
+    # spikes: an armoured strip (84 x 30) with a row of chrome spikes and a red warning light along the front
+    frame('spikes')
+    _box(-43, -15, 43, 15, 0, 5, M['gun'], 0.08)
+    _box(-40, -12, 40, 12, 5, 6, M['plate'], 0.04)
+    stripes(-40, -30, -12, 12, 6, 6.3, 3.5); stripes(30, 40, -12, 12, 6, 6.3, 3.5)
+    _box(-38, 12.5, 38, 14.5, 3, 4.6, red, 0.01)
+    for i in range(6):
+        x = -25 + i * 10
+        bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=4.6 * U, radius2=0.2 * U, depth=24 * U, location=(x * U, 0, 18 * U))
+        smooth(bpy.context.active_object).data.materials.append(spk)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=5.8 * U, depth=1.6 * U, location=(x * U, 0, 6.6 * U))
+        bpy.context.active_object.data.materials.append(M['dark'])
+    for x in (-36, 36):
+        for y in (-8, 8):
+            bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=1.4 * U, depth=1 * U, location=(x * U, y * U, 6.5 * U)); bpy.context.active_object.data.materials.append(M['light'])
+    render_to(sc, 'trap/spikes')
+
+    # saw: from straight above (the game spins it): a hooked steel blade, slotted body, hazard hub and a red core
+    frame('saw', topdown=True)
+    teeth = []
+    for k in range(16):
+        a = k * 2 * math.pi / 16
+        teeth += [(math.cos(a) * 21 * U, math.sin(a) * 21 * U), (math.cos(a + 0.12) * 23.5 * U, math.sin(a + 0.12) * 23.5 * U), (math.cos(a + 0.39) * 17.5 * U, math.sin(a + 0.39) * 17.5 * U)]
+    prism('blade', teeth, 2 * U, bevel=0.004).data.materials.append(chrome)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=16.5 * U, depth=1.2 * U, location=(0, 0, 2.4 * U)); bpy.context.active_object.data.materials.append(M['gun'])
+    for k in range(5):
+        a = k * 2 * math.pi / 5
+        bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=2.6 * U, depth=1 * U, location=(math.cos(a) * 11 * U, math.sin(a) * 11 * U, 3.1 * U)); bpy.context.active_object.data.materials.append(M['dark'])
+    bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=7.5 * U, depth=2 * U, location=(0, 0, 3.6 * U)); bpy.context.active_object.data.materials.append(M['hazard'])
+    bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=5.5 * U, depth=2.4 * U, location=(0, 0, 4 * U)); bpy.context.active_object.data.materials.append(M['gun'])
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=3 * U, depth=3 * U, location=(0, 0, 4.4 * U)); bpy.context.active_object.data.materials.append(red)
+    render_to(sc, 'trap/saw')
+
+    # spinner: from straight above (turned and stretched by the game; 130 long): a steel beam with hazard bands and a lit spine
+    frame('spinner', topdown=True)
+    _box(-65, -7, 65, 7, 0, 5, M['gun'], 0.1)
+    _box(-58, -1.2, -12, 1.2, 5, 5.6, cyan, 0.005); _box(12, -1.2, 58, 1.2, 5, 5.6, cyan, 0.005)
+    stripes(-64, -59, -6, 6, 5, 5.2, 2.5); stripes(59, 64, -6, 6, 5, 5.2, 2.5)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=9 * U, depth=6 * U, location=(0, 0, 3.5 * U)); bpy.context.active_object.data.materials.append(M['plate'])
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=4 * U, depth=7.5 * U, location=(0, 0, 3.8 * U)); bpy.context.active_object.data.materials.append(M['hazard'])
+    for x in (-30, 30):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=1.5 * U, depth=6 * U, location=(x * U, -4.5 * U, 3 * U)); bpy.context.active_object.data.materials.append(M['light'])
+        bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=1.5 * U, depth=6 * U, location=(x * U, 4.5 * U, 3 * U)); bpy.context.active_object.data.materials.append(M['light'])
+    render_to(sc, 'trap/spinner')
+
+    # barrier (the bosses' sweeping beam, 120 x 22): an armoured beam with a hazard face and red lights on its end posts
+    frame('barrier')
+    _box(-60, -11, 60, 11, 0, 7, M['gun'], 0.08)
+    stripes(-50, 50, -8, 8, 7, 7.4, 6)
+    for x in (-55, 55):
+        _box(x - 5, -11, x + 5, 11, 0, 11, M['plate'], 0.05)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=3 * U, location=(x * U, 0, 12 * U)); smooth(bpy.context.active_object).data.materials.append(red)
+    render_to(sc, 'trap/barrier')
+
+    # pylon: a tesla tower on an armoured hex foot: copper coil with lit bands and a blue orb (not blown out)
+    frame('pylon')
+    hexf = [(math.cos(k * math.pi / 3) * 18, math.sin(k * math.pi / 3) * 12) for k in range(6)]
+    _poly(hexf, 0, 7, M['gun'], 0.08)
+    _poly([(x * 0.8, y * 0.8) for x, y in hexf], 7, 9, M['hazard'], 0.04)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=6.5 * U, depth=32 * U, location=(0, 0, 25 * U)); smooth(bpy.context.active_object).data.materials.append(M['dark'])
+    for i, z in enumerate((14, 19, 24, 29, 34)):
+        bpy.ops.mesh.primitive_torus_add(major_radius=7.6 * U, minor_radius=1.3 * U, major_segments=32, minor_segments=8, location=(0, 0, z * U))
+        bpy.context.active_object.data.materials.append(cyan if i == 2 else coil)
+    bpy.ops.mesh.primitive_torus_add(major_radius=10 * U, minor_radius=1.8 * U, major_segments=40, minor_segments=10, location=(0, 0, 41 * U)); bpy.context.active_object.data.materials.append(M['plate'])
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=8 * U, location=(0, 0, 48 * U)); smooth(bpy.context.active_object).data.materials.append(orb)
+    render_to(sc, 'trap/pylon')
+
+    # lava: a glowing pool set in a ring of cut basalt slabs
+    frame('lava')
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1); o = smooth(bpy.context.active_object); o.scale = (45 * U, 25 * U, 2.5 * U); o.data.materials.append(lava)
+    n = 18
+    for k in range(n):
+        a0, a1 = k / n * 2 * math.pi + 0.02, (k + 1) / n * 2 * math.pi - 0.02
+        ri, ro = 1.0, 1.0 + 0.2 + 0.06 * ((k * 7) % 3)
+        pts = [(math.cos(a) * 44 * r, math.sin(a) * 25 * r * 1.1) for a, r in ((a0, ri), (a1, ri), (a1, ro), (a0, ro))]
+        _poly(pts, 0, 4 + (k * 5) % 3, basalt, 0.06)
+    render_to(sc, 'trap/lava')
+    sc.camera.data.shift_x = 0; sc.camera.data.shift_y = 0
+    set_view(sc, TILT, True)
+
+
+# breakable crates (sim kind 'crate', no style): an olive steel supply crate, and a thin plank for the lid-like ones.
+# Drawn stretched to the crate's own box by render.js (crate 64 x 32, slab 80 x 16, game units).
+TRAP_BOX['crate'] = (76, 48, 0.5, 0.54)
+TRAP_BOX['crateslab'] = (90, 30, 0.5, 0.55)
+
+
+def render_crates(sc):
+    M = _m2()
+    olive = material('cr_olive', '#5E6B4E', color2='#4E5A40', rough=0.55, metal=0.35, noise_bump=0.15)
+    oliveD = material('cr_oliveD', '#3A4432', rough=0.6, metal=0.4)
+    stencil = material('cr_stencil', '#E8E2C8', rough=0.6)
+
+    def frame(kind):
+        w, h, fx, fy = TRAP_BOX[kind]
+        clear_objects()
+        set_view(sc, TILT, True)
+        sc.render.resolution_x, sc.render.resolution_y = int(w * 4), int(h * 4)
+        sc.camera.data.ortho_scale = max(w, h) * U
+        sc.camera.data.shift_x = (0.5 - fx) * w / max(w, h)
+        sc.camera.data.shift_y = (fy - 0.5) * h / max(w, h)
+
+    frame('crate')
+    _box(-32, -16, 32, 16, 0, 22, olive, 0.12)
+    # raised panels, steel corner frame, a hazard band and latches
+    _box(-27, -12, -2, 12, 22, 23.2, oliveD, 0.06); _box(2, -12, 27, 12, 22, 23.2, oliveD, 0.06)
+    for x in (-32, 28):
+        _box(x, -16, x + 4, 16, 0, 23.5, M['gun'], 0.05)
+    _box(-2, -16, 2, 16, 0, 23.8, M['hazard'], 0.03)
+    for x in (-16, 16):
+        _box(x - 4, 15.5, x + 4, 17, 8, 16, M['light'], 0.02)
+    for x in (-30, 30):
+        for y in (-14, 14):
+            bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=1.3 * U, depth=1 * U, location=(x * U, y * U, 24 * U)); bpy.context.active_object.data.materials.append(M['light'])
+    _box(-22, -3, -8, 3, 23.2, 23.5, stencil, 0.01); _box(8, -3, 22, 3, 23.2, 23.5, stencil, 0.01)
+    render_to(sc, 'trap/crate')
+
+    frame('crateslab')
+    _box(-40, -8, 40, 8, 0, 9, olive, 0.08)
+    for x in (-40, 36): _box(x, -8, x + 4, 8, 0, 10, M['gun'], 0.04)
+    _box(-2, -8, 2, 8, 0, 10.2, M['hazard'], 0.02)
+    for x in (-21, 21): _box(x - 12, -4, x + 12, 4, 9, 9.8, oliveD, 0.03)
+    render_to(sc, 'trap/crateslab')
+    sc.camera.data.shift_x = 0; sc.camera.data.shift_y = 0
+    set_view(sc, TILT, True)
+
+
+# Special rooms: the treasure chest (closed / open / locked for vaults) and the shop's market stall.
+#   room/chest-closed, room/chest-open, room/chest-locked   256 x 256, three-quarter view
+#   room/shop                                                512 x 340, three-quarter view
+def render_rooms(sc):
+    M = _m2()
+    gold = material('rm_gold', '#FFC83D', rough=0.25, metal=1.0)
+    goldglow = material('rm_goldglow', '#FFD86A', rough=0.3, emit='#FFB830', emit_strength=4.0)
+    gem_r = material('rm_gemr', '#FF4A6A', rough=0.05, coat=1.0, emit='#FF2A4A', emit_strength=1.2)
+    gem_b = material('rm_gemb', '#4AB8FF', rough=0.05, coat=1.0, emit='#2A8AFF', emit_strength=1.2)
+    red = material('rm_red', '#FF3B3B', rough=0.2, emit='#FF2A2A', emit_strength=2.6)
+    teal = material('rm_teal', '#2FCFAE', rough=0.45)
+    cream = material('rm_cream', '#F2EEDC', rough=0.5)
+    olive = material('rm_olive', '#5E6B4E', rough=0.55, metal=0.35)
+
+    def group(objs, rz):
+        root = bpy.data.objects.new('grp', None); bpy.context.scene.collection.objects.link(root)
+        for o in objs:
+            if o.parent is None: o.parent = root
+        root.rotation_euler = (0, 0, math.radians(rz))
+        return root
+
+    def chest(state):
+        clear_objects()
+        set_view(sc, math.radians(50), True)
+        sc.render.resolution_x = sc.render.resolution_y = 256
+        sc.camera.data.ortho_scale = 120 * U
+        sc.camera.data.shift_x = 0; sc.camera.data.shift_y = 0.04
+        objs = []
+        W2, D2, H = 30, 19, 26
+        objs.append(_box(-W2, -D2, W2, D2, 0, H, M['gun'], 0.12))
+        for x in (-W2, W2 - 4): objs.append(_box(x, -D2 - 0.5, x + 4, D2 + 0.5, 0, H + 0.5, gold, 0.06))   # corner bands
+        objs.append(_box(-W2, -D2 - 0.6, W2, -D2 + 1.5, H - 3, H - 1.5, M['glow'], 0.01))                # lit seam
+        objs.append(_box(-W2, D2 - 1.5, W2, D2 + 0.6, H - 3, H - 1.5, M['glow'], 0.01))
+        if state == 'open':
+            objs.append(_box(-W2 + 3, -D2 + 3, W2 - 3, D2 - 3, H - 4, H - 0.5, goldglow, 0.02))         # the treasure glow
+            for x, y, r in ((-12, -4, 4.5), (6, 3, 5), (16, -6, 4), (-2, 8, 4)):
+                bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=r * U, depth=1.6 * U, location=(x * U, y * U, (H + 1) * U)); bpy.context.active_object.data.materials.append(gold); objs.append(bpy.context.active_object)
+            for x, y, m in ((-4, -8, gem_r), (12, 6, gem_b)):
+                bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=4 * U, location=(x * U, y * U, (H + 3) * U)); bpy.context.active_object.data.materials.append(m); objs.append(bpy.context.active_object)
+            # the lid, swung up on its back hinge
+            lid = _box(-W2, -2, W2, 2 * D2 - 2, 0, 9, M['plate'], 0.1)
+            band = _box(-4, -2.5, 4, 2 * D2 - 1.5, 0, 9.5, gold, 0.03)
+            hinge = bpy.data.objects.new('hinge', None); bpy.context.scene.collection.objects.link(hinge)
+            for o in (lid, band): o.parent = hinge
+            hinge.location = (0, D2 * U, H * U); hinge.rotation_euler = (math.radians(105), 0, 0)
+            objs.append(hinge)
+        else:
+            objs.append(_box(-W2, -D2, W2, D2, H, H + 9, M['plate'], 0.1))
+            objs.append(_box(-4, -D2 - 0.5, 4, D2 + 0.5, H, H + 9.5, gold, 0.03))
+            objs.append(_box(-5, -D2 - 2, 5, -D2, H - 8, H + 2, gold, 0.03))                              # latch
+            if state == 'locked':
+                objs.append(_box(-7, -D2 - 6, 7, -D2 - 1, H - 16, H - 4, M['light'], 0.05))
+                bpy.ops.mesh.primitive_torus_add(major_radius=5 * U, minor_radius=1.5 * U, location=(0, (-D2 - 3.5) * U, (H - 3) * U), rotation=(math.pi / 2, 0, 0))
+                bpy.context.active_object.data.materials.append(M['light']); objs.append(bpy.context.active_object)
+                bpy.ops.mesh.primitive_uv_sphere_add(radius=1.8 * U, location=(0, (-D2 - 6.2) * U, (H - 10) * U)); bpy.context.active_object.data.materials.append(red); objs.append(bpy.context.active_object)
+        group(objs, -24)
+        render_to(sc, 'room/chest-' + state)
+
+    for st_ in ('closed', 'open', 'locked'): chest(st_)
+
+    # the shop: a market stall with a striped awning, a counter and stock on the shelves
+    clear_objects()
+    set_view(sc, math.radians(48), True)
+    sc.render.resolution_x, sc.render.resolution_y = 512, 340
+    sc.camera.data.ortho_scale = 190 * U
+    sc.camera.data.shift_x = 0; sc.camera.data.shift_y = 0.1
+    objs = []
+    objs.append(_box(-70, -14, 70, 14, 0, 30, M['gun'], 0.1))                       # counter
+    objs.append(_box(-72, -16, 72, 16, 30, 34, M['plate'], 0.08))
+    objs.append(_box(-66, -14.6, 66, -13.6, 8, 22, M['dark'], 0.01))
+    x = -64
+    while x < 64: objs.append(_poly([(x, -14.8), (x + 6, -14.8), (x + 14, -14.4), (x + 8, -14.4)], 10, 20, M['hazard'], 0.002)); x += 16
+    for xx in (-68, 64): objs.append(_box(xx, 30, xx + 4, 34, 0, 92, M['plate'], 0.05))  # posts
+    objs.append(_box(-70, 20, 70, 34, 30, 62, olive, 0.06))                           # back shelf
+    for xx in (-56, -30, -4, 22, 48):
+        objs.append(_box(xx, 21, xx + 18, 31, 62, 74, olive if xx % 2 else M['gun'], 0.06))
+    for xx, m in ((-46, gem_r), (-10, goldglow), (26, gem_b), (54, M['glow'])):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=6 * U, location=(xx * U, 0, 40 * U)); bpy.context.active_object.data.materials.append(m); objs.append(bpy.context.active_object)
+        objs.append(_box(xx - 7, -7, xx + 7, 7, 34, 36, M['dark'], 0.04))
+    for i in range(10):                                                              # awning: striped, sloping to the front
+        x0 = -80 + i * 16
+        o = _poly([(x0, -30), (x0 + 16, -30), (x0 + 16, 34), (x0, 34)], 92, 94, teal if i % 2 else cream, 0.02)
+        o.rotation_euler = (math.radians(-14), 0, 0); objs.append(o)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=8 * U, depth=2 * U, location=((x0 + 8) * U, -30 * U, 90 * U), rotation=(math.pi / 2, 0, 0))
+        bpy.context.active_object.data.materials.append(teal if i % 2 else cream); objs.append(bpy.context.active_object)
+    group(objs, -10)
+    render_to(sc, 'room/shop')
+    sc.camera.data.shift_x = 0; sc.camera.data.shift_y = 0
+    set_view(sc, TILT, True)
+
+
+_old_traps = EXTRAS['traps']
+EXTRAS.update({'traps': render_traps2, 'crates': render_crates, 'rooms': render_rooms})

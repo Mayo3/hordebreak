@@ -19,12 +19,12 @@ export const RARITY = {
 };
 
 // apply(s) changes stats; pick(run) runs once when the item is taken.
-// Max health changes (in floor-1 terms: 20 = one old heart), scaled to the current floor. Never below 40.
-function lifeChange(run, d, heal) {
+// Max health changes (20 = one old heart); max health doesn't grow by floor. Never below 40.
+export function lifeChange(run, d, heal) {
   if (run.lifeMax0 === undefined) return;
-  const sc = run.lifeScale || 1, before = run.coreMax;
+  const before = run.coreMax;
   run.lifeMax0 = Math.max(40, run.lifeMax0 + d);
-  run.coreMax = Math.round(run.lifeMax0 * sc);
+  run.coreMax = Math.round(run.lifeMax0);
   if (heal) run.coreHp += run.coreMax - before;
   run.coreHp = Math.max(1, Math.min(run.coreHp, run.coreMax));
 }
@@ -67,6 +67,15 @@ export const ITEMS = [
   { id: 'patch', name: 'Patch Kit', rarity: 'common', tags: ['guard'], desc: 'Blocks creep down 15% slower.', apply: (s) => { s.stepMul *= 0.85; } },
   { id: 'bulwark', name: 'Bulwark', rarity: 'uncommon', tags: ['guard'], desc: '+20% max health, and heals that much.', apply: () => {}, pick: (run) => lifeChange(run, 20, true) },
   { id: 'vampire', name: 'Vampire Fang', rarity: 'rare', tags: ['guard'], desc: 'Every 30 blocks destroyed push all blocks back up one step.', apply: (s) => { s.vampire += 1; } },
+  // crits (sim.js blockHit): a hit can crit for big damage
+  { id: 'keenedge', name: 'Keen Edge', rarity: 'common', tags: [], desc: '+7% chance to crit.', apply: (s) => { s.critChance += 0.07; } },
+  { id: 'assassin', name: "Assassin's Mark", rarity: 'uncommon', tags: [], desc: 'Crits deal x4 damage instead of x2.5.', apply: (s) => { s.critMul = Math.max(s.critMul, 4); } },
+  { id: 'luckyseven', name: 'Lucky Seven', rarity: 'rare', tags: [], desc: "Every 7th block a ball hits is a sure crit, and crits split the ball.", apply: (s) => { s.critSeven = true; } },
+  // combo / Fever (sim.js comboHit): the meter fills while a chain runs
+  { id: 'combokeep', name: 'Rhythm', rarity: 'common', tags: [], desc: 'Combos last 0.6 s longer between hits.', apply: (s) => { s.comboKeep = (s.comboKeep || 0) + 0.6; } },
+  { id: 'hotstreak', name: 'Hot Streak', rarity: 'uncommon', tags: [], desc: 'The Fever meter fills 40% faster.', apply: (s) => { s.feverGain = (s.feverGain || 0) + 0.4; } },
+  { id: 'adrenaline', name: 'Adrenaline', rarity: 'uncommon', tags: [], desc: 'Fever lasts 60% longer.', apply: (s) => { s.feverLen = (s.feverLen || 0) + 0.6; } },
+  { id: 'feverdream', name: 'Fever Dream', rarity: 'rare', tags: [], desc: 'Fever starts with a shockwave: every block loses 15% of its health.', apply: (s) => { s.feverBlast = (s.feverBlast || 0) + 1; } },
   { id: 'laststand', name: 'Last Stand', rarity: 'common', tags: ['guard'], desc: 'Fire rate +50% while you are below 20% health.', apply: (s) => { s.lastStand = true; } },
   { id: 'secondwind', name: 'Second Wind', rarity: 'rare', tags: ['guard'], desc: 'Once per run, a hit that would end the run leaves you on 20% health instead.', apply: (s) => { s.secondWind = true; } },
   { id: 'thorns', name: 'Thorn Line', rarity: 'common', tags: ['guard'], desc: 'Blocks in the lower half take 1 damage every second.', apply: (s) => { s.thorns = true; } },
@@ -313,7 +322,7 @@ for (const id of ['thunder', 'quickload', 'boots', 'spring']) { const i = ITEMS.
 
 export function baseStats() {
   return {
-    fireRate: 2.2, shots: 1, spread: 0.09, unitHp: 1, speed: 260, siege: 1.5, coinMult: 1,
+    fireRate: 2.2, shots: 1, spread: 0.09, unitHp: 1, speed: 260, siege: 1.5, coinMult: 1, critChance: 0.05, critMul: 2.5,
     splitChance: 0, splitDepth: 1, miniSpeed: 1.25, miniPerShot: 0,
     burnChance: 0, burnRadius: 34, burnDmg: 1, wildfire: false,
     zapOnDeath: 0, zapChain: 0, gateZap: 0, teslaEvery: 0, tempest: false,
@@ -404,6 +413,49 @@ export const SYNERGIES = [
   { id: 'timelord', name: 'Time Lord', needs: [{ any: ['iceball', 'deepfreeze'] }, { any: ['coldsnap', 'permafrost'] }],
     desc: 'Frozen blocks take double damage.', apply: (s) => { s.frozenDouble = true; } },
 ];
+// Ball evolutions: two exact items fuse into a new kind of ball (its own look and behaviour, see sim.js evo*).
+// They live with the synergies (found, announced and listed the same way) but are marked evo.
+SYNERGIES.push(
+  { id: 'evo_meteor', evo: true, color: '#FF7A2E', name: 'Meteor Swarm', needs: [{ any: ['fireball'] }, { any: ['mitosis'] }],
+    desc: 'EVOLUTION: mini balls become meteors that explode on the first block they hit.', apply: (s) => { s.evoMeteor = true; } },
+  { id: 'evo_glacier', evo: true, color: '#9BE3FF', name: 'Glacier Lance', needs: [{ any: ['iceball'] }, { any: ['spectral'] }],
+    desc: 'EVOLUTION: balls pierce 2 more blocks and freeze every block they pass through.', apply: (s) => { s.evoGlacier = true; } },
+  { id: 'evo_thunder', evo: true, color: '#FFE16B', name: 'Thunder Titan', needs: [{ any: ['stormball'] }, { any: ['colossus'] }],
+    desc: 'EVOLUTION: Giant Balls call lightning onto 5 blocks with every hit.', apply: (s) => { s.evoThunder = true; } },
+  { id: 'evo_midas', evo: true, color: '#FFD84D', name: 'Midas Orb', needs: [{ any: ['jackpot'] }, { any: ['prism'] }],
+    desc: 'EVOLUTION: golden balls deal triple damage, and blocks they break drop a coin.', apply: (s) => { s.evoMidas = true; } },
+  { id: 'evo_plague', evo: true, color: '#7CFF5A', name: 'Plague', needs: [{ any: ['poisonball'] }, { any: ['chain'] }],
+    desc: 'EVOLUTION: a poisoned block that breaks spreads its poison to every block nearby.', apply: (s) => { s.evoPlague = true; } },
+  { id: 'evo_supernova', evo: true, color: '#FF9A3D', name: 'Supernova', needs: [{ any: ['bigbang'] }, { any: ['volatile'] }],
+    desc: 'EVOLUTION: 1 ball in 12 is a supernova that blows up huge on its first hit.', apply: (s) => { s.evoSupernova = true; } },
+  { id: 'evo_railgun', evo: true, color: '#7FE0FF', name: 'Railgun', needs: [{ any: ['laser'] }, { any: ['scope'] }],
+    desc: 'EVOLUTION: full-size balls pierce 4 blocks and deal +50% damage.', apply: (s) => { s.evoRailgun = true; } },
+  { id: 'evo_cerberus', evo: true, color: '#C46BFF', name: 'Cerberus', needs: [{ any: ['tri'] }, { any: ['fork'] }],
+    desc: 'EVOLUTION: every ball splits into three on the first block it hits.', apply: (s) => { s.evoCerberus = true; } },
+  { id: 'evo_quick', evo: true, color: '#D8E0F0', name: 'Quicksilver', needs: [{ any: ['rubberballs'] }, { any: ['superball'] }],
+    desc: 'EVOLUTION: balls fly 30% faster and gain +1 damage with every wall bounce (up to +5).', apply: (s) => { s.evoQuick = true; } },
+  { id: 'evo_solar', evo: true, color: '#FFB020', name: 'Solar Flare', needs: [{ any: ['hotbarrel'] }, { any: ['hothands'] }],
+    desc: 'EVOLUTION: burning balls set every block near their hit on fire.', apply: (s) => { s.evoSolar = true; } },
+  { id: 'evo_blizzard', evo: true, color: '#BFF4FF', name: 'Blizzard', needs: [{ any: ['cryobarrel'] }, { any: ['coldfeet'] }],
+    desc: 'EVOLUTION: icy balls chill every block near their hit.', apply: (s) => { s.evoBlizzard = true; } },
+  { id: 'evo_overload', evo: true, color: '#B88BFF', name: 'Overload', needs: [{ any: ['overvolt'] }, { any: ['voltage'] }],
+    desc: 'EVOLUTION: charged balls zap 3 blocks on every hit, not just once.', apply: (s) => { s.evoOverload = true; } },
+  { id: 'evo_goldrush', evo: true, color: '#FFE066', name: 'Gold Rush', needs: [{ any: ['greedy'] }, { any: ['goldpads'] }],
+    desc: 'EVOLUTION: coin blocks pay triple, and 1 block in 10 drops a coin.', apply: (s) => { s.evoGoldRush = true; } },
+  { id: 'evo_bloodmoon', evo: true, color: '#FF3B5C', name: 'Blood Moon', needs: [{ any: ['pact'] }, { any: ['lastbreath'] }],
+    desc: 'EVOLUTION: every 40 blocks you break heal 3 health.', apply: (s) => { s.evoBloodMoon = true; } },
+  { id: 'evo_hive', evo: true, color: '#5CE08A', name: 'Hive Mind', needs: [{ any: ['recycler'] }, { any: ['pool'] }],
+    desc: 'EVOLUTION: mini balls deal +2 damage and pierce 1 block.', apply: (s) => { s.evoHive = true; } },
+  { id: 'evo_ricochet', evo: true, color: '#FF6AD5', name: 'Ricochet King', needs: [{ any: ['pinball'] }, { any: ['springs'] }],
+    desc: 'EVOLUTION: each block a ball bounces off makes it hit 20% harder (up to +100%).', apply: (s) => { s.evoRicochet = true; } },
+  { id: 'evo_cluster', evo: true, color: '#FF7A4A', name: 'Cluster Bomb', needs: [{ any: ['shrapnel'] }, { any: ['wrecking'] }],
+    desc: 'EVOLUTION: every block that breaks bursts into shrapnel that hits the blocks around it.', apply: (s) => { s.evoCluster = true; } },
+  { id: 'evo_diamond', evo: true, color: '#E8F8FF', name: 'Diamond', needs: [{ any: ['glassballs'] }, { any: ['sharp'] }],
+    desc: "EVOLUTION: a ball's first hit deals triple damage.", apply: (s) => { s.evoDiamond = true; } },
+  { id: 'evo_prismatic', evo: true, color: '#FF8AF0', name: 'Prismatic', needs: [{ any: ['chaosbarrel'] }, { any: ['gamblersdie'] }],
+    desc: 'EVOLUTION: every ball carries a random element: fire, ice, lightning or poison.', apply: (s) => { s.evoPrismatic = true; } },
+);
+export const EVO_COLOR = Object.fromEntries(SYNERGIES.filter((x) => x.evo).map((x) => [x.id.slice(4), x.color]));
 export const SYN_BY_ID = Object.fromEntries(SYNERGIES.map((x) => [x.id, x]));
 
 // Bullet combos: own items of two elements and half the soldiers carrying one element carry both.
@@ -585,6 +637,13 @@ const G = {
   veteran: '<path d="M24 6l5 10 11 2-8 8 2 11-10-5-10 5 2-11-8-8 11-2z" fill="#fff"/>',
   twinchamp: '<path d="M4 30l3-14 5 6 4-10 4 10 5-6 3 14z" fill="#fff"/><path d="M20 40l3-14 5 6 4-10 4 10 5-6 3 14z" fill="#fff" opacity=".8"/>',
   bigbang: '<path d="M24 4l4 12 12-6-6 12 12 4-12 4 6 12-12-6-4 12-4-12-12 6 6-12-12-4 12-4-6-12 12 6z" fill="#fff"/>',
+  combokeep: '<path d="M8 30h20M12 22h20M16 14h20" stroke="#fff" stroke-width="5" stroke-linecap="round"/><circle cx="38" cy="30" r="5" fill="#fff"/>',
+  hotstreak: '<path d="M24 5c3 8 12 12 12 22a12 12 0 0 1-24 0c0-6 4-9 6-13 1 4 3 6 5 6-1-6 0-11 1-15z" fill="#fff"/><path d="M24 26c2 3 5 4 5 8a5 5 0 0 1-10 0c0-3 3-5 5-8z" fill="#FF7A2E"/>',
+  adrenaline: '<path d="M4 26h9l4-10 6 20 5-14 3 4h13" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  feverdream: '<circle cx="24" cy="24" r="7" fill="#fff"/><circle cx="24" cy="24" r="13" stroke="#fff" stroke-width="3.5" fill="none" opacity=".8"/><circle cx="24" cy="24" r="19" stroke="#fff" stroke-width="2.5" fill="none" opacity=".5"/>',
+  keenedge: '<path d="M10 38L34 6l4 4-28 32z" fill="#fff"/><path d="M8 40l6-2-4-4z" fill="#fff"/>',
+  assassin: '<circle cx="24" cy="24" r="14" stroke="#fff" stroke-width="4" fill="none"/><circle cx="24" cy="24" r="4" fill="#fff"/><path d="M24 4v10M24 34v10M4 24h10M34 24h10" stroke="#fff" stroke-width="4"/>',
+  luckyseven: '<path d="M12 10h24l-12 30" stroke="#fff" stroke-width="7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>',
   laststand: '<path d="M24 6l15 6v10c0 10-7 17-15 20-8-3-15-10-15-20V12z" fill="#fff"/><path d="M26 13l-7 12h6l-3 10 9-14h-6z" fill="#F2557A"/>',
   secondwind: '<path d="M24 38s-13-8-16-16c-2-6 2-12 8-12 3 0 6 2 8 5 2-3 5-5 8-5 6 0 10 6 8 12-3 8-16 16-16 16z" fill="#fff"/><path d="M38 4v8M34 8h8" stroke="#fff" stroke-width="3"/>',
   thorns: '<path d="M4 40h40L38 28l-4 6-4-14-4 12-4-18-4 18-4-12-4 14-4-6z" fill="#fff"/>',
@@ -635,6 +694,8 @@ const G = {
 
 export function itemColor(item) {
   if (item.id === 'r_split') return '#3D7BFF';
+  if (['combokeep', 'hotstreak', 'adrenaline', 'feverdream'].includes(item.id)) return '#FF4FA8';   // combo / Fever
+  if (['keenedge', 'assassin', 'luckyseven'].includes(item.id)) return '#E8B020';   // crits
   return item.tags.length ? TAGS[item.tags[0]].color : '#7C86AE';
 }
 

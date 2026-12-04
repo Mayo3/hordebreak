@@ -1,0 +1,35 @@
+{
+  "name": "blockfall-depths-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Blockfall Depths for Windows/macOS/Linux (Steam build)",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "node ../tools/build-web.mjs && electron .",
+    "dist": "node ../tools/build-web.mjs && electron-builder --win --dir"
+  },
+  "build": {
+    "appId": "com.kobygames.blockfalldepths",
+    "productName": "Blockfall Depths",
+    "files": [
+      "main.cjs",
+      "steam.cjs"
+    ],
+    "extraResources": [
+      {
+        "from": "../www",
+        "to": "www"
+      }
+    ],
+    "directories": {
+      "output": "../dist/desktop"
+    },
+    "win": {
+      "target": "dir"
+    }
+  },
+  "devDependencies": {
+    "electron": "^39.8.10",
+    "electron-builder": "^26.0.0"
+  }
+}

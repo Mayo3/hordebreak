@@ -11,8 +11,8 @@ export const CANNON_Y = 856;
 export const DANGER_Y = 612;     // a block that reaches this line hurts you by the number on it
 export const PIVOT_Y = CANNON_Y + 4;  // the barrel turns around this point (shots, aim line and the sprite all use it)
 export const TURN_STEP = 22;     // how far blocks move down after each volley
-export const ROW_H = 46;         // vertical spacing of block rows
-export const CREEP = 4.2;        // how fast the block field creeps down (px per second)
+export const ROW_H = 50;         // vertical spacing of block rows
+export const CREEP = 4.55;   /* (4.2 with 46-px rows: rows still come at the same pace) */        // how fast the block field creeps down (px per second)
 const INTENT_EVERY = 7;          // seconds between boss moves
 export const LEAK_Y = 902;      // enemies past this line hurt the Core
 export const ICE_Y = 700;       // Ice Wall line
@@ -129,37 +129,53 @@ function rollCurses(seed) {
   });
 }
 // the floor's curses minus the ones your items ward off
-export const rawFloorCurses = (run) => (run.curses ? run.curses[run.floor] || [] : []);
+export const rawFloorCurses = () => [];   // curses were removed (runs saved with some ignore them)
 export const floorCurses = (run) => rawFloorCurses(run).filter((c) => !(run.stats && (run.stats.wardAll || (run.stats.wardCurses || []).includes(c))));
 
 export const CROSS_STEP = 3;   // room index (0-based) where the crossroads appears
 
+// The floor's map: when a floor starts, every step's doors are rolled at once (so the whole floor can be shown and
+// planned, Slay the Spire style). Each step has two or three fights (battle / elite) and now and then extra side
+// doors: a shop, a treasure room or a key vault. Side rooms don't use up a step; visiting one takes it off that step.
+// A kind already placed earlier on the floor turns up much less often.
+export const SIDE_CHANCE = { shop: [0.3, 0.1], treasure: [0.25, 0.08] };   // [first on this floor, again]
+export function makeFloorMap(run) {
+  const R = makeRng(hashStr(`${run.seed}:${run.floor}:floormap`));
+  const battleReward = () => (R() < 0.92 ? 'coins' : 'key');
+  const placed = { shop: 0, treasure: 0, locked: 0, elite: 0 }, steps = [];
+  for (let room = 0; room < STEPS; room++) {
+    const side = [];
+    const roll = (type) => { const [a, b] = SIDE_CHANCE[type]; if (R() < (placed[type] ? b : a) * (ascOn(run, 9) ? 0.6 : 1)) { side.push({ type, reward: type === 'treasure' ? 'item' : null }); placed[type]++; } };
+    if (room >= STEPS - 1) { if (R() < 0.4) side.push({ type: 'shop', reward: null }); steps.push([{ type: 'boss', reward: 'item' }, ...side]); continue; }
+    if (room === 0) { steps.push([{ type: 'battle', reward: battleReward() }]); continue; }
+    const w = { battle: 40, elite: room >= 2 && placed.elite < 2 ? (ascOn(run, 5) ? 40 : 20) : 0 };
+    const n = 2 + (R() < 0.35 ? 1 : 0), doors = [];
+    for (let guard = 0; doors.length < n && guard < 40; guard++) {
+      let tot = 0; for (const k in w) tot += w[k];
+      let r = R() * tot, type = 'battle';
+      for (const k in w) { r -= w[k]; if (r <= 0) { type = k; break; } }
+      let reward = type === 'battle' ? battleReward() : null, mod = null;
+      if (type === 'elite') { reward = 'item'; mod = ELITE_KEYS[Math.floor(R() * ELITE_KEYS.length)]; }
+      if (doors.some((d) => d.type === type && (type !== 'battle' || d.reward === reward))) continue;
+      if (type === 'elite') placed.elite++;
+      doors.push(mod ? { type, reward, mod } : { type, reward });
+    }
+    if (!doors.some((d) => d.type === 'battle' || d.type === 'elite')) doors[doors.length - 1] = { type: 'battle', reward: battleReward() };
+    roll('shop'); roll('treasure');
+    if (!placed.locked && R() < 0.16) { side.push({ type: 'locked', reward: 'item' }); placed.locked++; }
+    const extra = side.slice(0, 2);
+    steps.push([...doors.slice(0, Math.max(2, 4 - extra.length)), ...extra]);   // at most 4 doors (a 2 x 2 grid)
+  }
+  return steps;
+}
+export function floorMap(run) {
+  if (!run.floorMap || run.floorMap.floor !== run.floor || run.floorMap.seed !== run.seed) run.floorMap = { floor: run.floor, seed: run.seed, steps: makeFloorMap(run) };
+  return run.floorMap.steps;
+}
 export function makeDoors(run) {
-  const R = makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${run.side || 0}:doors`));
-  const battleReward = () => { const q = R(); return q < 0.92 ? 'coins' : 'key'; };
-  if (run.room >= STEPS - 1) return [{ type: 'boss', reward: 'item' }];
-  if (run.room === 0) return [{ type: 'battle', reward: battleReward() }];
-  const used = run.floorUsed || {};
-  // the crossroads: in the middle of every floor you pick ONE of shop, treasure or puzzle
-  if (run.room === CROSS_STEP && !used.cross) {
-    return [{ type: 'shop', reward: null, cross: true }, { type: 'treasure', reward: 'item', cross: true }];
-  }
-  const w = { battle: 40, elite: run.room >= 2 && !used.elite ? 20 : 0, locked: used.locked ? 0 : 4 };
-  const n = 2 + (R() < 0.45 ? 1 : 0);
-  const doors = [];
-  for (let guard = 0; doors.length < n && guard < 40; guard++) {
-    let tot = 0; for (const k in w) tot += w[k];
-    let roll = R() * tot, type = 'battle';
-    for (const k in w) { roll -= w[k]; if (roll <= 0) { type = k; break; } }
-    let reward = type === 'battle' ? battleReward() : type === 'treasure' || type === 'locked' ? 'item' : null;
-    let mod = null;
-    if (type === 'elite') { R(); reward = 'item'; mod = ELITE_KEYS[Math.floor(R() * ELITE_KEYS.length)]; }   // elites always pay an item from a better pool, and carry one twist
-    if (doors.some((d) => d.type === type && (type !== 'battle' || d.reward === reward))) continue;
-    doors.push(mod ? { type, reward, mod } : { type, reward });
-  }
-  // there is always at least one fight to move on with
-  if (!doors.some((d) => d.type === 'battle' || d.type === 'elite')) doors[doors.length - 1] = { type: 'battle', reward: battleReward() };
-  return doors;
+  const here = run.stepUsed || [], used = run.floorUsed || {};
+  const doors = floorMap(run)[Math.min(run.room, STEPS - 1)].filter((d) => !here.includes(d.type) && !(d.type === 'locked' && used.locked));
+  return doors.map((d) => ({ ...d }));
 }
 
 export function chooseDoor(run, i) {
@@ -168,7 +184,7 @@ export function chooseDoor(run, i) {
   if (run.cur.type === 'shop' || run.cur.type === 'treasure' || run.cur.type === 'locked' || run.cur.type === 'elite') run.floorUsed[run.cur.type] = true;
   if (run.cur.type === 'locked') run.keys = Math.max(0, (run.keys || 0) - 1);
   if (run.cur.type === 'puzzle') run.floorUsed.puzzle = (run.floorUsed.puzzle || 0) + 1;
-  if (run.cur.cross) run.floorUsed.cross = true;
+  if (SIDE_ROOMS.includes(run.cur.type)) run.stepUsed = [...(run.stepUsed || []), run.cur.type];
   return run.cur;
 }
 
@@ -325,6 +341,31 @@ export const SHARDS = {
   rate: { name: 'Volley', add: 0.45, label: '+1 BALL PER VOLLEY' },
 };
 
+// Level-ups during a room (Vampire Survivors style): broken blocks give XP; a full bar pauses the room for a pick of
+// 1 of 3 of these, kept for the rest of the run (run.bonus, applied in recalc).
+export const LEVEL_UPS = {
+  dmg:   { name: 'Sharpened', desc: '+8% damage', color: '#FF6A4D', give: (run) => { run.bonus.dmg = (run.bonus.dmg || 0) + 0.08; } },
+  rate:  { name: 'Rapid Fire', desc: '+8% fire rate', color: '#FFC83D', give: (run) => { run.bonus.rateMul = (run.bonus.rateMul || 0) + 0.08; } },
+  spd:   { name: 'Velocity', desc: '+6% ball speed', color: '#7FD8FF', give: (run) => { run.bonus.spd = (run.bonus.spd || 0) + 0.06; } },
+  split: { name: 'Fission', desc: '+5% chance for balls to split', color: '#4D8BFF', give: (run) => { run.bonus.split = (run.bonus.split || 0) + 0.05; } },
+  fever: { name: 'Hot Blood', desc: 'Fever fills 15% faster', color: '#FF4FA8', give: (run) => { run.bonus.fever = (run.bonus.fever || 0) + 0.15; } },
+  heal:  { name: 'Patch Up', desc: 'Heal 15 health', color: '#5CFF9D', give: (run) => { run.coreHp = Math.min(run.coreMax, run.coreHp + 15); } },
+  coins: { name: 'Windfall', desc: '+12 coins', color: '#FFD84D', give: (run) => { run.coins += 12; } },
+};
+export const lvlNeed = (lvl) => Math.round(13 * Math.pow(1.22, lvl));
+export function levelUpOptions(run, R = Math.random) {
+  const keys = Object.keys(LEVEL_UPS).filter((k) => k !== 'heal' || run.coreHp < run.coreMax);
+  return keys.sort(() => R() - 0.5).slice(0, 3);
+}
+export function takeLevelUp(run, k) { run.bonus = run.bonus || { dmg: 0, rate: 0, spd: 0 }; LEVEL_UPS[k].give(run); recalc(run); }
+function gainXp(st, e) {
+  if (st.puzzle || st.demo || e.part || e.egg) return;
+  const run = st.run;
+  run.lvl = run.lvl || 0;
+  run.lvlXp = (run.lvlXp || 0) + (e.maxHp >= blockBaseHp(st.def) * 1.5 ? 3 : 1);
+  if (run.lvlXp >= lvlNeed(run.lvl)) { run.lvlXp -= lvlNeed(run.lvl); run.lvl++; ev(st, { t: 'levelUp', lvl: run.lvl }); }
+}
+
 // item stats + permanent run bonuses (shards)
 export function recalc(run) {
   const s = computeStats(run.items, run.active, run.cannon);
@@ -332,6 +373,9 @@ export function recalc(run) {
   s.siege *= 1 + (b.dmg || 0);
   s.fireRate += b.rate || 0;
   s.speed *= 1 + (b.spd || 0);
+  s.fireRate *= 1 + (b.rateMul || 0);
+  s.splitChance += b.split || 0;
+  s.feverGain = (s.feverGain || 0) + (b.fever || 0);
   s.timeBonus += 2 * (run.timeCrystals || 0);
   run.stats = s;
   return s;
@@ -406,7 +450,7 @@ export const SHAPES = {
 export const BLOCK_PATTERNS = ['rows', 'pyramid', 'checker', 'fortress', 'ring', 'columns', 'diamond', 'zigzag', ...Object.keys(SHAPES), ...Object.keys(SHAPES)];
 // the block grid: 9 columns, up to 8 rows (big enough to read on a phone)
 const BCOLS = 9, BCELL = 52, BX0 = W / 2 - (BCOLS - 1) * BCELL / 2, BY0 = 230, BROWS = 8;
-export const BLOCK_R = 21;
+export const BLOCK_R = 23;
 
 function blockCells(name, L) {
   const cells = [], M = (BCOLS - 1) / 2, last = BCOLS - 1;
@@ -425,8 +469,14 @@ function blockCells(name, L) {
 
 // tuned to volley damage: about x1.6 per floor, a little more each room, elites tougher
 export const HP_GROWTH = 2;
+// Ascension (unlocked by winning; picked before a run): each level adds one rule on top of the ones before.
+export const ASCENSION = [
+  'Blocks +15% health', 'Blocks creep 10% faster', 'Bosses +20% health', 'Shop prices +25%', 'Twice as many elite doors',
+  'Start with 20 less max health', 'Blocks +15% more health', 'Bosses act 15% more often', 'Fewer shops and treasure rooms', 'The Fever bar needs 25% more hits',
+];
+export const ascOn = (x, n) => ((x && x.asc) || 0) >= n;   // x: a run or a room def
 export function blockBaseHp(def) {
-  return 7.2 * (1.1 + 0.15 * def.floor) * Math.pow(HP_GROWTH, def.floor) * (def.floor >= 4 ? Math.pow(1.35, def.floor - 3) : 1) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.45 : 1);
+  return (1 + (ascOn(def, 1) ? 0.15 : 0) + (ascOn(def, 7) ? 0.15 : 0)) * 7.2 * (1.1 + 0.15 * def.floor) * Math.pow(HP_GROWTH, def.floor) * (def.floor >= 4 ? Math.pow(1.35, def.floor - 3) : 1) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.45 : 1);
 }
 // every floor has a signature: its own kind of block shows up much more often (even before its usual floor)
 export const SIGNATURE = [
@@ -449,10 +499,13 @@ export function refreshLife(run, fill = true) {
     run.lifeMax0 = (run.coreMax || 5) * 20; run.coreMax = Math.round(run.lifeMax0 * sc); run.coreHp = Math.round((run.coreHp || 0) * 20 * sc); run.lifeScale = sc;
     return;
   }
-  const sc = lifeScale(run.floor), max = Math.round(run.lifeMax0 * sc);
+  // max health no longer grows by floor (only items change it); what hurts you is scaled down instead (dmgOf)
+  const sc = lifeScale(run.floor), max = Math.round(run.lifeMax0);
   if (fill) run.coreHp += Math.max(0, max - run.coreMax);
   run.coreMax = max; run.coreHp = Math.min(run.coreHp, max); run.lifeScale = sc;
 }
+// damage to your health from something with block-sized numbers (n): in floor-1 terms, so 100 health lasts as long on every floor
+export const dmgOf = (run, n) => Math.max(1, Math.round(n / (run.lifeScale || 1)));
 export const heartOf = (run) => Math.max(1, Math.round(run.coreMax * 0.2));   // what one old heart is worth now
 export const lowLife = (run) => run.coreHp <= run.coreMax * 0.2;
 export function healLife(run, frac = 0.2) { run.coreHp = Math.min(run.coreMax, run.coreHp + Math.max(1, Math.round(run.coreMax * frac))); }
@@ -552,7 +605,7 @@ function makeBlockField(st) {
   for (const [c, r] of cells) {
     let kind = pickBlockKind(st, L);
     if (heart) { kind = 'heart'; heart = false; }
-    const hp = base * BLOCKS[kind].hpMul * (0.85 + L() * 0.3), jx = (L() - 0.5) * 4, jy = (L() - 0.5) * 4;
+    const depth = rMax - r, hp = base * BLOCKS[kind].hpMul * (0.85 + L() * 0.3) * Math.min(1.6, 1 + 0.12 * depth), jx = (L() - 0.5) * 4, jy = (L() - 0.5) * 4;
     if (r < first) { if (!queued.has(r)) queued.set(r, []); queued.get(r).push({ c, kind, hp, jx, extra: maybeStack(st, L, base) }); continue; }
     const x = BX0 + c * BCELL, y = BY0 + (r - first) * ROW_H;
     if (blockedByObstacle(st, x, y) || !fitsLane(st, x, y, BLOCK_R * 1.42)) continue;
@@ -593,7 +646,7 @@ function createRun(seed, opts) {
   return {
     seed, rand: makeRng(seed), floor: 0, room: 0, floorsMax, pool, floorPick: pickFloors(seed),
     bossOrder: FLOORS.map((f) => f.bosses[Math.floor(bossR() * f.bosses.length)]),
-    curses: rollCurses(seed), side: 0,
+    curses: [], side: 0,
     coreHp: LIFE_BASE, coreMax: LIFE_BASE, lifeMax0: LIFE_BASE, lifeScale: 1, coins: 0, coinFrac: 0,
     items: [], board: [null, null, null, null, null, null, null, null, null],
     stats: computeStats([]), totalKills: 0, vampAcc: 0, shopRerolls: 0,
@@ -657,7 +710,7 @@ export function roomDef(run) {
   const mod = type === 'elite' && run.cur && run.cur.mod ? run.cur.mod : null;
   const d = 1 + 0.6 * run.floor + 0.24 * run.floor * run.floor + 0.13 * run.room + (type === 'elite' ? 0.4 : 0);
   const boss = type === 'boss' ? run.bossOrder[run.floor] : null;
-  return { type, d, floor: run.floor, room: run.room, floorName: f.name, theme: f.theme, boss, name: boss ? BOSSES[boss].name : f.name, curses: floorCurses(run), mod };
+  return { type, d, floor: run.floor, room: run.room, floorName: f.name, theme: f.theme, boss, name: boss ? BOSSES[boss].name : f.name, curses: floorCurses(run), mod, asc: run.asc || 0 };
 }
 
 export function advanceRoom(run) {
@@ -669,7 +722,7 @@ export function advanceRoom(run) {
     return false;
   }
   run.room++;
-  run.side = 0;
+  run.side = 0; run.stepUsed = [];
   run.cur = null;
   if (run.room >= STEPS) {
     run.room = 0; run.floor++;
@@ -731,7 +784,7 @@ export function draftOptions(run, kind, n = 3) {
 export function shopStock(run, n = 3) {
   const ids = draftOptions(run, 'shop', n);
   const s = run.stats || {};
-  const next = (run.curses && run.curses[run.floor + 1]) || [];
+  const next = [];
   const c = s.wardAll ? null : next.find((k) => !(s.wardCurses || []).includes(k));
   const ward = c && ITEMS.find((it) => it.curse === c);
   if (ward && run.pool.includes(ward.id) && !run.items.includes(ward.id) && !ids.includes(ward.id) && run.floor + 1 < run.floorsMax) ids[Math.max(0, ids.length - 1)] = ward.id;
@@ -769,8 +822,8 @@ export function doorPayout(run, d) {
 // Shop prices rise with each floor; Coupon discounts everything.
 export function shopPrice(run, what) {
   const base = what === 'heal' ? 25 + 10 * (run.healBought || 0) : what === 'reroll' ? 10 + 5 * run.shopRerolls
-    : what === 'container' ? 40 : what === 'key' ? 25 : 60;
-  return Math.round(base * (1 + 0.22 * run.floor) * run.stats.discount);
+    : what === 'container' ? 40 : what === 'vital' ? 45 : what === 'key' ? 25 : 60;
+  return Math.round(base * (1 + 0.22 * run.floor) * run.stats.discount * (ascOn(run, 4) ? 1.25 : 1));
 }
 
 export function gainCoins(run, amount) {
@@ -1051,9 +1104,10 @@ function makeWallSpikes(st) {
   const n = def.floor === 0 ? (S() < 0.55 ? 1 : 0) : def.floor < 3 ? 1 : S() < 0.5 ? 2 : 1, out = [];
   for (let k = 0, tries = 0; out.length < n && tries < 12; tries++, k++) {
     const left = out.length ? !out[0].left : S() < 0.5, len = 60 + S() * 20, amp = 40 + S() * 60;
-    const pad = (st.pads || []).find((p) => p.left === left);
-    const base = clamp(pad ? pad.base + (S() - 0.5) * 90 : 420 + S() * 300, 300 + amp + len / 2, 800 - amp - len / 2);
+    const base = clamp(420 + S() * 300, 300 + amp + len / 2, 800 - amp - len / 2);
     if ((st.tunnels || []).some((t) => t.left === left && Math.abs(t.y - base) < amp + len / 2 + t.h / 2 + 8)) continue;
+    // spikes and pads never share wall: a pad whose patrol would meet the spikes' patrol is removed
+    if (st.pads) st.pads = st.pads.filter((p) => p.left !== left || Math.abs((p.y0 + p.y1) / 2 - base) >= amp + len / 2 + (p.amp || 0) + (p.y1 - p.y0) / 2 + 6);
     out.push({ left, len, base, amp, spd: 0.4 + S() * 0.4, ph: S() * 6.28, y0: base - len / 2, y1: base + len / 2 });
   }
   return out;
@@ -1072,7 +1126,7 @@ function obstacleFits(st, o) {
 
 // ---------------- obstacles ----------------
 // Room layouts (seeded) plus one hazard that belongs to each floor.
-export const LAYOUTS = ['open', 'pillars', 'crates', 'bumpers', 'mover', 'funnel', 'portals', 'bars', 'maze', 'pinball', 'bars', 'maze', 'pinball'];
+export const LAYOUTS = ['open', 'pillars', 'crates', 'bumpers', 'mover', 'funnel', 'bars', 'pinball', 'bars', 'pinball'];
 export const FLOOR_HAZARD = ['hedge', 'lava', 'icepillar', 'pylon', 'piston', 'flesh'];
 const ROW_A = 640, ROW_B = 375;
 
@@ -1281,7 +1335,7 @@ function makeObstacles(st) {
   if (tutorial) out.push(...layoutObstacles(st, 'bars', ROW_A));
   if (!tutorial && def.type !== 'boss') {
     // field obstacles arrive with the floors, like the block types
-    const pool = ['bars', 'pinball', 'bumpers', 'spinner', 'mover', ...(def.floor >= 1 ? ['spikes', 'portals', 'hole', 'saw'] : []), ...(def.floor >= 2 ? ['spinner', 'hole', 'saw'] : [])];
+    const pool = ['bars', 'pinball', 'bumpers', 'spinner', 'mover', ...(def.floor >= 1 ? ['spikes', 'hole', 'saw'] : []), ...(def.floor >= 2 ? ['spinner', 'hole', 'saw'] : [])];
     const pick = pool[Math.floor(R() * pool.length)];
     out.push(...layoutObstacles(st, pick, ROW_A));
     // a second trap lower down, from the second room on
@@ -1319,11 +1373,7 @@ function makeObstacles(st) {
       }
     }
   }
-  // now and then an extra pair of portals
-  if (!tutorial && def.floor >= 1 && def.type !== 'boss' && R() < 0.2 && !out.some((o) => o.kind === 'portal')) {
-    const left = R() < 0.5;
-    out.push(...portalPair(left ? 80 : 460, 700, left ? 400 : 140, 300));
-  }
+  // (no more portal pairs in the field: the wall tunnels do that job, see makeTunnels)
   // nothing low on the field may sit close to the cannon: every angle must stay shootable
   const near = (o) => {
     if (o.kind === 'deflector' || o.kind === 'ring' || o.kind === 'chest' || o.style === 'vault' || o.kind === 'switch' || o.kind === 'door' || o.y < 600) return false;
@@ -1723,8 +1773,8 @@ function makePuzzleStage(st) {
       break;
     }
   }
-  // and sometimes a pair of portals for trick shots
-  if (L() < 0.35) {
+  // (portal pairs for trick shots were removed: the wall tunnels do that job)
+  if (false) {
     for (let tries = 0; tries < 30; tries++) {
       const x1 = 60 + L() * 420, y1 = 560 + L() * 120, x2 = 60 + L() * 420, y2 = 230 + L() * 200;
       if (!free(x1, y1, 60) || !free(x2, y2, 60) || Math.abs(x1 - x2) < 120) continue;
@@ -1931,7 +1981,7 @@ export function newStage(run) {
   const def = roomDef(run);
   const d = def.d;
   const mult = def.type === 'boss' ? (def.floor === 0 ? 0.9 : def.floor === 1 ? 0.75 : 0.85) : def.type === 'elite' ? 0.75 : 1;
-  const fortHp = Math.round(def.type === 'boss' ? 42 * (def.floor ? 1.3 : 1.12) * Math.pow(1.85, def.floor) : 68 * Math.pow(d, 2.05) * mult);
+  const fortHp = Math.round(def.type === 'boss' ? (ascOn(def, 3) ? 1.2 : 1) * 1.3 * 42 * (def.floor ? 1.3 : 1.12) * Math.pow(1.85, def.floor) : 68 * Math.pow(d, 2.05) * mult);
   const st = {
     run, def, R: makeRng(hashStr(`${run.seed}:${run.floor}:${run.room}:${def.type}:${run.cur ? run.cur.reward : ''}`)), t: 0, players: [], enemies: [], gates: null,
     fort: { hp: fortHp, maxHp: fortHp, flash: 0, shake: 0, shownHp: fortHp, lagHp: fortHp },
@@ -1977,7 +2027,7 @@ export function newStage(run) {
       st.obstacles.push({ kind: 'bouncer', x, y, w: 110, h: 16 }); break;
     }
   }
-  for (const o of st.obstacles) if (o.kind === 'bouncer') { o.w = Math.min(260, o.w * (run.stats.barWidth || 1)); if (run.stats.slideBars) { o.slideBx = o.x; o.slidePh = st.L() * 6.28; } }
+  for (const o of st.obstacles) if (o.kind === 'bouncer') { if (run.stats.slideBars) { o.slideBx = o.x; o.slidePh = st.L() * 6.28; } o.w = barFit(st, o, Math.min(260, o.w * (run.stats.barWidth || 1))); }
   if (st.walls) {
     const before = st.obstacles.length, mazeN = st.obstacles.filter((o) => o.kind === 'deflector').length;
     st.obstacles = st.obstacles.filter((o) => o.range || o.slideBx !== undefined || obstacleFits(st, o));
@@ -2011,7 +2061,7 @@ export function newStage(run) {
 const CELL = 36, GC = Math.ceil(W / CELL), GR = Math.ceil(H / CELL);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-export function radiusFor(hp) { return Math.min(26, 8.5 + 3.1 * Math.log2(Math.max(1, hp))); }
+export function radiusFor(hp) { return Math.min(28, 9.4 + 3.3 * Math.log2(Math.max(1, hp))); }
 
 function mkPlayer(st, x, y, hp, o = {}) {
   const s = st.run.stats, R = st.R;
@@ -2020,7 +2070,7 @@ function mkPlayer(st, x, y, hp, o = {}) {
   const ang = o.ang || 0;
   const u = {
     team: 0, x, y, py: y, vx: Math.sin(ang) * sp, vx0: Math.sin(ang) * sp, vy: -Math.cos(ang) * sp, sp, hp, maxHp: hp,
-    r: o.mini ? 6.5 : o.champ ? 24 : radiusFor(hp), mask: o.mask || 0, depth: o.depth || 0,
+    r: o.mini ? 7.2 : o.champ ? 26 : radiusFor(hp), mask: o.mask || 0, depth: o.depth || 0,
     mini: !!o.mini, titan: !!o.titan, champ: !!o.champ, pod: !!o.pod, mom: !!o.mom, charged: o.charged !== undefined ? !!o.charged : R() < s.chargedChance,
     ward: o.ward !== undefined ? !!o.ward : R() < s.wardChance, echo: o.echo !== undefined ? !!o.echo : s.echoAll, bounces: o.bounces || 0,
     burn: o.burn !== undefined ? o.burn : R() < s.burnChance, frost: o.frost !== undefined ? o.frost : R() < s.frostChance,
@@ -2034,6 +2084,23 @@ function mkPlayer(st, x, y, hp, o = {}) {
     if (s.poisonBall) u.poison = true;
     if (s.spectral) u.pierce = s.spectral;
     if (s.bigBall && !o.mini && !o.champ) u.r *= 1 + 0.35 * s.bigBall;
+    // ball evolutions (items.js): which balls are the evolved kind
+    if (s.evoMeteor && o.mini) u.evo = 'meteor';
+    if (s.evoThunder && o.titan) u.evo = 'thunder';
+    if (s.evoMidas && o.golden) u.evo = 'midas';
+    if (s.evoPlague && u.poison && !u.evo) u.evo = 'plague';
+    if (s.evoGlacier && !u.evo) { u.evo = 'glacier'; u.pierce = (u.pierce || 0) + 2; }
+    if (s.evoHive && o.mini && !u.evo) { u.evo = 'hive'; u.hp += 2; u.maxHp = u.hp; u.pierce = (u.pierce || 0) + 1; }
+    if (s.evoSupernova && !o.mini && !u.evo && R() < 1 / 12) u.evo = 'supernova';
+    if (s.evoRailgun && !o.mini && !u.evo) { u.evo = 'railgun'; u.pierce = (u.pierce || 0) + 4; }
+    if (s.evoCerberus && !o.mini && !u.evo) u.evo = 'cerberus';
+    if (s.evoQuick && !u.evo) { u.evo = 'quick'; u.sp *= 1.3; u.vx *= 1.3; u.vy *= 1.3; u.vx0 = u.vx; }
+    if (s.evoSolar && u.burn && !u.evo) u.evo = 'solar';
+    if (s.evoBlizzard && u.frost && !u.evo) u.evo = 'blizzard';
+    if (s.evoOverload && u.charged && !u.evo) u.evo = 'overload';
+    if (s.evoRicochet && !u.evo) u.evo = 'ricochet';
+    if (s.evoDiamond && !u.evo) u.evo = 'diamond';
+    if (s.evoPrismatic) { const k = Math.floor(R() * 4); if (k === 0) u.burn = true; else if (k === 1) u.frost = true; else if (k === 2) u.charged = true; else u.poison = true; if (!u.evo) u.evo = 'prismatic'; }
   }
   if (!o.pure && s.combos && s.combos.length) {
     // bullet combos: a soldier with one element of a combo has a 50% chance to carry the other too
@@ -2501,11 +2568,29 @@ function padMods(st, u, o) {
   if (s.freshBounce) u.born = Math.min(st.t, u.born + s.freshBounce);
   if (s.perpetual) u.born = st.t;
   if (s.goldPads) { st.padCoins = (st.padCoins || 0) + 1; if (st.padCoins >= 12 && bonusCoin(st, 1)) { st.padCoins = 0; st.coins += gainCoins(st.run, 1); ev(st, { t: 'coin', x: u.x, y: u.y, n: 1 }); } }
-  if (o && s.growBars) o.w = Math.min(300, o.w * 1.04);
+  if (o && s.growBars) o.w = barFit(st, o, Math.min(300, o.w * 1.04));
+}
+// How wide a bounce bar may be: it never reaches into the side walls (shaped walls included) or into another
+// obstacle at the same height. A sliding bar counts its whole slide (80 each way).
+function barFit(st, o, want) {
+  const pad = 6, cx = o.slideBx !== undefined ? o.slideBx : o.x, slide = o.slideBx !== undefined ? 80 : 0;
+  let hw = want / 2;
+  for (const yy of [o.y - o.h / 2, o.y + o.h / 2]) {
+    const l = st.walls ? laneL(st, yy) : LANE_L, r = st.walls ? laneR(st, yy) : LANE_R;
+    hw = Math.min(hw, cx - slide - l - pad, r - (cx + slide) - pad);
+  }
+  for (const p of st.obstacles) {
+    if (p === o || p.dead || Math.abs(p.y - o.y) > (o.h + (p.h || 2 * (p.r || 10))) / 2 + 4) continue;
+    const pw = p.w ? p.w / 2 : p.len ? p.len / 2 : p.r || 10, px = p.slideBx !== undefined ? p.slideBx : p.x, ps = p.slideBx !== undefined ? 80 : 0;
+    const gap = Math.abs(px - cx) - pw - ps - slide - pad;
+    if (gap >= 0) hw = Math.min(hw, Math.max(o.w / 2, gap));   // only limits what lies beside it, never shrinks below its size
+  }
+  return Math.max(Math.min(want, o.w), 2 * hw);
 }
 
 function wallBounce(st, u, left, o) {
   const s = st.run.stats;
+  if (u.evo === 'quick') u.qd = Math.min(5, (u.qd || 0) + 1);   // Quicksilver: every wall bounce +1 damage
   padMods(st, u, o);
   u.bounces = (u.bounces || 0) + 1;
   ev(st, { t: 'wall', x: u.x, y: u.y });
@@ -2530,7 +2615,7 @@ function splitSoldier(st, u, fromLeftWall) {
   for (let k = 0; k < copies; k++) {
     const fan = (k + 1) * 0.22 * (k % 2 ? -1 : 1);
     const c = copySoldier(st, u, u.x + (fromLeftWall === true ? 6 : fromLeftWall === false ? -6 : 0), u.y + 4, { ang: base + fan });
-    if (c) { made++; c.splits = u.splits; c.forked = u.forked; c.golden = u.golden; c.rev = u.rev; c.poison = u.poison; c.pierce = u.pierce; }
+    if (c) { made++; c.splits = u.splits; c.forked = u.forked; c.golden = u.golden; c.rev = u.rev; c.poison = u.poison; c.pierce = u.pierce; if (u.evo && !c.evo) c.evo = u.evo; if (c.evo === 'cerberus' || c.evo === 'supernova') { c.split3 = true; c.boomed = true; } }
     else if (s.mergeHp) { u.hp += s.mergeHp; u.maxHp = u.hp; if (!u.mini) u.r = radiusFor(u.hp); }
   }
   if (s.midas && made) {
@@ -2799,7 +2884,7 @@ function spawnRow(st) {
   const n = def.boss ? 2 + Math.floor(R() * 4) : Math.min(10, 3 + Math.floor(def.floor * 0.8) + Math.floor(R() * 5));
   const cols = [...Array(BCOLS).keys()].sort(() => R() - 0.5).slice(0, n);
   st.rowsMade = (st.rowsMade || 0) + 1;
-  const base = blockBaseHp(def) * (s.crack || 1) * (def.boss ? 0.8 : 1 + 0.08 * st.rowsMade);   // boss rows don't snowball
+  const base = blockBaseHp(def) * (s.crack || 1) * (def.boss ? 1.0 : 1.2 + 0.08 * st.rowsMade);   // boss rows don't snowball; other new rows come in at the back, tougher than the front
   for (const c of cols) {
     const x = BX0 + c * BCELL, y = BY0;
     if (!fitsLane(st, x, y, BLOCK_R * 1.42) || st.enemies.some((e) => !e.dead && Math.abs(e.x - x) < 32 && Math.abs(e.y - y) < 37)) continue;
@@ -2827,7 +2912,7 @@ function creep(st, dt) {
   // later floors keep the field full: while it is thin, the next rows slide in faster
   const live = (st.rowsLeft > 0 || st.def.boss) && (st.def.floor >= 1 || st.def.boss) ? st.enemies.reduce((n, e) => n + (e.block && !e.dead && !e.fixed ? 1 : 0), 0) : 99;
   const fill = live < 8 + 4 * st.def.floor ? 1 + 0.3 * st.def.floor : 1;
-  const dy = fill * CREEP * (1.06 + 0.11 * st.def.floor) * s.stepMul * (st.def.boss ? 0.75 : st.def.type === 'elite' ? ((st.def.mod && ELITE_MODS[st.def.mod].creep) || 1.15) : 1) * (st.def.curses.includes('haste') ? 1.25 : 1) * dt;
+  const dy = (ascOn(st.def, 2) ? 1.1 : 1) * fill * CREEP * (1.06 + 0.11 * st.def.floor) * s.stepMul * (st.def.boss ? 0.75 : st.def.type === 'elite' ? ((st.def.mod && ELITE_MODS[st.def.mod].creep) || 1.15) : 1) * (st.def.curses.includes('haste') ? 1.25 : 1) * dt;
   advanceBlocks(st, dy);
   // a boss keeps sending rows for the whole fight; other rooms run out
   const crowded = st.def.boss && live >= 22 + 3 * st.def.floor;   // a boss stops sending rows while the field is full
@@ -2841,7 +2926,7 @@ function advanceBlocks(st, dy) {
     if (e.dead || !e.block || e.orbit || e.fixed) continue;
     e.y += dy; if (e.by !== undefined) e.by += dy;
     // a block that reaches the line hurts you by the number on it
-    if (e.y + e.r >= DANGER_Y) { e.dead = true; breached++; const n = Math.max(1, Math.ceil(e.hp)); lost += n; ev(st, { t: 'breach', x: e.x, y: e.y, n }); }
+    if (e.y + e.r >= DANGER_Y) { e.dead = true; breached++; const n = dmgOf(run, e.hp); lost += n; ev(st, { t: 'breach', x: e.x, y: e.y, n }); }
   }
   if (!breached) return;
   st.enemies = st.enemies.filter((e) => !e.dead);
@@ -2961,7 +3046,7 @@ function doIntent(st, k) {
 // runs out pops. An aimed bolt that reaches the cannon costs health and jams it for a moment; a lobbed one turns
 // into a block where it lands. Zones are marked on the field first and act when their countdown ends.
 const boltHp = (st, k = 1) => Math.max(1, blockBaseHp(st.def) * 0.05 * k);
-const boltDmg = (st, k = 1) => Math.max(1, Math.round(blockBaseHp(st.def) * 0.25 * k));
+const boltDmg = (st, k = 1) => Math.max(1, Math.round(blockBaseHp(st.def) * 0.325 * k));
 const aimAtCannon = (x, y) => Math.atan2(CANNON_X - x, PIVOT_Y - y);
 function fireBolt(st, x, y, ang, sp, o = {}) {
   const hp = boltHp(st, o.hpK || 1);
@@ -2983,6 +3068,7 @@ function freeCell(st, R, rows = [2, 5]) {
 }
 function hurtByBolt(st, n, x, y) {
   const run = st.run;
+  n = dmgOf(run, n);
   run.coreHp -= n; st.dmgTaken += n; st.hurtTurns++;
   st.stunUntil = Math.max(st.stunUntil, st.t + 0.45);
   ev(st, { t: 'boltHit', x, y, n }); ev(st, { t: 'heartLost', n });
@@ -3054,7 +3140,7 @@ const ZONE_FIRE = {
     for (const e of st.enemies) {
       if (e.dead || !e.block || e.fixed || e.orbit || Math.abs(e.x - z.x) > z.w / 2) continue;
       e.y += ROW_H * 2; if (e.by !== undefined) e.by = e.y;
-      if (e.y + e.r >= DANGER_Y) { e.dead = true; const n = Math.max(1, Math.ceil(e.hp)); lost += n; ev(st, { t: 'breach', x: e.x, y: e.y, n }); }
+      if (e.y + e.r >= DANGER_Y) { e.dead = true; const n = dmgOf(run, e.hp); lost += n; ev(st, { t: 'breach', x: e.x, y: e.y, n }); }
     }
     for (const u of st.players) if (!u.dead && !u.champ && Math.abs(u.x - z.x) < z.w / 2 && u.y < DANGER_Y) { u.dead = true; st.pDeaths.push([u, 'silent']); }
     if (lost) { st.enemies = st.enemies.filter((e) => !e.dead); run.coreHp -= lost; st.dmgTaken += lost; st.hurtTurns++; ev(st, { t: 'heartLost', n: lost }); }
@@ -3259,7 +3345,7 @@ function bossTurn(st) {
   pickIntent(st);
   // a long fight turns into a race: the boss starts slamming every move
   if (st.t > 90) st.intent = 'slam';
-  st.intentT = Math.max(3.5, ((st.machine && st.machine.def.every) || INTENT_EVERY) - (st.def.floor ? 1.3 : 1) * st.phase);
+  st.intentT = Math.max(3, (ascOn(st.def, 8) ? 0.85 : 1) * 0.85 * ((st.machine && st.machine.def.every) || INTENT_EVERY) - (st.def.floor ? 1.3 : 1) * st.phase);   // (0.85: bosses act more often)
 }
 
 // ---------------- boss machines ----------------
@@ -3640,8 +3726,8 @@ export function step(st, dt, input) {
       e.dead = true;
       if (st.blocked < s.bulwark) { st.blocked++; ev(st, { t: 'block', x: e.x }); }
       else {
-        run.coreHp -= e.hp; st.dmgTaken += e.hp; run.floorLeaks++;
-        ev(st, { t: 'leak', x: e.x, dmg: e.hp });
+        const dmg = dmgOf(run, e.hp); run.coreHp -= dmg; st.dmgTaken += dmg; run.floorLeaks++;
+        ev(st, { t: 'leak', x: e.x, dmg });
         if (run.coreHp <= 0 && s.secondWind && !run.secondWindUsed) { run.secondWindUsed = true; run.coreHp = heartOf(run); ev(st, { t: 'secondwind' }); }
       }
       if (s.thorns) explode(st, e.x, LEAK_Y - 10, 70, s.thornDmg, 'thorn');
@@ -3910,9 +3996,34 @@ function blockHit(st, u, e, c) {
   }
   // elements: a burning ball melts ice blocks, a frosty ball quenches magma blocks (double damage)
   if (dmg > 0 && ((u.burn && e.block === 'ice') || (u.frost && e.block === 'magma'))) { dmg *= 2; weakHit(st, e, u.burn ? 'melt' : 'quench'); }
+  // crits: a lucky hit for big damage (a big number pops out); Lucky Seven makes every 7th hit of a ball one
+  if (dmg > 0 && !e.part) {
+    u.hits7 = (u.hits7 || 0) + 1;
+    const sure = s.critSeven && u.hits7 % 7 === 0;
+    if (sure || st.R() < s.critChance) {
+      dmg *= s.critMul; ev(st, { t: 'crit', x: e.x, y: e.y - e.r, n: Math.round(dmg) });
+      if (sure && !u.champ) splitSoldier(st, u, null);
+    }
+  }
   st.hitMaze = !!u.maze; st.hitBall = u;
   if (dmg > 0) hurtEnemy(st, e, dmg, 'fight');
   st.hitMaze = false; st.hitBall = null;
+  // evolved balls
+  if (u.evo === 'meteor' && !u.boomed) { u.boomed = true; explode(st, u.x, u.y, 46, Math.max(2, dmg), 'fire'); }
+  else if (u.evo === 'glacier' && !e.dead) e.freezeUntil = Math.max(e.freezeUntil || 0, st.t + 1.5);
+  else if (u.evo === 'thunder') zap(st, e.x, e.y, Math.max(2, dmg * 0.5), 5, 150);
+  else if (u.evo === 'midas' && e.dead && !e.part) { const n = gainCoins(st.run, 1); st.coins += n; ev(st, { t: 'coin', x: e.x, y: e.y, n }); }
+  else if (u.evo === 'supernova' && !u.boomed) { u.boomed = true; explode(st, u.x, u.y, 105, Math.max(4, dmg * 4), 'fire'); ev(st, { t: 'boom', x: u.x, y: u.y, r: 105, cause: 'fire' }); }
+  else if (u.evo === 'cerberus' && !u.split3) { u.split3 = true; splitSoldier(st, u, null); splitSoldier(st, u, null); }
+  else if (u.evo === 'solar') { for (const b of st.enemies) if (b.block && !b.dead && Math.hypot(b.x - e.x, b.y - e.y) < 70) { b.burnT = 3; b.burnTick = b.burnTick || 0.6; } }
+  else if (u.evo === 'blizzard') { for (const b of st.enemies) if (b.block && !b.dead && Math.hypot(b.x - e.x, b.y - e.y) < 75) { b.slowUntil = Math.max(b.slowUntil || 0, st.t + 2); b.slowF = s.chill || 0.5; } }
+  else if (u.evo === 'overload') zap(st, e.x, e.y, Math.max(1, dmg * 0.4), 3, 120);
+  if (u.evo === 'ricochet') u.bk = Math.min(5, (u.bk || 0) + 1);
+  if (u.evo === 'diamond') u.cut = true;
+  if (e.dead && !e.part) {   // one ball breaking 4 (and 8) blocks in one flight: a trick shot
+    u.kills = (u.kills || 0) + 1;
+    if (u.kills === 4 || u.kills === 8) { const n = gainCoins(st.run, u.kills === 8 ? 4 : 2); st.coins += n; ev(st, { t: 'trick', x: e.x, y: e.y, k: u.kills, n }); }
+  }
   if (dmg >= 3 && st.R() < 0.5) ev(st, { t: 'dmgNum', x: e.x, y: e.y - e.r, n: Math.round(dmg) });
   e.hitT = st.t;
   if (s.shatterPoint && !e.dead && e.hp < e.maxHp * 0.25 && st.t < (e.slowUntil || 0)) { hurtEnemy(st, e, e.hp + 1, 'ice'); ev(st, { t: 'boom', x: e.x, y: e.y, r: 30, cause: 'ice' }); }
@@ -3925,6 +4036,7 @@ function blockHit(st, u, e, c) {
   if (e.dead && s.bountySplit && !u.bountied) { u.bountied = true; splitSoldier(st, u, null); }
   if (u.glance === undefined) u.glance = s.glance || 0;
   if (e.dead && u.glance > 0) { u.glance--; return false; }   // smash straight through
+  if (e.dead && feverOn(st)) { comboHit(st, e); return false; }   // in Fever, balls smash through what they break
   // bounce off the block's real outline
   const nx = c.nx, ny = c.ny;
   u.x = c.cx + nx * (u.r + 0.5); u.y = c.cy + ny * (u.r + 0.5);
@@ -3935,9 +4047,7 @@ function blockHit(st, u, e, c) {
   if (Math.abs(vy) < u.sp * 0.2) vy = (vy < 0 ? -1 : 1) * u.sp * 0.2;
   u.vx = clamp(vx, -u.sp * 0.97, u.sp * 0.97); u.vx0 = u.vx; u.rev = vy > 0; u.slide = undefined;
   st.blockHits = (st.blockHits || 0) + 1;
-  st.combo = st.t - (st.comboT || -9) < 1.2 ? (st.combo || 0) + 1 : 1; st.comboT = st.t;
-  if (st.combo > (st.bestCombo || 0)) st.bestCombo = st.combo;
-  if (st.combo % 50 === 0) ev(st, { t: 'comboMile', n: st.combo });
+  comboHit(st, e);
   if (st.blockHits % 3 === 0) ev(st, { t: 'blockHit', x: e.x, y: e.y, mat: e.block });
   return false;
 }
@@ -3950,9 +4060,45 @@ export function blockDamage(st, u, e) {
   if (s.midasTouch) dmg *= 1 + 0.08 * Math.floor(st.run.coins / 50);
   if (s.bigBall > 0 && !u.mini) dmg += s.bigBall;   // smaller balls (Pea Shooter) shrink, but lose no extra damage
   if (s.lastBreath && lowLife(st.run)) dmg *= 2;
+  if (feverOn(st)) dmg *= 2;
+  if (u.evo === 'midas') dmg *= 3;
+  if (u.evo === 'railgun') dmg *= 1.5;
+  if (u.evo === 'quick') dmg += u.qd || 0;
+  if (u.evo === 'ricochet') dmg *= 1 + 0.2 * (u.bk || 0);
+  if (u.evo === 'diamond' && !u.cut) dmg *= 3;
   return Math.max(0.2, dmg);
 }
+// ---- combo and Fever ----
+// Hits less than 1.2 s apart (more with Momentum) chain into a combo. Hits in a chain of 8+ fill the Fever meter; full, it
+// starts Fever: about 5 s of double damage and double coin blocks, with balls smashing through what they break.
+// Milestones (25, 50, 100, 200 in one chain) pay coins.
+export const feverOn = (st) => st.t < (st.feverUntil || 0);
+const comboWindow = (st) => 1.2 + (st.run.stats.comboKeep || 0);
+function comboHit(st, e) {
+  const s = st.run.stats;
+  st.combo = st.t - (st.comboT || -9) < comboWindow(st) ? (st.combo || 0) + 1 : 1; st.comboT = st.t;
+  if (st.combo > (st.bestCombo || 0)) st.bestCombo = st.combo;
+  if ([25, 50, 100, 200].includes(st.combo)) {
+    const n = gainCoins(st.run, (st.combo >= 100 ? 6 : st.combo >= 50 ? 3 : 1) + st.def.floor); st.coins += n;
+    ev(st, { t: 'comboMile', n: st.combo, coins: n, x: e.x, y: e.y });
+  }
+  if (st.puzzle || feverOn(st) || st.combo < 8) return;
+  st.fever = (st.fever || 0) + (1 + (s.feverGain || 0)) / ((120 + 15 * st.def.floor) * (ascOn(st.def, 10) ? 1.25 : 1));
+  if (st.fever >= 1) startFever(st);
+}
+function startFever(st) {
+  const s = st.run.stats;
+  st.fever = 0; st.feverUntil = st.t + 5 * (1 + (s.feverLen || 0)); st.fevers = (st.fevers || 0) + 1;
+  ev(st, { t: 'fever', until: st.feverUntil });
+  // Fever Dream: a shockwave on the way in
+  if (s.feverBlast) for (const b of st.enemies) if (b.block && !b.dead && !b.fixed) hurtEnemy(st, b, Math.max(1, b.maxHp * 0.15 * s.feverBlast), 'fever');
+}
+function updateFever(st, dt) {
+  // the meter drains while no chain is running
+  if (st.fever > 0 && st.t - (st.comboT || -9) > comboWindow(st)) st.fever = Math.max(0, st.fever - 0.2 * dt);
+}
 function updateBlocks(st, dt) {
+  updateFever(st, dt);
   const s = st.run.stats, R = st.R;
   const heart = st.enemies.some((e) => e.block === 'heart' && !e.dead);
   st.thornT = (st.thornT || 0) - dt;
@@ -3998,6 +4144,16 @@ function updateBlocks(st, dt) {
 }
 function blockDied(st, e, cause) {
   const s = st.run.stats, run = st.run, f = st.def.floor;
+  gainXp(st, e);
+  if (s.evoCluster && cause !== 'shrapnel' && !e.part) {   // Cluster Bomb: shrapnel (never chains from shrapnel)
+    for (const b of st.enemies) if (b !== e && b.block && !b.dead && !b.part && Math.hypot(b.x - e.x, b.y - e.y) < 75) hurtEnemy(st, b, Math.max(1, blockBaseHp(st.def) * 0.25), 'shrapnel');
+  }
+  if (s.evoGoldRush && !e.part && e.block !== 'coin' && st.R() < 0.1) { const n = gainCoins(run, 1); st.coins += n; ev(st, { t: 'coin', x: e.x, y: e.y, n }); }
+  if (s.evoBloodMoon && !e.part) { st.bloodN = (st.bloodN || 0) + 1; if (st.bloodN % 40 === 0 && run.coreHp < run.coreMax) { run.coreHp = Math.min(run.coreMax, run.coreHp + 3); ev(st, { t: 'heal', x: e.x, y: e.y }); } }
+  if (s.evoPlague && e.poison > 0) {   // Plague evolution: the poison jumps to the blocks around
+    for (const b of st.enemies) if (b !== e && b.block && !b.dead && Math.hypot(b.x - e.x, b.y - e.y) < 95) b.poison = Math.min(10, (b.poison || 0) + Math.max(2, Math.ceil(e.poison / 2)));
+    ev(st, { t: 'plague', x: e.x, y: e.y });
+  }
   if (e.part) machinePartDown(st, e);
   if (e.block === 'charged' && st.machine && st.machine.def.conduct && !e.part) {
     const M = st.machine;
@@ -4021,7 +4177,7 @@ function blockDied(st, e, cause) {
   }
   st.coins += gainCoins(run, 0.03 * s.coinMult);
   st.surge = Math.min(1, st.surge + (6 / activeCharge(run)) * s.surgeRate);
-  if (e.block === 'coin') { const n = 1 + Math.floor(f / 3); st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: e.x, y: e.y, n }); }
+  if (e.block === 'coin') { const n = (1 + Math.floor(f / 3)) * (feverOn(st) ? 2 : 1) * (s.evoGoldRush ? 3 : 1); st.coins += gainCoins(run, n); ev(st, { t: 'coin', x: e.x, y: e.y, n }); }
   if (e.block === 'key') { run.keys = (run.keys || 0) + 1; ev(st, { t: 'pickup', type: 'key', x: e.x, y: e.y }); }
   if (e.block === 'explosive') explode(st, e.x, e.y, 75, Math.max(4, e.maxHp * 0.6), 'blast');
   if (e.block === 'splitter' && !e.small) for (const k of [-1, 1]) mkBlock(st, 'stone', e.x + k * 13, e.y, e.maxHp * 0.35, { r: 13, small: true });

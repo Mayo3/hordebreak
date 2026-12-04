@@ -1,5 +1,6 @@
 // Canvas renderer: arena, units, runes, fort, cannon and all the effects.
-import { W, H, BLOCK_R, LANE_L, LANE_R, FORT_Y, CANNON_X, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, INTENTS, shapeVerts, SHAPE_PERIOD, BOSSES, mazePower, laneL, laneR } from './sim.js';
+import { EVO_COLOR } from './items.js';
+import { W, H, BLOCK_R, LANE_L, LANE_R, FORT_Y, CANNON_X, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, INTENTS, shapeVerts, SHAPE_PERIOD, BOSSES, mazePower, laneL, laneR, lvlNeed } from './sim.js';
 import { ITEM_BY_ID, glyphSvg, itemColor } from './items.js';
 import { drawBands, drawFloorLife, prepareScenery, prepareAllScenery } from './scenery.js';
 import { art as artFile, drawArt, onAssets, ASSET_OPTS, hasArt, loadArt, keepOnly, artLights, loadTheme } from './assets.js';
@@ -169,7 +170,7 @@ function ballSprite(kind) {
     return sprite('b' + kind, kind === 'champ' || kind === 'titan' ? 64 : 34, (g, S) => {
       const C = { champ: ['#FFD24D', '#C27A00', '#FFF4C2'], titan: ['#7FE3FF', '#2C7FBF', '#E2F9FF'], burn: ['#FFB35C', '#C8571E', '#FFE7C2'],
         frost: ['#A8E6FF', '#3D8FC7', '#F0FBFF'], gold: ['#FFD84D', '#C27A00', '#FFF6C2'], molten: ['#FFB21F', '#C2410C', '#FFF0B0'],
-        steam: ['#E8F6FF', '#8FA9C8', '#FFFFFF'], spectral: ['#D9C8FF', '#7A5CC8', '#FFFFFF'], poison: ['#9CF27A', '#2E8A3A', '#E8FFD9'], plasma: ['#FF5CD6', '#9B1F86', '#FFD3F4'], cryo: ['#7FD8FF', '#3B4FD9', '#E6FAFF'], p: [PAL.mint, PAL.mintDark, PAL.mintLight] }[kind] || [PAL.mint, PAL.mintDark, PAL.mintLight];
+        steam: ['#E8F6FF', '#8FA9C8', '#FFFFFF'], spectral: ['#D9C8FF', '#7A5CC8', '#FFFFFF'], poison: ['#9CF27A', '#2E8A3A', '#E8FFD9'], plasma: ['#FF5CD6', '#9B1F86', '#FFD3F4'], cryo: ['#7FD8FF', '#3B4FD9', '#E6FAFF'], p: [PAL.mint, PAL.mintDark, PAL.mintLight] }[kind] || (BALL_FILL[kind] ? [BALL_FILL[kind][0], BALL_FILL[kind][1], '#FFFFFF'] : [PAL.mint, PAL.mintDark, PAL.mintLight]);
       drawBall(g, S, C[0], C[1], C[2]);
       if (kind === 'champ') { g.fillStyle = '#FFE16B'; g.strokeStyle = '#8A5200'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(22, 12); g.lineTo(25, 4); g.lineTo(29, 9); g.lineTo(32, 2); g.lineTo(35, 9); g.lineTo(39, 4); g.lineTo(42, 12); g.closePath(); g.fill(); g.stroke(); }
     }, 'ball/' + kind);
@@ -208,7 +209,7 @@ export function prewarm(theme) {
   prepareScenery(THEMES[theme % THEMES.length].key, true);
   setTimeout(prepareAllScenery, 2500);   // the other floors' scenery, a little at a time
   const jobs = [() => background(theme % THEMES.length), () => { cannonPart('base'); cannonPart('barrel'); cannonPart('ball'); for (const id of ['gatekeeper', 'broodmother']) bossArt(id); },
-    () => textImage('FLOOR 1', 62, { stroke: 6, drop: 6, shadow: true }), () => { glyphSheet(18); glyphSheet(15); glyphSheet(14); glyphSheet(34); comboLab = comboLab || textImage('COMBO', 15, { stroke: 4 }); }];
+    () => textImage('FLOOR 1', 62, { stroke: 6, drop: 6, shadow: true }), () => { glyphSheet(20); glyphSheet(16); glyphSheet(15); glyphSheet(12); glyphSheet(34); comboLab = comboLab || textImage('COMBO', 15, { stroke: 4 }); }];
   for (const kind of Object.keys(BLOCK_COL)) jobs.push(() => { for (const c of [1, 0.5, 0.2]) for (const hit of [false, true]) blockBody({ block: kind, r: BLOCK_R, hp: c, maxHp: 1, shape: 'square', rot: 0 }, hit); });
   for (let n = 1; n <= 60; n += 6) jobs.push(() => { for (let k = n; k < n + 6; k++) { labelSprite(String(k), 14); labelSprite(String(k), 11); } });
   const next = () => { const j = jobs.shift(); if (!j) return; try { j(); } catch { /* ignore */ } setTimeout(next, 30); };
@@ -878,6 +879,22 @@ function drawObstacle(ctx, st, now, T, o) {
     }
     const x = o.x - o.w / 2 + sh, y = o.y - o.h / 2;
     ctx.fillStyle = 'rgba(30,25,90,.2)'; roundRect(ctx, x + 3, y + 6, o.w, o.h, 8); ctx.fill();
+    // a plain crate: the rendered supply crate (tools/blender/cannon2.py render_crates), stretched to its box;
+    // thin ones use the plank. Hits flash it, damage shows as a bar.
+    const cimg = o.kind === 'crate' && !o.style && (o.h < 24 ? art('trap/crateslab') : art('trap/crate'));
+    if (cimg) {
+      const slab = o.h < 24, [pw, ph, bw, bh, fy] = slab ? [90, 30, 80, 16, 0.55] : [76, 48, 64, 32, 0.54];
+      const sx = o.w / bw, sy = o.h / bh;
+      ctx.save(); ctx.translate(o.x + sh, o.y); ctx.scale(sx, sy);
+      ctx.drawImage(cimg, -pw / 2, -ph * fy, pw, ph);
+      if (hit) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; ctx.drawImage(cimg, -pw / 2, -ph * fy, pw, ph); }
+      ctx.restore();
+      if (o.hp < o.maxHp) {
+        ctx.fillStyle = 'rgba(0,0,0,.45)'; roundRect(ctx, x + 4, y + o.h + 2, o.w - 8, 4, 2); ctx.fill();
+        ctx.fillStyle = '#FFE16B'; roundRect(ctx, x + 4, y + o.h + 2, (o.w - 8) * Math.max(0, o.hp / o.maxHp), 4, 2); ctx.fill();
+      }
+      return;
+    }
     let c1, c2, edge;
     if (o.kind === 'wall') {
       if (o.style === 'metal') { c1 = '#C9D0DC'; c2 = '#7D8799'; edge = PAL.navy; }
@@ -952,8 +969,10 @@ export function clearBanner() { bannerState = null; }
 // hits less than 1.2 s apart). Built from the digit sheet, so it costs no text rendering during play.
 let comboLab = null;
 function drawCombo(ctx, st) {
-  if (!st || !st.combo || st.combo < 5 || st.t - (st.comboT || -9) > 1.2) return;
-  const age = st.t - st.comboT, kick = 1 + 0.28 * Math.max(0, 1 - age * 9), fade = Math.min(1, (1.2 - age) * 4);
+  drawFever(ctx, st);
+  const win = 1.2 + (st.run.stats.comboKeep || 0);
+  if (!st || !st.combo || st.combo < 5 || st.t - (st.comboT || -9) > win) return;
+  const age = st.t - st.comboT, kick = 1 + 0.28 * Math.max(0, 1 - age * 9), fade = Math.min(1, (win - age) * 4);
   const n = st.combo, heat = n >= 100 ? 3 : n >= 50 ? 2 : n >= 20 ? 1 : 0;
   const x = W - 74, y = FORT_Y + 64;
   ctx.save(); ctx.globalAlpha = fade;
@@ -962,6 +981,35 @@ function drawCombo(ctx, st) {
   ctx.translate(x, y); ctx.scale(kick * (1 + 0.06 * heat), kick * (1 + 0.06 * heat)); ctx.rotate(Math.sin(st.t * 30) * 0.03 * heat);
   drawLabel(ctx, '×' + n, 34, 0, 0);
   const lab = comboLab || (comboLab = textImage('COMBO', 15, { stroke: 4 })); ctx.drawImage(lab, -lab.w / 2, 18, lab.w, lab.h);
+  ctx.restore();
+}
+// The Fever meter (sim.js comboHit): a slim bar under the combo counter that fills while a chain runs; in Fever,
+// a hot pulsing frame round the field and the bar counting down.
+let feverLab = null, feverTag = null;
+function drawFever(ctx, st) {
+  const on = st.t < (st.feverUntil || 0), f = on ? (st.feverUntil - st.t) / (5 * (1 + (st.run.stats.feverLen || 0))) : st.fever || 0;
+  if (on) {
+    const p = 0.5 + 0.5 * Math.sin(st.t * 14), x0 = LANE_L, x1 = LANE_R, y0 = FORT_Y, y1 = DANGER_Y + 30;
+    ctx.save();
+    for (const [a, w] of [[0.18 + 0.12 * p, 18], [0.5 + 0.3 * p, 5]]) {
+      ctx.strokeStyle = `rgba(255,${Math.round(90 + 60 * p)},170,${a.toFixed(2)})`; ctx.lineWidth = w;
+      ctx.strokeRect(x0 + w / 2, y0 + w / 2, x1 - x0 - w, y1 - y0 - w);
+    }
+    const lab = feverLab || (feverLab = textImage('FEVER!', 30, { stroke: 6, drop: 4 }));
+    const k = 1 + 0.08 * p;
+    ctx.translate(W / 2, FORT_Y + 40); ctx.scale(k, k); ctx.rotate(Math.sin(st.t * 9) * 0.04);
+    ctx.drawImage(lab, -lab.w / 2, -lab.h / 2, lab.w, lab.h);
+    ctx.restore();
+  }
+  if (f <= 0.01) return;
+  const w = 120, h = 9, x = W - 74 - w / 2, y = FORT_Y + 118;
+  ctx.save();
+  ctx.fillStyle = 'rgba(20,16,50,.55)'; roundRect(ctx, x - 2, y - 2, w + 4, h + 4, 6); ctx.fill();
+  const fl = feverTag || (feverTag = textImage('FEVER', 12, { stroke: 3 }));
+  ctx.drawImage(fl, x + w / 2 - fl.w / 2, y + h + 3, fl.w, fl.h);
+  const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#FFC83D'); g.addColorStop(1, on ? '#FF4FA8' : '#FF7A2E');
+  ctx.fillStyle = g; roundRect(ctx, x, y, Math.max(h, w * Math.min(1, f)), h, 4.5); ctx.fill();
+  if (!on && f > 0.8) { ctx.globalAlpha = 0.5 + 0.5 * Math.sin(st.t * 20); ctx.strokeStyle = '#FFF'; ctx.lineWidth = 2; roundRect(ctx, x - 2, y - 2, w + 4, h + 4, 6); ctx.stroke(); }
   ctx.restore();
 }
 export function drawBanner(ctx) {
@@ -1005,7 +1053,8 @@ export class FX {
       this.confetti.push({ x: x + (Math.random() - 0.5) * 20, y: y + (Math.random() - 0.5) * 20, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 16, c: i % 3 ? c1 : c2, life: 0.55 + Math.random() * 0.3, w: 5 + Math.random() * 5, h: 4 + Math.random() * 4 });
     }
   }
-  confettiBurst() {
+  confettiBurst() {}   // no confetti (the user asked to drop it); the old burst is kept below, unused
+  confettiBurstOld() {
     const cols = ['#35E0B8', '#FFC83D', '#FF6A4D', '#7FA8FF', '#FF7ACF', '#FFFFFF'];
     for (let i = 0; i < 140; i++) this.confetti.push({ x: W / 2 + (Math.random() - 0.5) * 120, y: 260, vx: (Math.random() - 0.5) * 700, vy: -300 - Math.random() * 500, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14, c: cols[i % cols.length], life: 2.6 + Math.random() });
   }
@@ -1106,6 +1155,8 @@ function drawRoom(ctx, st, fx, now) {
 
   frameRT = performance.now() / 1000;
   for (const u of st.enemies) drawUnit(ctx, u, st.t);
+  if (trail) drawTrails(ctx, st.players, now);
+  drawEvoRings(ctx, st.players, now);
   if (st.players.length >= QUALITY.batch) drawBallsBatched(ctx, st.players, st.t);
   else for (const u of st.players) drawUnit(ctx, u, st.t);
 
@@ -1116,7 +1167,9 @@ function drawRoom(ctx, st, fx, now) {
   if (isMachine(st) && !st.result) drawMachineCard(ctx, st, now);
   if (st.t < st.twinUntil) { ctx.save(); ctx.globalAlpha = 0.6; const cx = st.cannon.x; st.cannon.x = st.turnMode ? cx + Math.cos(st.cannon.ang || 0) * 44 : W - cx; drawCannon(ctx, st, now); st.cannon.x = cx; ctx.restore(); }
   drawFx(ctx, fx);
-  if (!st.puzzle && !st.result) drawCombo(ctx, st);
+  if (!st.puzzle && !st.result && !st.demo) { drawCombo(ctx, st); drawXpBar(ctx, st); }
+  drawCallouts(ctx);
+  drawCrits(ctx);
   runWarm(2);
   if (now) ambient(ctx, T, now);
   if (((st.def.curses && st.def.curses.includes('darkness')) || st.t < (st.darkUntil || 0)) && !st.puzzle) drawDarkness(ctx, st);
@@ -1482,7 +1535,7 @@ function drawBlockNow(ctx, u, t) {
   if (u.poison) { ctx.fillStyle = `rgba(80,220,90,${0.15 + 0.03 * u.poison})`; roundRect(ctx, x, y, s, s, 8); ctx.fill(); }
   if (u.burnT > 0) { ctx.fillStyle = `rgba(255,150,50,${0.5 + 0.3 * Math.sin(t * 14)})`; ctx.beginPath(); ctx.arc(u.x + Math.sin(t * 11 + u.phase) * 6, y + 2, 5, 0, Math.PI * 2); ctx.fill(); }
   const label = BLOCK_GLYPH[u.block] && u.r >= 15 ? `${BLOCK_GLYPH[u.block]}${Math.ceil(u.hp)}` : String(Math.ceil(u.hp));
-  const fs = u.r >= 20 ? (label.length > 3 ? 15 : 18) : u.r >= 15 ? 14 : 11;
+  const fs = u.r >= 20 ? (label.length > 3 ? 16 : 20) : u.r >= 15 ? 15 : 12;
   let lx = 0, ly = 0; if (u.shape === 'tri' && u.poly) { for (const [px, py] of u.poly) { lx += px / 3; ly += py / 3; } }
   drawLabel(ctx, label, fs, u.x + lx * 0.8, u.y - 2 - lift + ly * 0.8);
 }
@@ -1491,7 +1544,12 @@ function drawBlockNow(ctx, u, t) {
 // Special balls (champions, titans, pods, hit flashes, labels) still go through drawUnit.
 const BALL_FILL = { p: ['#35E0B8', '#1FA383'], burn: ['#FFB35C', '#C8571E'], frost: ['#A8E6FF', '#3D8FC7'], gold: ['#FFD84D', '#C27A00'],
   molten: ['#FFB21F', '#C2410C'], steam: ['#E8F6FF', '#8FA9C8'], spectral: ['#D9C8FF', '#7A5CC8'], poison: ['#9CF27A', '#2E8A3A'], plasma: ['#FF5CD6', '#9B1F86'], cryo: ['#7FD8FF', '#3B4FD9'] };
+// an evolution's colour (light body, darker rim) and plain storm balls get their own fill
+for (const [k, col] of Object.entries(EVO_COLOR)) BALL_FILL['evo_' + k] = [col, shade(col, -0.45)];
+BALL_FILL.storm = ['#E6D2FF', '#7A4FD9'];
 function ballKind(u) {
+  if (u.evo) return 'evo_' + u.evo;
+  if (u.charged && !u.burn && !u.frost && !u.golden && !(u.pierce > 0) && !u.poison) return 'storm';
   return u.golden ? (u.burn ? 'molten' : 'gold') : u.pierce > 0 ? 'spectral' : u.poison && !u.burn && !u.frost ? 'poison' : u.burn && u.frost ? 'steam' : u.burn && u.charged ? 'plasma' : u.frost && u.charged ? 'cryo' : u.burn ? 'burn' : u.frost ? 'frost' : 'p';
 }
 const batchGroups = new Map();
@@ -2616,9 +2674,43 @@ export function cannonLook(s, type = 'standard') {
 }
 // The cannon: a low stand, a round turret ball, and a tapered barrel that turns with your aim.
 // The ball is drawn upright on top of the barrel's root, so its shine never spins.
+// Cannon skin (skins.js): the finished part pictures are tinted once, never per frame.
+let cannonSkin = null;
+export function setCannonSkin(sk) {
+  const key = sk && sk.tint ? sk.id : null;
+  if (key === (cannonSkin && cannonSkin.id)) return;
+  cannonSkin = key ? sk : null;
+  for (const k of Object.keys(cannonParts)) delete cannonParts[k];
+}
+function tintCanvas(c, sk) {
+  if (!sk || !c.width) return;
+  const g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+  const tr = parseInt(sk.tint.slice(1, 3), 16) / 255, tg = parseInt(sk.tint.slice(3, 5), 16) / 255, tb = parseInt(sk.tint.slice(5, 7), 16) / 255;
+  // CSS hue-rotate matrix for the coloured trim
+  const a = (sk.hue || 0) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
+  const m = [0.213 + co * 0.787 - si * 0.213, 0.715 - co * 0.715 - si * 0.715, 0.072 - co * 0.072 + si * 0.928,
+    0.213 - co * 0.213 + si * 0.143, 0.715 + co * 0.285 + si * 0.140, 0.072 - co * 0.072 - si * 0.283,
+    0.213 - co * 0.213 - si * 0.787, 0.715 - co * 0.715 + si * 0.715, 0.072 + co * 0.928 + si * 0.072];
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    let r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255;
+    const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), sat = mx ? (mx - mn) / mx : 0;
+    const r2 = m[0] * r + m[1] * gg + m[2] * b, g2 = m[3] * r + m[4] * gg + m[5] * b, b2 = m[6] * r + m[7] * gg + m[8] * b;
+    // grey steel takes the tint (keeping its shading); coloured parts only turn
+    const L = 0.3 * r + 0.59 * gg + 0.11 * b, k = sk.amt * (1 - sat) * 1.0, lift = 1.5;
+    r = r2 + (Math.min(1, L * tr * lift) - r2) * k; gg = g2 + (Math.min(1, L * tg * lift) - g2) * k; b = b2 + (Math.min(1, L * tb * lift) - b2) * k;
+    d[i] = r * 255; d[i + 1] = gg * 255; d[i + 2] = b * 255;
+  }
+  g.putImageData(im, 0, 0);
+}
 export function cannonPart(which, look = { el: 'base', barrels: 1, heavy: false }) {
   const ckey = which === 'base' ? 'base' : `${which}|${look.el}|${look.barrels}|${look.heavy ? 1 : 0}|${look.type || ''}`;
   if (cannonParts[ckey]) return cannonParts[ckey];
+  const made = cannonPartRaw(which, look, ckey);
+  if (made && cannonSkin) tintCanvas(made, cannonSkin);   // (its shadow is a flat silhouette: unchanged)
+  return made;
+}
+function cannonPartRaw(which, look, ckey) {
   const [cL, cM, cD] = CANNON_PAL[look.el] || CANNON_PAL.base;
   const k = 3, c = document.createElement('canvas');
   const g = c.getContext('2d');
@@ -2867,6 +2959,14 @@ function drawCannon(ctx, st, now) {
   // classic field gun (art files): a round platform, and a wheeled carriage that turns with the barrel
   if (carriage) ctx.drawImage(base, x - 60 * k, y + 4 - 40 * k, 120 * k, 84 * k);
   else ctx.drawImage(base, x - 50 * k, y + 6 - 8 * k, 100 * k, 50 * k);
+  // the cannon glows in the colour of its strongest effect: an evolution, else its element
+  const aura = cannonAura(st.run);
+  if (aura) {
+    const p = 0.55 + 0.25 * Math.sin(now * 3);
+    const g = ctx.createRadialGradient(x, y + 4, 20 * k, x, y + 4, 62 * k);
+    g.addColorStop(0, aura + '00'); g.addColorStop(0.55, aura + Math.round(p * 150).toString(16).padStart(2, '0')); g.addColorStop(1, aura + '00');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y + 4, 62 * k, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.save(); ctx.translate(x, y + 4); ctx.rotate(c.ang || 0); ctx.translate(0, rec);
   if (carriage) {
     ctx.globalAlpha = 0.3; ctx.drawImage(carriage.shadow, -48 * k + 3, -48 * k + 4, 96 * k, 96 * k); ctx.globalAlpha = 1;
@@ -3044,3 +3144,106 @@ export function artTemplates() {
 
 export function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
 export function easeOutBack(t) { const c1 = 1.70158, c3 = c1 + 1; t = Math.min(1, Math.max(0, t)); return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
+
+// ---- ball trails (skins.js) ----
+// Each ball remembers its last few spots (a render-only list on the ball); one stroke per segment age for all
+// balls together, so a hundred balls still cost only a few draw calls.
+let trail = null;
+export function setTrail(t) { trail = t && t.cols ? t : null; }
+const TRAIL_N = 6;
+function drawTrails(ctx, players, now) {
+  for (const u of players) {
+    const tr = u._tr || (u._tr = []);
+    tr.unshift(u.x, u.y); if (tr.length > TRAIL_N * 2) tr.length = TRAIL_N * 2;
+  }
+  ctx.save(); ctx.lineCap = 'round';
+  const rainbow = trail.cols === 'rainbow';
+  for (let k = 0; k < TRAIL_N - 1; k++) {
+    const f = 1 - k / (TRAIL_N - 1);
+    ctx.globalAlpha = 0.55 * f;
+    ctx.strokeStyle = rainbow ? `hsl(${((now * 120 + k * 40) % 360).toFixed(0)},100%,65%)` : (k < 2 ? trail.cols[0] : trail.cols[1]);
+    let w = 0, n = 0;
+    ctx.beginPath();
+    for (const u of players) {
+      const tr = u._tr; if (!tr || tr.length < (k + 2) * 2 || u.dead) continue;
+      const x0 = tr[k * 2], y0 = tr[k * 2 + 1], x1 = tr[k * 2 + 2], y1 = tr[k * 2 + 3];
+      if (Math.abs(x1 - x0) + Math.abs(y1 - y0) > 80) continue;   // teleported: no streak across the field
+      ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); w += u.r; n++;
+    }
+    if (!n) continue;
+    ctx.lineWidth = (w / n) * 1.5 * f; ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ---- callouts: big words that pop up during play ("SMASHING!", "TRICK SHOT!") ----
+// Each word is rendered once into a cached picture (no text drawing during play).
+const calloutImg = new Map(), callouts = [];
+export function addCallout(word, x, y, size = 30) {
+  const key = word + '|' + size;
+  if (!calloutImg.has(key)) calloutImg.set(key, textImage(word, size, { stroke: 6, drop: 4 }));
+  callouts.push({ img: calloutImg.get(key), x: Math.max(110, Math.min(W - 110, x)), y, t0: performance.now() / 1000 });
+  if (callouts.length > 4) callouts.shift();
+}
+function drawCallouts(ctx) {
+  const now = performance.now() / 1000;
+  for (let i = callouts.length - 1; i >= 0; i--) {
+    const c = callouts[i], a = now - c.t0;
+    if (a > 1.1) { callouts.splice(i, 1); continue; }
+    const pop = a < 0.12 ? 0.4 + (a / 0.12) * 0.8 : a < 0.22 ? 1.2 - ((a - 0.12) / 0.1) * 0.2 : 1;
+    ctx.save(); ctx.globalAlpha = Math.min(1, (1.1 - a) * 4);
+    ctx.translate(c.x, c.y - a * 40); ctx.scale(pop, pop);
+    ctx.drawImage(c.img, -c.img.w / 2, -c.img.h / 2, c.img.w, c.img.h);
+    ctx.restore();
+  }
+}
+
+// evolved balls (items.js evolutions) wear a glowing ring in their evolution's colour; one path per colour
+function drawEvoRings(ctx, players, now) {
+  let any = false; for (const u of players) if (u.evo) { any = true; break; }
+  if (!any) return;
+  ctx.save(); ctx.lineWidth = 3; ctx.globalAlpha = 0.75 + 0.25 * Math.sin(now * 8);
+  for (const [k, col] of Object.entries(EVO_COLOR)) {
+    ctx.beginPath(); let n = 0;
+    for (const u of players) if (u.evo === k && !u.dead) { ctx.moveTo(u.x + u.r + 3, u.y); ctx.arc(u.x, u.y, u.r + 3, 0, Math.PI * 2); n++; }
+    if (n) { ctx.strokeStyle = col; ctx.stroke(); }
+  }
+  ctx.restore();
+}
+
+// the level-up bar (sim.js gainXp): a thin bar along the bottom of the field, pulsing when nearly full
+function drawXpBar(ctx, st) {
+  const run = st.run; if (run.lvlXp === undefined && !run.lvl) return;
+  const f = Math.min(1, (run.lvlXp || 0) / lvlNeed(run.lvl || 0)), x = LANE_L + 8, w = LANE_R - LANE_L - 16, y = H - 16, h = 7;
+  ctx.save();
+  ctx.fillStyle = 'rgba(12,12,40,.6)'; roundRect(ctx, x - 2, y - 2, w + 4, h + 4, 5); ctx.fill();
+  const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#35E0B8'); g.addColorStop(1, '#7FD8FF');
+  ctx.fillStyle = g; if (f > 0.01) { roundRect(ctx, x, y, Math.max(h, w * f), h, 3.5); ctx.fill(); }
+  if (f > 0.85) { ctx.globalAlpha = 0.4 + 0.4 * Math.sin(st.t * 14); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; roundRect(ctx, x - 2, y - 2, w + 4, h + 4, 5); ctx.stroke(); }
+  ctx.restore();
+}
+
+// crit numbers (sim.js blockHit 'crit'): a big gold number that pops off the block and floats up
+const crits = [];
+export function addCrit(x, y, n) { crits.push({ x, y, s: String(n), t0: performance.now() / 1000 }); if (crits.length > 12) crits.shift(); }
+function drawCrits(ctx) {
+  const now = performance.now() / 1000;
+  for (let i = crits.length - 1; i >= 0; i--) {
+    const c = crits[i], a = now - c.t0;
+    if (a > 0.9) { crits.splice(i, 1); continue; }
+    const pop = a < 0.1 ? 0.5 + a * 9 : a < 0.2 ? 1.4 - (a - 0.1) * 4 : 1;
+    ctx.save(); ctx.globalAlpha = Math.min(1, (0.9 - a) * 5);
+    ctx.translate(c.x, c.y - a * 50); ctx.scale(pop, pop);
+    ctx.fillStyle = 'rgba(255,190,40,.45)'; ctx.beginPath(); ctx.arc(0, 0, 10 + c.s.length * 6, 0, Math.PI * 2); ctx.fill();
+    drawLabel(ctx, c.s, 34, 0, 0);
+    ctx.restore();
+  }
+}
+
+// the cannon's aura colour: the newest evolution's, else the element its balls carry
+const EL_AURA = { fire: '#FF8A2E', ice: '#7FD8FF', storm: '#B88BFF', poison: '#7CFF5A', gold: '#FFD84D' };
+function cannonAura(run) {
+  const evos = (run.synergies || []).filter((id) => id.startsWith('evo_'));
+  if (evos.length) return EVO_COLOR[evos[evos.length - 1].slice(4)];
+  return EL_AURA[cannonLook(run.stats).el] || null;
+}
