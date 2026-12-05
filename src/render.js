@@ -1,6 +1,6 @@
 // Canvas renderer: arena, units, runes, fort, cannon and all the effects.
 import { EVO_COLOR } from './items.js';
-import { W, H, BLOCK_R, LANE_L, LANE_R, FORT_Y, CANNON_X, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, INTENTS, shapeVerts, SHAPE_PERIOD, BOSSES, mazePower, laneL, laneR, lvlNeed } from './sim.js';
+import { W, H, BLOCK_R, LANE_L, LANE_R, FORT_Y, CEIL_Y, topY, CANNON_X, CANNON_Y, LEAK_Y, ICE_Y, RAY_ANGLE, DANGER_Y, gateMult, traceRay, INTENTS, shapeVerts, SHAPE_PERIOD, BOSSES, mazePower, laneL, laneR, lvlNeed } from './sim.js';
 import { ITEM_BY_ID, glyphSvg, itemColor } from './items.js';
 import { drawBands, drawFloorLife, prepareScenery, prepareAllScenery } from './scenery.js';
 import { art as artFile, drawArt, onAssets, ASSET_OPTS, hasArt, loadArt, keepOnly, artLights, loadTheme } from './assets.js';
@@ -989,7 +989,7 @@ let feverLab = null, feverTag = null;
 function drawFever(ctx, st) {
   const on = st.t < (st.feverUntil || 0), f = on ? (st.feverUntil - st.t) / (5 * (1 + (st.run.stats.feverLen || 0))) : st.fever || 0;
   if (on) {
-    const p = 0.5 + 0.5 * Math.sin(st.t * 14), x0 = LANE_L, x1 = LANE_R, y0 = FORT_Y, y1 = DANGER_Y + 30;
+    const p = 0.5 + 0.5 * Math.sin(st.t * 14), x0 = LANE_L, x1 = LANE_R, y0 = topY(st), y1 = DANGER_Y + 30;
     ctx.save();
     for (const [a, w] of [[0.18 + 0.12 * p, 18], [0.5 + 0.3 * p, 5]]) {
       ctx.strokeStyle = `rgba(255,${Math.round(90 + 60 * p)},170,${a.toFixed(2)})`; ctx.lineWidth = w;
@@ -1103,7 +1103,7 @@ function drawDanger(ctx, st, now) {
 // ---------- main draw ----------
 // Bands above and below the room on screens taller than 9:16 (set by main.js layout()).
 export const VIEW = { top: 0, bot: 0 };
-const CEIL_TOP = FORT_Y - 60;   // top edge of the ceiling art in block rooms
+const CEIL_TOP = CEIL_Y - 60;   // top edge of the ceiling art in block rooms
 const NO_VIEW = { top: 0, bot: 0 };
 let view = NO_VIEW;
 export function draw(ctx, st, fx, now, v) {
@@ -1207,7 +1207,7 @@ function drawRoom(ctx, st, fx, now) {
 const BLOCK_COL = {
   stone: ['#8E97C8', '#5E6698'], coin: ['#FFD84D', '#C28A00'], key: ['#FFB84D', '#B86E00'],
   explosive: ['#FF6B4A', '#B8321C'], magma: ['#FF8A3A', '#8E2A12'], ice: ['#BFF0FF', '#5FB6DD'],
-  armor: ['#B8C0D0', '#5B6478'], shift: ['#F06AE6', '#A0209A'], charged: ['#9AA8FF', '#3A46C8'],
+  armor: ['#B8C0D0', '#5B6478'], shift: ['#F06AE6', '#A0209A'], charged: ['#9AA8FF', '#3A46C8'], turret: ['#E07A5A', '#6A2E3A'],
   regrow: ['#7FE39A', '#2E9A50'], shielded: ['#7FD0FF', '#2C6FB0'], splitter: ['#FF9AD5', '#B8458A'],
   heart: ['#FF4F7A', '#A01840'], absorber: ['#3A2A5A', '#120A24'],
   gk_plate: ['#B07A44', '#6A4024'], gk_launcher: ['#A3ACBE', '#5E6888'], gk_ram: ['#A3ACBE', '#5E6888'],   // boss parts
@@ -1464,6 +1464,7 @@ function blockMaterial(g, kind, x, y, s, c1, c2, overlay = false) {
   else if (kind === 'armor') { g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.5; roundRect(g, x + 3, y + 3, s - 6, s - 11, 5); g.stroke(); g.fillStyle = shade(c2, -0.15); for (const [px, py] of [[x + 6, y + 6], [x + s - 6, y + 6], [x + 6, y + s - 11], [x + s - 6, y + s - 11]]) { g.beginPath(); g.arc(px, py, 1.9, 0, Math.PI * 2); g.fill(); } }
   else if (kind === 'shift') { g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 1.6; g.setLineDash([3, 3]); g.beginPath(); g.arc(cx, cy, s * 0.36, 0.3, 5.6); g.stroke(); g.setLineDash([]); }
   else if (kind === 'charged') { g.fillStyle = 'rgba(230,240,255,.3)'; g.beginPath(); g.moveTo(cx + 3, y + 2); g.lineTo(cx - 6, cy + 2); g.lineTo(cx, cy + 2); g.lineTo(cx - 3, y + s - 6); g.lineTo(cx + 7, cy - 3); g.lineTo(cx + 1, cy - 3); g.closePath(); g.fill(); }
+  else if (kind === 'turret') { g.fillStyle = 'rgba(30,14,30,.35)'; g.beginPath(); g.arc(cx, cy, s * 0.3, 0, Math.PI * 2); g.fill(); g.strokeStyle = 'rgba(255,220,200,.6)'; g.lineWidth = 1.6; g.beginPath(); g.arc(cx, cy, s * 0.3, 0, Math.PI * 2); g.stroke(); for (const [px, py] of [[x + 5, y + 5], [x + s - 5, y + 5], [x + 5, y + s - 10], [x + s - 5, y + s - 10]]) { g.fillStyle = 'rgba(40,16,24,.5)'; g.beginPath(); g.arc(px, py, 1.8, 0, Math.PI * 2); g.fill(); } }
   else if (kind === 'regrow') { g.fillStyle = shade(c2, -0.1); for (const [px, py, a] of [[x + 5, y + s - 10, -0.6], [x + s - 6, y + 9, 2.4]]) { g.save(); g.translate(px, py); g.rotate(a); g.beginPath(); g.ellipse(0, 0, 6, 3, 0, 0, Math.PI * 2); g.fill(); g.restore(); } }
   else if (kind === 'shielded') { g.fillStyle = '#E8F6FF'; g.fillRect(x, y + s - 11, s, 6); g.fillStyle = 'rgba(44,111,176,.5)'; for (let i = 0; i < 4; i++) g.fillRect(x + 3 + i * (s - 6) / 4, y + s - 10, 2, 4); }
   else if (kind === 'splitter') { g.strokeStyle = 'rgba(90,20,60,.45)'; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(cx, y); g.lineTo(cx, y + s); g.stroke(); g.setLineDash([]); }
@@ -1527,6 +1528,16 @@ function drawBlockNow(ctx, u, t) {
     ctx.fillStyle = 'rgba(20,24,70,.45)'; ctx.beginPath(); ctx.arc(u.x, u.y - lift, rr - 4, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(190,225,255,.85)'; ctx.lineWidth = 3; ctx.setLineDash([7, 5]); ctx.lineDashOffset = -t * 20;
     ctx.beginPath(); ctx.arc(u.x, u.y - lift, rr, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  if (u.block === 'turret') {
+    // a barrel that tracks the cannon; it glows red just before it fires
+    const ang = Math.atan2(CANNON_Y - u.y, CANNON_X - u.x), len = 16 - 5 * (u.recoil || 0);
+    ctx.save(); ctx.translate(u.x, u.y - 2); ctx.rotate(ang);
+    ctx.fillStyle = '#1D2147'; roundRect(ctx, 0, -6, len + 4, 12, 4); ctx.fill();
+    ctx.fillStyle = u.aim ? `rgb(255,${Math.round(90 + 80 * Math.sin(t * 30))},70)` : '#8A90A8'; roundRect(ctx, 2, -3.5, len, 7, 3); ctx.fill();
+    ctx.fillStyle = '#1D2147'; ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = u.aim ? '#FF6A4A' : '#C8CCD8'; ctx.beginPath(); ctx.arc(0, 0, 5.5, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
   if (u.block === 'charged' && Math.sin(t * 9 + u.phase) > 0.6) { ctx.strokeStyle = '#E6EAFF'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + s / 2); ctx.lineTo(x - 6, y + s / 2 - 5); ctx.moveTo(x + s, y + s / 2); ctx.lineTo(x + s + 6, y + s / 2 + 5); ctx.stroke(); }
@@ -1698,12 +1709,12 @@ function drawWallPad(ctx, p, now, hit) {
   chevrons(ctx, cx, top, cx, bot, p.left ? 1 : -1, 0, 0.55 + 0.25 * Math.sin(now * 4));
   return true;
 }
-function drawCeilingPad(ctx, p, now, hit) {
+function drawCeilingPad(ctx, p, now, hit, top) {
   const img = art(`wallpad/T@${padTheme}`);
   if (!img) return false;
   const w = p.x1 - p.x0;
-  drawSliced(ctx, img, false, p.x0 - WP_M, FORT_Y - 60, w + WP_M * 2, 64);
-  const cy = FORT_Y - 6 - 8;
+  drawSliced(ctx, img, false, p.x0 - WP_M, top - 60, w + WP_M * 2, 64);
+  const cy = top - 6 - 8;
   if (hit) cushionFlash(ctx, p.x0 + 2, cy - 7, w - 4, 14);
   chevrons(ctx, p.x0, cy, p.x1, cy, 0, 1, 0.55 + 0.25 * Math.sin(now * 4));
   return true;
@@ -1717,7 +1728,8 @@ function drawPads(ctx, st, now) {
   }
   // plain walls are dark (they absorb soldiers); pads glow
   ctx.fillStyle = 'rgba(20,16,50,.45)';
-  ctx.fillRect(LANE_L - 14, FORT_Y, 14, CANNON_Y - FORT_Y); ctx.fillRect(LANE_R, FORT_Y, 14, CANNON_Y - FORT_Y);
+  const top = topY(st);
+  ctx.fillRect(LANE_L - 14, top, 14, CANNON_Y - top); ctx.fillRect(LANE_R, top, 14, CANNON_Y - top);
   for (const p of st.pads) {
     const h = p.y1 - p.y0, hit = st.padFlash && st.padFlash[p.left ? 'L' : 'R'] > now;
     ctx.fillStyle = `rgba(124,255,208,${0.12 + 0.07 * Math.sin(now * 4)})`;
@@ -2039,16 +2051,16 @@ function drawBossBackdrop(ctx, st) {
 }
 function drawCeiling(ctx, st, now) {
   // block rooms have no fort: a bouncy ceiling along the top
-  const T = THEMES[st.def.theme % THEMES.length];
-  ctx.drawImage(ceilingArt(T), LANE_L, FORT_Y - 60, LANE_R - LANE_L, 64);
+  const T = THEMES[st.def.theme % THEMES.length], top = topY(st);
+  ctx.drawImage(ceilingArt(T), LANE_L, top - 60, LANE_R - LANE_L, 64);
   if (now && art('ceiling/' + T.key)) arenaLights(ctx, T.key, artLights('ceiling/' + T.key), now);
   const p = st.topPad;
   if (p) {
     // the only bouncy part of the ceiling
     const hit = st.padFlash && st.padFlash.T > now;
-    if (drawCeilingPad(ctx, p, now, hit)) return;
-    ctx.fillStyle = `rgba(124,255,208,${0.12 + 0.07 * Math.sin(now * 4)})`; ctx.fillRect(p.x0, FORT_Y, p.x1 - p.x0, 24);
-    drawRail(ctx, (p.x0 + p.x1) / 2, FORT_Y - 6, p.x1 - p.x0, 0, 'down', hit);
+    if (drawCeilingPad(ctx, p, now, hit, top)) return;
+    ctx.fillStyle = `rgba(124,255,208,${0.12 + 0.07 * Math.sin(now * 4)})`; ctx.fillRect(p.x0, top, p.x1 - p.x0, 24);
+    drawRail(ctx, (p.x0 + p.x1) / 2, top - 6, p.x1 - p.x0, 0, 'down', hit);
   }
 }
 

@@ -6,6 +6,10 @@ const activeCharge = (run) => (ITEM_BY_ID[run.active] ? ITEM_BY_ID[run.active].c
 export const W = 540, H = 960;
 export const LANE_L = 26, LANE_R = 514;
 export const FORT_Y = 168;      // bottom edge of the fort: soldiers that reach it hit it
+// Block rooms have no fort: their bouncy ceiling sits higher, right under the top bar, so the field is taller
+// (the strip of scenery that used to show above it was dead space). Boss rooms keep FORT_Y: the machine fills it.
+export const CEIL_Y = 68;
+export const topY = (st) => (st.noFort ? CEIL_Y : FORT_Y);
 export const CANNON_Y = 856;
 // rooms: the cannon fires all the time and the block field creeps down; a block at the line hurts you by its number
 export const DANGER_Y = 612;     // a block that reaches this line hurts you by the number on it
@@ -141,7 +145,7 @@ export const CROSS_STEP = 3;   // room index (0-based) where the crossroads appe
 export const SIDE_CHANCE = { shop: [0.3, 0.1], treasure: [0.25, 0.08] };   // [first on this floor, again]
 export function makeFloorMap(run) {
   const R = makeRng(hashStr(`${run.seed}:${run.floor}:floormap`));
-  const battleReward = () => (R() < 0.92 ? 'coins' : 'key');
+  const battleReward = () => (R() < 0.8 ? 'coins' : 'key');
   const placed = { shop: 0, treasure: 0, locked: 0, elite: 0 }, steps = [];
   for (let room = 0; room < STEPS; room++) {
     const side = [];
@@ -352,7 +356,7 @@ export const LEVEL_UPS = {
   heal:  { name: 'Patch Up', desc: 'Heal 15 health', color: '#5CFF9D', give: (run) => { run.coreHp = Math.min(run.coreMax, run.coreHp + 15); } },
   coins: { name: 'Windfall', desc: '+8 coins', color: '#FFD84D', give: (run) => { run.coins += 8; } },
 };
-export const lvlNeed = (lvl) => Math.round(28 * Math.pow(1.32, lvl));
+export const lvlNeed = (lvl) => Math.round(40 * Math.pow(1.28, lvl));   // 40, 51, 66, 84 ... (early levels were too quick)
 export function levelUpOptions(run, R = Math.random) {
   const keys = Object.keys(LEVEL_UPS).filter((k) => k !== 'heal' || run.coreHp < run.coreMax);
   return keys.sort(() => R() - 0.5).slice(0, 3);
@@ -411,6 +415,7 @@ export const BLOCKS = {
   splitter: { name: 'Splitter', floor: 4, hpMul: 1.2, w: 1.3, tip: 'Breaks into two small blocks.' },
   heart:    { name: 'Heart', floor: 5, hpMul: 2, w: 0, tip: 'While it lives, every block slowly heals.' },
   absorber: { name: 'Absorber', floor: 5, hpMul: 1.2, w: 1.2, tip: 'Swallows balls until it is cracked (half damage).' },
+  turret:   { name: 'Turret', floor: 1, hpMul: 1.3, w: 0.5, tip: 'Shoots at your cannon: hit the shots with a ball to pop them, or break the turret.' },
   // parts of a boss machine (see BOSSES[..].machine): never in normal rooms
   gk_plate: { name: 'Plank Plate', floor: 99, hpMul: 1, w: 0, tip: '' },
   gk_launcher: { name: 'Launcher', floor: 99, hpMul: 1, w: 0, tip: '' },
@@ -447,6 +452,9 @@ export const SHAPES = {
 export const BLOCK_PATTERNS = ['rows', 'pyramid', 'checker', 'fortress', 'ring', 'columns', 'diamond', 'zigzag', ...Object.keys(SHAPES), ...Object.keys(SHAPES)];
 // the block grid: 9 columns, up to 8 rows (big enough to read on a phone)
 const BCOLS = 9, BCELL = 52, BX0 = W / 2 - (BCOLS - 1) * BCELL / 2, BY0 = 230, BROWS = 8;
+// the first block row: one row higher in block rooms (taller field), where it always was in boss rooms
+const FIELD_Y0 = BY0 - ROW_H;
+const by0 = (st) => (st.noFort ? FIELD_Y0 : BY0);
 export const BLOCK_R = 23;
 
 function blockCells(name, L) {
@@ -465,7 +473,7 @@ function blockCells(name, L) {
 }
 
 // tuned to volley damage: about x1.6 per floor, a little more each room, elites tougher
-export const HP_GROWTH = 2;
+export const HP_GROWTH = 2.25;   // was 2: mid floors (2-5) were trivial for a good build
 // Ascension (unlocked by winning; picked before a run): each level adds one rule on top of the ones before.
 export const ASCENSION = [
   'Blocks +15% health', 'Blocks creep 10% faster', 'Bosses fight in their Extreme form', 'Shop prices +25%', 'Twice as many elite doors',
@@ -473,7 +481,7 @@ export const ASCENSION = [
 ];
 export const ascOn = (x, n) => ((x && x.asc) || 0) >= n;   // x: a run or a room def
 export function blockBaseHp(def) {
-  return (1 + (ascOn(def, 1) ? 0.15 : 0) + (ascOn(def, 7) ? 0.15 : 0)) * 7.2 * (1.1 + 0.15 * def.floor) * Math.pow(HP_GROWTH, def.floor) * (def.floor >= 4 ? Math.pow(1.35, def.floor - 3) : 1) * (1 + 0.07 * def.room) * (def.type === 'elite' ? 1.45 : 1);
+  return (1 + (ascOn(def, 1) ? 0.15 : 0) + (ascOn(def, 7) ? 0.15 : 0)) * 8.4 * (1.1 + 0.18 * def.floor) * Math.pow(HP_GROWTH, def.floor) * (def.floor >= 4 ? Math.pow(1.2, def.floor - 3) : 1) * (1 + 0.07 * def.room) * (def.type === 'elite' ? (def.floor === 0 ? 1.25 : 1.45) : 1);
 }
 // every floor has a signature: its own kind of block shows up much more often (even before its usual floor)
 export const SIGNATURE = [
@@ -604,7 +612,7 @@ function makeBlockField(st) {
     if (heart) { kind = 'heart'; heart = false; }
     const depth = rMax - r, hp = base * BLOCKS[kind].hpMul * (0.85 + L() * 0.3) * Math.min(1.6, 1 + 0.12 * depth), jx = (L() - 0.5) * 4, jy = (L() - 0.5) * 4;
     if (r < first) { if (!queued.has(r)) queued.set(r, []); queued.get(r).push({ c, kind, hp, jx, extra: maybeStack(st, L, base) }); continue; }
-    const x = BX0 + c * BCELL, y = BY0 + (r - first) * ROW_H;
+    const x = BX0 + c * BCELL, y = by0(st) + (r - first) * ROW_H;
     if (blockedByObstacle(st, x, y) || !fitsLane(st, x, y, BLOCK_R * 1.42)) continue;
     mkBlock(st, kind, x + jx, y + jy, hp, maybeStack(st, L, base));
   }
@@ -903,11 +911,11 @@ function makeGates(st) {
 const curve = (y0, y1, f, n = 8) => [...Array(n + 1)].map((_, i) => { const t = i / n; return [Math.round(y0 + (y1 - y0) * t), Math.round(f(t))]; });
 export const WALL_TOPS = {
   flat: [],
-  chamfer: [[FORT_Y, 70], [260, LANE_L]],
-  slant: [[FORT_Y, 96], [360, LANE_L]],
-  tower: [[200, 112], [300, LANE_L]],
-  dome: curve(FORT_Y, 338, (t) => LANE_L + 92 * (1 - t) * (1 - t)),
-  step: [[230, 92], [240, LANE_L]],
+  chamfer: [[CEIL_Y, 70], [210, LANE_L]],
+  slant: [[CEIL_Y, 96], [310, LANE_L]],
+  tower: [[150, 112], [250, LANE_L]],
+  dome: curve(CEIL_Y, 288, (t) => LANE_L + 92 * (1 - t) * (1 - t)),
+  step: [[180, 92], [190, LANE_L]],
 };
 export const WALL_BOTTOMS = {
   flat: [],
@@ -1332,6 +1340,30 @@ function capTraps(st) {
   // a pair of bumpers counts as one trap
   if (drop.size) st.obstacles = st.obstacles.filter((o) => !drop.has(o));
 }
+// Walls and mazes throw out traps that don't fit, which left many rooms empty. Fill back up to the room's
+// trap budget: the floor's hazard, spikes or tar, each in a free spot (never on top of a bouncer or another trap).
+function topUpTraps(st) {
+  const def = st.def, R = st.L;
+  const count = () => st.obstacles.filter((o) => !isHelpful(o)).length;
+  for (let tries = 0; tries < 150 && count() < (st.trapCap || 0); tries++) {
+    const high = R() < 0.35;
+    const x = 70 + R() * 400, y = high ? 555 + R() * 40 : 620 + R() * 80;
+    const roll = R();
+    const o = def.floor === 0 ? { kind: 'crate', style: 'hedge', x, y, w: 74, h: 34, hp: 5 }
+      : roll < 0.45 ? Object.assign(hazardAt(st, FLOOR_HAZARD[def.floor], x, y), { trap: true })
+      : { kind: roll < 0.75 ? 'spikes' : 'tar', x, y, w: roll < 0.75 ? 76 : 90, h: roll < 0.75 ? 26 : 48 };
+    const hw = (o.w || 2 * o.r) / 2, hh = (o.h || 2 * o.r) / 2;
+    if (o.range && (x < 200 || x > 340)) continue;   // a sliding piston needs room to slide
+    if (st.mazePath && y > 600) continue;
+    if (y >= 600 && Math.hypot(x - CANNON_X, y - CANNON_Y) - Math.max(hw, hh) < 190) continue;
+    if (st.walls && !obstacleFits(st, o)) continue;
+    if (x - hw < laneL(st, y) + 6 || x + hw > laneR(st, y) - 6) continue;
+    if (!st.obstacles.every((q) => Math.abs(q.y - y) > (q.h || 2 * (q.r || 10)) / 2 + hh + 18 || Math.abs(q.x - x) > (q.w || q.len || 2 * (q.r || 10)) / 2 + hw + 18 + (q.range || 0))) continue;
+    if (!SLOTS.every(([gx, gy]) => Math.abs(gy - y) > RUNE_R + 26 || Math.abs(gx - x) > RUNE_R + 70)) continue;
+    o.maxHp = o.hp; o.flash = 0; o.hit = -1;
+    st.obstacles.push(o);
+  }
+}
 function makeObstacles(st) {
   const R = st.L, def = st.def, out = [];
   const tutorial = def.floor === 0 && def.room === 0;
@@ -1393,6 +1425,7 @@ function makeObstacles(st) {
     const pads = [];
     if (R() < 0.55) pads.push('boost');
     if (def.floor >= 1 && R() < 0.35 + 0.08 * def.floor) pads.push(R() < 0.5 ? 'tar' : 'spikes');
+    if (def.floor >= 2 && R() < 0.2 + 0.08 * def.floor) pads.push(R() < 0.6 ? 'spikes' : 'tar');   // deeper floors: a second hazard pad
     if (def.type === 'elite' && R() < 0.5) pads.push('spikes');
     for (const kind of st.mazePath ? [] : pads) {
       for (let tries = 0; tries < 14; tries++) {
@@ -1405,7 +1438,7 @@ function makeObstacles(st) {
     }
   }
   // the floor's own hazard
-  const n = tutorial ? 0 : def.type === 'elite' ? 2 : def.type === 'boss' ? (def.floor === 0 ? 0 : 1) : 1;
+  const n = tutorial ? 0 : def.type === 'elite' ? 2 : def.type === 'boss' ? (def.floor === 0 ? 0 : 1) : def.floor >= 3 ? 2 : 1;
   for (let k = 0; k < n; k++) {
     for (let tries = 0; tries < 16; tries++) {
       const type = FLOOR_HAZARD[def.floor];
@@ -1419,7 +1452,8 @@ function makeObstacles(st) {
   }
   for (let k = out.length - 1; k >= 0; k--) if (near(out[k])) out.splice(k, 1);
   // traps: none in the first rooms, then a few more with every floor (elites get one extra)
-  st.trapCap = tutorial ? 0 : Math.min(4, (def.floor === 0 ? 0 : 1 + Math.floor(def.floor / 2)) + (def.type === 'elite' ? 1 : 0));
+  // floor 1: one from room 3 on; then 2, 2, 3, 3, 4 (elites +1)
+  st.trapCap = tutorial ? 0 : Math.min(5, (def.floor === 0 ? (def.room >= 2 ? 1 : 0) : 2 + Math.floor((def.floor - 1) / 2)) + (def.type === 'elite' ? 1 : 0));
   if (!st.trapCap) for (let k = out.length - 1; k >= 0; k--) if (!isHelpful(out[k])) out.splice(k, 1);
   for (const o of out) { o.maxHp = o.hp; o.flash = 0; o.hit = -1; }
   return out;
@@ -1858,7 +1892,7 @@ export function traceRay(st, angle, sp) {
       x = wx; vx = (left ? 1 : -1) * Math.abs(vx);
       pts.push([x, y]); if (!firstBounce) firstBounce = [x, y];
     }
-    if (reflect && st.timeLimit && vy < 0 && y < FORT_Y + 4) {
+    if (reflect && st.timeLimit && vy < 0 && y < topY(st) + 4) {
       if (!st.noFort && Math.abs(x - st.fort.x) < st.fort.w / 2) { pts.push([x, y]); return { pts, end: 'top', x, y, firstBounce, blockHits }; }
       if (refl++ > 8 || !onTopPad(st, x)) { pts.push([x, y]); return { pts, end: 'blocked', x, y, firstBounce, blockHits }; }
       vy = -vy; pts.push([x, y]); if (!firstBounce) firstBounce = [x, y];
@@ -1876,7 +1910,7 @@ export function traceRay(st, angle, sp) {
         continue;
       }
     }
-    if (y < FORT_Y - 30) { pts.push([x, y]); return { pts, end: 'top', x, y, firstBounce, blockHits }; }
+    if (y < topY(st) - 30) { pts.push([x, y]); return { pts, end: 'top', x, y, firstBounce, blockHits }; }
     if (reflect && vy > 0 && y > CANNON_Y - 60) {
       if (floorB++ >= s.floorBounces) { pts.push([x, y]); return { pts, end: 'blocked', x, y, firstBounce, blockHits }; }
       vy = -vy; pts.push([x, y]);
@@ -2038,9 +2072,10 @@ export function newStage(run) {
       st.obstacles = st.obstacles.filter((o) => o.kind !== 'deflector' && o.kind !== 'ring'); st.mazePath = null; st.mazeAng = undefined;
     }
   }
+  if (def.type !== 'boss') topUpTraps(st);
   st.timeLimit = st.timeLeft = roomTime(def, run.stats) + (run.floorTime || 0);
   st.maxBalls = 0; st.blocksBroken = 0;
-  st.rowsLeft = def.type === 'boss' || (def.floor === 0 && def.room === 0) ? 0 : 1 + Math.round(def.floor * 1.6) + (def.floor >= 4 ? 1 : 0) + Math.floor(def.room / 3) + (def.type === 'elite' ? 3 : 0);
+  st.rowsLeft = def.type === 'boss' || (def.floor === 0 && def.room === 0) ? 0 : 1 + Math.round(def.floor * 1.6) + (def.floor >= 4 ? 1 : 0) + Math.floor(def.room / 3) + (def.type === 'elite' ? (def.floor === 0 ? 1 : 3) : 0);
   st.creep = true; st.turnMode = false; st.turn = 0; st.advanced = 0; st.hurtTurns = 0; st.creepT = 0; st.intentT = INTENT_EVERY;
   if (def.type === 'boss') { capTraps(st); setupMachine(st); applyDefenses(st, BOSSES[def.boss].phases[0].enter || []); st.blocksTotal = 0; pickIntent(st); }
   else {
@@ -2146,10 +2181,10 @@ export function aimPoint(st, ang = st.cannon.ang) {
   let x = CANNON_X + dx * 44, y = PIVOT_Y + dy * 44;
   for (let k = 0; k < 240; k++) {
     x += dx * 5; y += dy * 5;
-    if (x < laneL(st, y) + 10 || x > laneR(st, y) - 10 || y < FORT_Y + 30) break;
+    if (x < laneL(st, y) + 10 || x > laneR(st, y) - 10 || y < topY(st) + 30) break;
     for (const e of st.enemies) if (!e.dead && (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y) < (e.r + 4) * (e.r + 4)) return [x, y];
   }
-  y = Math.max(FORT_Y + 40, y);
+  y = Math.max(topY(st) + 40, y);
   return [clamp(x, laneL(st, y) + 20, laneR(st, y) - 20), y];
 }
 // power damage grows with the floor, like block HP
@@ -2778,7 +2813,7 @@ function applyDefenses(st, list) {
     if (k === 'bars') st.obstacles.push({ kind: 'bouncer', x: 140, y: 560, w: 110, h: 16, phasePiece: true }, { kind: 'bouncer', x: 400, y: 560, w: 110, h: 16, phasePiece: true });
     if (k === 'bumpers') st.obstacles.push({ kind: 'bumper', x: 170, y: 470, r: 20, phasePiece: true }, { kind: 'bumper', x: 370, y: 470, r: 20, phasePiece: true });
     if (k === 'mplates') buildPlates(st);
-    if (k === 'row') { const cols = [...Array(BCOLS).keys()].sort(() => R() - 0.5).slice(0, 5 + f); for (const c of cols) { const x = BX0 + c * BCELL; if (!st.enemies.some((e) => !e.dead && Math.hypot(e.x - x, e.y - BY0) < 50)) mkBlock(st, pickBlockKind(st, R), x, BY0, hp * 0.9); } }
+    if (k === 'row') { const cols = [...Array(BCOLS).keys()].sort(() => R() - 0.5).slice(0, 5 + f); for (const c of cols) { const x = BX0 + c * BCELL; if (!st.enemies.some((e) => !e.dead && Math.hypot(e.x - x, e.y - by0(st)) < 50)) mkBlock(st, pickBlockKind(st, R), x, by0(st), hp * 0.9); } }
     if (k === 'eggs') { const n = 6, spd = 0.6 * (R() < 0.5 ? 1 : -1); for (let i = 0; i < n; i++) mkBlock(st, BOSSES[st.def.boss].machine.eggKind || 'stone', fx, 300, hp * 0.7, { egg: true, shape: 'circle', r: 15, orbit: { ang: (i / n) * Math.PI * 2, spd, rx: 165, ry: 60, cy: 290 } }); }
     if (k === 'sweeper') st.obstacles.push({ kind: 'wall', style: 'barrier', x: W / 2, y: 455, w: 120, h: 22, bx: W / 2, range: 150, speed: 0.9 + 0.1 * f, phase: R() * 6.28, phasePiece: true, maxHp: 0, flash: 0, hit: -1, riseT: st.t });
     if (k === 'regen') st.regenAll = true;
@@ -2874,7 +2909,7 @@ function spawnRow(st) {
   if (st.queuedRows && st.queuedRows.length) {   // the next row of the room's formation
     let n = 0;
     for (const b of st.queuedRows.shift()) {
-      const x = BX0 + b.c * BCELL, y = BY0;
+      const x = BX0 + b.c * BCELL, y = by0(st);
       if (blockedByObstacle(st, x, y) || !fitsLane(st, x, y, BLOCK_R * 1.42) || st.enemies.some((e) => !e.dead && Math.abs(e.x - x) < 32 && Math.abs(e.y - y) < 37)) continue;
       mkBlock(st, b.kind, x + b.jx, y, b.hp, b.extra); n++;
     }
@@ -2889,7 +2924,7 @@ function spawnRow(st) {
   st.rowsMade = (st.rowsMade || 0) + 1;
   const base = blockBaseHp(def) * (s.crack || 1) * (def.boss ? 1.0 : 1.2 + 0.08 * st.rowsMade);   // boss rows don't snowball; other new rows come in at the back, tougher than the front
   for (const c of cols) {
-    const x = BX0 + c * BCELL, y = BY0;
+    const x = BX0 + c * BCELL, y = by0(st);
     if (!fitsLane(st, x, y, BLOCK_R * 1.42) || st.enemies.some((e) => !e.dead && Math.abs(e.x - x) < 32 && Math.abs(e.y - y) < 37)) continue;
     const kind = pickBlockKind(st, R);
     mkBlock(st, kind, x + (R() - 0.5) * 4, y, base * BLOCKS[kind].hpMul * (0.85 + R() * 0.3), maybeStack(st, R, base));
@@ -3024,7 +3059,7 @@ function doIntent(st, k) {
     const n = Math.max(3, 4 + st.phase + Math.min(2, Math.floor(f / 2)) - (heavy ? 2 : 0));
     const want = SUMMON_KIND[st.def.boss], kind = want && BLOCKS[want] && BLOCKS[want].floor <= f + 1 ? want : 'stone';   // (its own kind once that kind is unlocked)
     for (const c of formationCols(st, form, n)) {
-      const x = BX0 + c * BCELL, y = BY0;
+      const x = BX0 + c * BCELL, y = by0(st);
       if (st.enemies.some((e) => !e.dead && Math.hypot(e.x - x, e.y - y) < 42)) continue;
       mkBlock(st, kind, x, y, hp * BLOCKS[kind].hpMul * (heavy ? 1.7 : 1));
     }
@@ -3032,7 +3067,7 @@ function doIntent(st, k) {
     // lobs a few blocks deep into the field, well below the top rows
     const n = 3 + st.phase + (f >= 3 ? 1 : 0);
     for (let k2 = 0, tries = 0; k2 < n && tries < 30; tries++) {
-      const x = BX0 + Math.floor(R() * BCOLS) * BCELL, y = BY0 + (2 + Math.floor(R() * 4)) * ROW_H;
+      const x = BX0 + Math.floor(R() * BCOLS) * BCELL, y = by0(st) + (2 + Math.floor(R() * 4)) * ROW_H;
       if (y > DANGER_Y - 120 || !fitsLane(st, x, y, BLOCK_R * 1.42) || st.enemies.some((e) => !e.dead && Math.hypot(e.x - x, e.y - y) < 50)) continue;
       const b = mkBlock(st, R() < 0.3 ? 'explosive' : 'stone', x, y, hp); b.dropT = st.t; k2++;
     }
@@ -3046,7 +3081,7 @@ function doIntent(st, k) {
     for (const e of st.enemies) {
       if (e.dead || !e.block || e.orbit || e.fixed) continue;
       for (let t = 0; t < 8; t++) {
-        const nx = BX0 + Math.floor(R() * BCOLS) * BCELL, ny = BY0 + Math.floor(R() * 6) * ROW_H;
+        const nx = BX0 + Math.floor(R() * BCOLS) * BCELL, ny = by0(st) + Math.floor(R() * 6) * ROW_H;
         if (fitsLane(st, nx, ny, e.br || BLOCK_R * 1.42) && !st.enemies.some((o) => o !== e && !o.dead && Math.hypot(o.x - nx, o.y - ny) < 50)) { ev(st, { t: 'blink', x: e.x, y: e.y, x2: nx, y2: ny }); e.x = nx; e.y = ny; break; }
       }
     }
@@ -3071,7 +3106,7 @@ function lobBolt(st, x0, y0, x1, y1, dur, land, o = {}) {
 // a free field cell for something to land in: rows 2..5 of the block grid, not on a block
 function freeCell(st, R, rows = [2, 5]) {
   for (let t = 0; t < 30; t++) {
-    const x = BX0 + Math.floor(R() * BCOLS) * BCELL, y = BY0 + (rows[0] + Math.floor(R() * (rows[1] - rows[0] + 1))) * ROW_H;
+    const x = BX0 + Math.floor(R() * BCOLS) * BCELL, y = by0(st) + (rows[0] + Math.floor(R() * (rows[1] - rows[0] + 1))) * ROW_H;
     if (y > DANGER_Y - 110 || !fitsLane(st, x, y, BLOCK_R * 1.42) || st.enemies.some((e) => !e.dead && Math.hypot(e.x - x, e.y - y) < 50)) continue;
     if (st.bolts.some((b) => b.lob && Math.hypot(b.x1 - x, b.y1 - y) < 50)) continue;
     return [x, y];
@@ -3296,7 +3331,7 @@ const MOVES_2 = {
     const y = 470 + st.R() * 80, gc = 1 + Math.floor(st.R() * (BCOLS - 2)), gx = BX0 + gc * BCELL;
     st.zones.push({ kind: 'lavaflow', y, h: 24, gap: [gx - BCELL * 0.75, gx + BCELL * 0.75], t: 1.5, warn: 1.5, dur: 5 + st.phase });
   },
-  icewall(st) { st.zones.push({ kind: 'icewall', y: BY0 + ROW_H * (1 + Math.floor(st.R() * 2)), t: 1.2, warn: 1.2 }); },
+  icewall(st) { st.zones.push({ kind: 'icewall', y: by0(st) + ROW_H * (1 + Math.floor(st.R() * 2)), t: 1.2, warn: 1.2 }); },
   blizzard(st) { st.zones.push({ kind: 'blizzard', wind: (st.R() < 0.5 ? -1 : 1) * (90 + 25 * st.phase), t: 0.8, warn: 0.8, dur: 4 + st.phase }); },
   icicles(st) {
     // a line of icicles from the ceiling; the middle ones fall on the cannon
@@ -3561,7 +3596,7 @@ function updateMachine(st, dt) {
     if (M.hatchT <= 0) {
       M.hatchT = d.hatch;
       const eggs = st.enemies.filter((e) => e.egg && !e.dead);
-      for (const e of eggs.slice(0, 3)) { const b = mkBlock(st, st.phase >= 2 ? 'splitter' : 'stone', clamp(e.x, 60, W - 60), BY0, blockBaseHp(st.def) * 0.8); b.dropT = st.t; if (d.eggWorth) e.dead = true; st.secretFail = true; }
+      for (const e of eggs.slice(0, 3)) { const b = mkBlock(st, st.phase >= 2 ? 'splitter' : 'stone', clamp(e.x, 60, W - 60), by0(st), blockBaseHp(st.def) * 0.8); b.dropT = st.t; if (d.eggWorth) e.dead = true; st.secretFail = true; }
       if (d.eggWorth) st.enemies = st.enemies.filter((e) => !e.dead);
       // she never runs out of eggs for long
       if (d.eggWorth && st.enemies.filter((e) => e.egg && !e.dead).length < 2) SIGNATURE_MOVES.lay(st);
@@ -3637,7 +3672,7 @@ function machinePhase(st, idx, ph) {
 // pushes every block back up (Vampire Fang, Time Thief)
 function pushBack(st, dy) {
   for (const e of st.enemies) if (!e.dead && e.block && !e.orbit && !e.fixed) {
-    let y = Math.max(BY0 - 10, e.y - dy);
+    let y = Math.max(by0(st) - 10, e.y - dy);
     while (y < e.y && !fitsLane(st, e.x, y, e.br || e.r)) y += 4;
     e.y = Math.min(e.y, y); if (e.by !== undefined) e.by = e.y;
   }
@@ -3937,11 +3972,11 @@ export function step(st, dt, input) {
       }
     }
     if (spent) { u.dead = true; st.pDeaths.push([u, 'silent']); continue; }
-    if (st.timeLimit && !u.rev && u.y <= FORT_Y + 4 && (st.noFort || Math.abs(u.x - fort.x) > fort.w / 2 + 4)) {
+    if (st.timeLimit && !u.rev && u.y <= topY(st) + 4 && (st.noFort || Math.abs(u.x - fort.x) > fort.w / 2 + 4)) {
       if (onTopPad(st, u.x)) {
-        u.rev = true; u.y = FORT_Y + 5;
+        u.rev = true; u.y = topY(st) + 5;
         if (!u.champ && !u.titan) wallBounce(st, u, null);
-        ev(st, { t: 'padHit', top: true, x: u.x, y: FORT_Y });
+        ev(st, { t: 'padHit', top: true, x: u.x, y: topY(st) });
       } else {
         u.dead = true; st.pDeaths.push([u, 'silent']);   // the ceiling outside the pad swallows soldiers
         st.absorbed = (st.absorbed || 0) + 1;
@@ -4222,7 +4257,7 @@ function updateBlocks(st, dt) {
       // 0.8 s before it jumps it picks (and shows) where it will land
       if (e.shiftT <= 0.8 && !e.shiftTo) {
         for (let k = 0; k < 6 && !e.shiftTo; k++) {
-          const nx = BX0 + Math.floor(R() * BCOLS) * BCELL, ny = BY0 + Math.floor(R() * 7) * ROW_H;
+          const nx = BX0 + Math.floor(R() * BCOLS) * BCELL, ny = by0(st) + Math.floor(R() * 7) * ROW_H;
           if (fitsLane(st, nx, ny, e.br || BLOCK_R * 1.42) && !st.enemies.some((o) => o !== e && !o.dead && Math.hypot(o.x - nx, o.y - ny) < 50)) e.shiftTo = [nx, ny];
         }
         if (!e.shiftTo) e.shiftT = 4;   // nowhere to go: try again later
@@ -4232,6 +4267,20 @@ function updateBlocks(st, dt) {
         const to = e.shiftTo; e.shiftTo = null;
         if (to && !st.enemies.some((o) => o !== e && !o.dead && Math.hypot(o.x - to[0], o.y - to[1]) < 50)) { ev(st, { t: 'blink', x: e.x, y: e.y, x2: to[0], y2: to[1] }); e.x = to[0]; e.y = to[1]; if (e.by !== undefined) { e.bx = to[0]; e.by = to[1]; } }
       }
+    }
+    if (e.block === 'turret' && !st.puzzle) {
+      // glows for a moment, then fires a shot at the cannon (at most 2 turret shots in the air at once)
+      e.fireT = (e.fireT === undefined ? 2.5 + R() * 2.5 : e.fireT) - dt;
+      e.aim = e.fireT < 0.7 && e.y > by0(st) - 10 && e.y < DANGER_Y - 20;
+      if (e.fireT <= 0) {
+        e.fireT = Math.max(4.5, 7 - 0.4 * st.def.floor) + 1.5 * R();
+        if (e.aim && st.bolts.filter((b) => b.turret).length < 2) {
+          fireBolt(st, e.x, e.y + 18, aimAtCannon(e.x, e.y), 150 + 10 * st.def.floor, { kind: 'shot', r: 8, hpK: 0.4, dmgK: 1 });
+          st.bolts[st.bolts.length - 1].turret = true; e.recoil = 1;
+          ev(st, { t: 'turretShot', x: e.x, y: e.y });
+        }
+      }
+      if (e.recoil) e.recoil = Math.max(0, e.recoil - dt * 4);
     }
     if (e.block === 'charged') {
       e.zapT = (e.zapT === undefined ? 1 + R() * 2 : e.zapT) - dt;
@@ -4323,7 +4372,7 @@ export function onTopPad(st, x) {
 }
 function makeTopPad(st) {
   const len = 130 * (1 + 0.6 * (st.run.stats.gatePull || 0)) * (st.run.stats.skyPad || 1);
-  const c = 120 + st.L() * 300, l = laneL(st, FORT_Y), r = laneR(st, FORT_Y);
+  const c = 120 + st.L() * 300, l = laneL(st, CEIL_Y), r = laneR(st, CEIL_Y);
   // it patrols along the ceiling
   return { x0: Math.max(l, c - len / 2), x1: Math.min(r, c + len / 2), base: W / 2, amp: Math.max(0, (r - l - len) / 2 - 4), spd: 0.35 + st.L() * 0.25, ph: st.L() * 6.28 };
 }

@@ -189,6 +189,7 @@ export const sfx = {
     noise({ dur: 0.08, vol: 0.07, f: 900 });
   },
   boom() { if (ok('boom', 0.06)) { noise({ dur: 0.35, vol: 0.2, f: 900, f1: 120 }); tone({ type: 'sine', f0: 130, f1: 40, dur: 0.3, vol: 0.18 }); } },
+  turret() { if (ok('turret', 0.15)) { tone({ type: 'square', f0: 520, f1: 160, dur: 0.1, vol: 0.035, filter: 1600 }); noise({ dur: 0.06, vol: 0.03, f: 900, type: 'bandpass' }); } },
   zap() { if (ok('zap', 0.06)) { tone({ type: 'sawtooth', f0: 900, f1: 200, dur: 0.12, vol: 0.04, filter: 2000 }); noise({ dur: 0.1, vol: 0.04, f: 1800, type: 'bandpass' }); } },
   leak() { if (ok('leak', 0.1)) { tone({ type: 'sawtooth', f0: 150, f1: 60, dur: 0.45, vol: 0.18, filter: 1200 }); noise({ dur: 0.35, vol: 0.18, f: 500 }); tone({ type: 'sine', f0: 80, f1: 40, dur: 0.4, vol: 0.25 }); } },
   block() { if (ok('block', 0.08)) tone({ type: 'square', f0: 300, f1: 600, dur: 0.1, vol: 0.06, filter: 2500 }); },
@@ -341,3 +342,11 @@ export const music = {
     if (tr.lead > 0.5 && s16 === 14 && bar % 2 === 1) for (const d of chord) tone({ type: 'square', f0: mtof(note(d, 1)), dur: sp * 1.5, vol: 0.014, filter: 1800, at: t, bus: B, wet: 0.6 });
   },
 };
+
+// Silence everything while the app is in the background (phone home button, tab switch), resume on return.
+if (typeof document !== 'undefined') {
+  const bg = () => { if (!ac) return; if (document.hidden) ac.suspend(); else ac.resume(); };
+  document.addEventListener('visibilitychange', bg);
+  document.addEventListener('pause', () => ac && ac.suspend());   // Capacitor/Cordova app events
+  document.addEventListener('resume', () => ac && ac.resume());
+}

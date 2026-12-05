@@ -251,7 +251,7 @@ function openHelp(from) {
     <h3>The run</h3>
     <ul>
       <li>Between rooms you choose a door; each door shows its reward. Fights give coins or a key. Elite rooms are tougher with a better reward.</li>
-      <li>Halfway through each floor you pick a <b>shop</b> (items, keys, repairs) or a <b>treasure room</b> (choose 1 of 3 items).</li>
+      <li>Halfway through each floor you pick a <b>shop</b> (items cost coins and a key; repairs) or a <b>treasure room</b> (choose 1 of 3 items).</li>
       <li>Every floor has a <b>signature</b>: one kind of block shows up much more often (fire, ice, storm, iron, living). The floor card tells you which.</li>
       <li><b>Locked vaults</b> need a key and hold better items. Locked chests on the field open when a ball hits them while you carry a key.</li>
       <li>Beating a boss gives an item and restores 20% health.</li>
@@ -528,7 +528,7 @@ function renderDoors() {
     const blind = floorCurses(run).includes('blind') && d.type !== 'boss';
     const em = d.mod && ELITE_MODS[d.mod];
     const name = blind ? '???' : d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : em ? `${em.name} Elite` : DOOR_INFO[d.type][0];
-    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.cross ? ({ shop: 'Buy items, keys, repairs', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : em ? em.desc : DOOR_INFO[d.type][1];
+    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.cross ? ({ shop: 'Items (coins + key), repairs', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : em ? em.desc : DOOR_INFO[d.type][1];
     if (blind) b.classList.add('blind');
     const payout = doorPayout(run, d), danger = doorDanger(run, d);
     b.innerHTML = `<div class="dbig">${blind ? BLIND_ICON : NODE_ICON[d.type] || ''}</div>`
@@ -641,6 +641,7 @@ function roomWon() {
     run.bossIds = [...(run.bossIds || []), def.boss];   // the final boss borrows these bosses' rules
     run.relicFor = def.boss;                             // its relic is one of the reward choices
     healLife(run);
+    run.keys = (run.keys || 0) + 1;   // every boss drops a key (shop items need one)
     const bonus = [];
     if (st.flawless) { lifeChange(run, 15, true); bonus.push('FLAWLESS: +15 max health'); }
     if (st.champion) { gainCoins(run, 30); run.keys = (run.keys || 0) + 1; bonus.push('CHAMPION SLAIN: +30 coins, +1 key'); }
@@ -673,6 +674,7 @@ function roomWon() {
     }
     else if (rw === 'rune') pendingDraft = 'rune';
   }
+  if (def.type === 'elite') { run.keys = (run.keys || 0) + 1; rwText = (rwText ? rwText + ' · ' : '') + '+1 KEY'; }
   updateHud();
   checkUnlocks();
   saveKillsLive();
@@ -1072,18 +1074,6 @@ function renderShop(animate) {
   };
   util.appendChild(heal);
   list.appendChild(util);
-  const kp = shopPrice(run, 'key');
-  const keyCard = document.createElement('button');
-  const keysLeft = 2 - (run.keysBought || 0);
-  keyCard.className = 'card mini' + (keysLeft <= 0 ? ' sold' : '') + (run.coins < kp ? ' cant' : '');
-  keyCard.innerHTML = `<span class="ic">${tileIcon('<circle cx="17" cy="24" r="8" fill="none" stroke="#fff" stroke-width="4"/><path d="M25 24h16M35 24v7M40 24v5" stroke="#fff" stroke-width="4"/>', '#FFB21E', '#D69A00', 56)}</span>
-    <span class="body"><div class="nm">Key</div><div class="ds">Opens vaults (${keysLeft} left)</div></span>
-    <span class="price"><i class="coin-ico"></i>${kp}</span>`;
-  keyCard.onclick = () => {
-    if (keysLeft <= 0 || run.coins < kp) return nope(keyCard);
-    run.coins -= kp; run.keysBought = (run.keysBought || 0) + 1; run.keys = (run.keys || 0) + 1;
-    sfx.coin(); renderShop();
-  };
   const cp = shopPrice(run, 'container');
   const cont = document.createElement('button');
   cont.className = 'card mini' + (run.containerBought ? ' sold' : '') + (run.coins < cp ? ' cant' : '');
@@ -1109,16 +1099,18 @@ function renderShop(animate) {
     sfx.heal(); renderShop(); renderStats();
   };
   util.appendChild(vit);
-  util.appendChild(keyCard);
   shopOffers.forEach((o) => {
     const it = ITEM_BY_ID[o.id];
     const p = price(it);
     const b = document.createElement('button');
-    b.className = 'card' + (o.sold ? ' sold' : '') + (run.coins < p ? ' cant' : '');
-    b.innerHTML = cardHtml(it, `<span class="price"><i class="coin-ico"></i>${p}</span>`);
+    // items cost coins AND a key: keys only come from play, so the shop can't be farmed with coins alone
+    const noKey = !(run.keys > 0);
+    b.className = 'card' + (o.sold ? ' sold' : '') + (run.coins < p || noKey ? ' cant' : '');
+    b.innerHTML = cardHtml(it, `<span class="price"><i class="coin-ico"></i>${p} + <svg viewBox="0 0 24 24" class="key-ico"><circle cx="7" cy="12" r="5" fill="none" stroke="#FFD84D" stroke-width="3"/><path d="M12 12h10M18 12v5M21 12v3" stroke="#FFD84D" stroke-width="3"/></svg>1</span>`);
     b.onclick = () => {
       if (o.sold || run.coins < p) return nope(b);
-      run.coins -= p; o.sold = true; run.shopBuys++;
+      if (noKey) { toast('<div class="t-k">SHOP</div><div class="t-t">ITEMS NEED A KEY</div>', 1400); return nope(b); }
+      run.coins -= p; run.keys--; o.sold = true; run.shopBuys++;
       const fresh = addItem(run, o.id);
       sfx.pick(); renderStrip();
       if (fresh.length) announceSets(fresh);
@@ -1479,6 +1471,7 @@ function handleEventList(s, live) {
         break;
       }
       case 'boltPop': fx.burst(e.x, e.y, e.kind === 'acid' ? '#B8FF7A' : e.kind === 'crate' ? '#C8913A' : '#FFE0B8', 8, 140, 3.5, 0.35); if (live) sfx.clash(); break;
+      case 'turretShot': fx.ring(e.x, e.y + 16, 16, '#FF8A5A', 0.2, 4); if (live) sfx.turret(); break;
       case 'boltHit': fx.ring(e.x, e.y, 40, '#FF5A6A', 0.3, 6); fx.text(e.x, e.y - 30, '-' + e.n, '#FF7A8C', 22); fx.addShake(5); if (live) { sfx.leak(); vibrate(40); } break;
       case 'boltMiss': fx.burst(e.x, e.y, '#8E97AA', 4, 70, 2.5, 0.3); break;
       case 'boltLand': fx.burst(e.x, e.y, '#C8913A', 8, 110, 3, 0.35); fx.addShake(2); if (live) sfx.fortHit(false); break;
@@ -1623,6 +1616,8 @@ loadAssets().then(() => prewarm(FLOORS[0].theme));
 // hooks for automated tests and screenshots
 window.__hb = {
   get st() { return st; }, get run() { return run; }, get mode() { return mode; }, save,
+  // game point -> screen point (for test drivers that tap like a player)
+  toScreen(x, y) { const r = stageEl.getBoundingClientRect(); return { x: r.left + x * scale, y: r.top + (y + VIEW.top) * scale }; },
   startRun, enterRoom, input,
   win() { if (st && !st.result) { st.fort.hp = 0; st.result = 'win'; } },
   lose() { if (run) run.coreHp = 0; },
