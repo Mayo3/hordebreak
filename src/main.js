@@ -48,11 +48,11 @@ function layout() {
   scale = Math.min(vw / W, vh / stageH);
   stageEl.style.transform = `translate(-50%, -50%) scale(${scale})`;
   // the HUD is drawn in stage units, so on a phone it shrinks with the stage: grow it back (1 on tablets)
-  const hudK = Math.min(1.6, Math.max(1, 1.08 / scale));
+  const hudK = Math.min(1.85, Math.max(1, 1.25 / scale));
   stageEl.style.setProperty('--hud', hudK.toFixed(3));
   document.body.classList.toggle('compact-hud', hudK > 1.25);   // big HUD on phones: shorter labels so the top row fits
   // menus too: on a phone every screen is laid out smaller and magnified, so cards and buttons are bigger
-  stageEl.style.setProperty('--ui', Math.min(1.22, Math.max(1, 0.86 / scale)).toFixed(3));
+  stageEl.style.setProperty('--ui', Math.min(1.45, Math.max(1, 1.0 / scale)).toFixed(3));
   // low quality renders at a lower resolution (the biggest win on tablets)
   const k = Math.min(QUALITY.low ? 1.25 : 2.5, scale * (window.devicePixelRatio || 1)) * (QUALITY.res || 1);
   canvas.width = Math.round(W * k); canvas.height = Math.round(stageH * k);
@@ -228,7 +228,8 @@ function openHelp(from) {
   $('helpBody').innerHTML = `
     <h3>The basics</h3>
     <p>Drag anywhere to aim. The cannon fires by itself, all the time. Break every block in the room to clear it.</p>
-    <p>The blocks slowly creep down. A block that reaches the <b>red dashed line</b> hurts you by the <b>number on it</b>, so even a block you could not finish is worth shooting at. You start with 100 health; it lasts the whole run, and when it runs out the run is over. Each new floor raises your max health as much as the blocks got tougher, and fills in the difference.</p>
+    <p>The blocks slowly creep down. A block that reaches the <b>red dashed line</b> hurts you by the <b>number on it</b>, so it pays to chip at a block even if you can't finish it. You start with 100 health and it has to last the whole run; when it runs out, the run is over. Max health only goes up through a Vital Core from the shop or an item.</p>
+    <p>Some things shoot back. <b>Turrets</b> fire at your cannon, and from the third room on the ceiling drops shards at it now and then (a flash shows where). Hit a shot with a ball to pop it, or it takes a bite out of your health.</p>
     <p>New rows of blocks slide in from the top as the field moves down. The chip next to your health shows how many blocks and rows are left. Break every block on screen before the next row arrives for a <b>FIELD CLEAR</b> coin bonus.</p>
     <h3>Bouncing and splitting</h3>
     <ul>
@@ -237,8 +238,6 @@ function openHelp(from) {
       <li><b>Bounce bars</b> low on the field catch falling balls: balls fly up through them and bounce off their tops.</li>
       <li>Balls that fall back to the cannon are lost, and every ball fades after a few seconds.</li>
     </ul>
-    <h3>Pad mazes</h3>
-    <p>Some rooms have a chain of gold pads with rings. Aim along the maze line until the pads light up and say <b>MAZE!</b>: a copy of each ball runs the maze, doubling at every ring, and bursts out across the field. Your own shot still flies straight on. Special rings add fire, ice or lightning, triple balls, or pay coins. A maze tires as you use it: the more copies it has made in a room, the lower the odds that a ring copies again. The rings fade and show their odds under them, and the game tells you when the maze is <b>tiring</b> (half) and <b>worn out</b> (a quarter). It is fresh again in the next room.</p>
     <h3>Blocks</h3>
     <p>Blocks come in different shapes. Squares bounce balls straight back, circles deflect them smoothly, and diamonds and triangles throw them off to the side.</p>
     <p><b>Elements:</b> fire does double damage to <b>Ice</b> blocks (burning balls, burns and fire explosions), and ice does double damage to <b>Magma</b> blocks (frosty balls and chill bursts).</p>
@@ -250,7 +249,7 @@ function openHelp(from) {
     <p>Every run starts with a choice of cannon. The <b>Standard Cannon</b> is balanced; the others trade one strength for a weakness: the <b>Gatling</b> fires fast but weak, the <b>Shotgun</b> fires a fan of 3, the <b>Sniper</b> hits hard but slowly, and the <b>Splitter</b> multiplies on every pad. You unlock them by getting further.</p>
     <h3>The run</h3>
     <ul>
-      <li>Between rooms you choose a door; each door shows its reward. Fights give coins or a key. Elite rooms are tougher with a better reward.</li>
+      <li>Between rooms you choose a door, and each door shows its reward. Fights give coins or a key. Elite rooms are tougher and always drop a key, and so does every boss.</li>
       <li>Halfway through each floor you pick a <b>shop</b> (items cost coins and a key; repairs) or a <b>treasure room</b> (choose 1 of 3 items).</li>
       <li>Every floor has a <b>signature</b>: one kind of block shows up much more often (fire, ice, storm, iron, living). The floor card tells you which.</li>
       <li><b>Locked vaults</b> need a key and hold better items. Locked chests on the field open when a ball hits them while you carry a key.</li>
@@ -263,12 +262,10 @@ function openHelp(from) {
       <li><b>Ascension:</b> win a run to unlock Ascension 1, a harder mode picked before the run. Each win unlocks the next level, up to 10, and higher levels give more XP.</li>
     </ul>
     <h3>Items</h3>
-    <p>All your power comes from items: fire rate, damage, more balls per shot, splitting, fire, ice, lightning, poison and more. They last the whole run and stack.</p>
-    <p>Many items come with a cost, such as a lower fire rate, a wobbly aim or faster blocks. Some exact combinations of items unlock a named <b>synergy</b>; the strongest are god synergies that can break the game. An item card tells you when picking it would complete one.</p>
+    <p>Your power comes from items. They raise fire rate or damage, add balls and splits, or give your shots fire, ice, lightning or poison, and they stack for the rest of the run.</p>
+    <p>Many items cost you something, like a slower fire rate, a wobbly aim or faster blocks. A few exact combinations of items unlock a named <b>synergy</b>, and the god synergies among them can break the game wide open. An item card tells you when picking it would complete one.</p>
     <h3>Score</h3>
-    <p>Every run ends with a score: floors and bosses count most, then blocks broken, synergies, and health left if you win. Your best score and today's best daily score show on the title screen.</p>
-    <h3>Curses</h3>
-    <p>Your max health stays the same on every floor: buy a Vital Core in the shop, or find items, to raise it.</p>`;
+    <p>Every run ends with a score: floors and bosses count most, then blocks broken, synergies, and health left if you win. Your best score and today's best daily score show on the title screen.</p>`;
   show('helpScreen');
   $('helpBody').scrollTop = 0;
 }
@@ -465,14 +462,14 @@ function openFloorIntro() {
   $('floorScreen').style.background = `radial-gradient(circle at 50% 35%, ${T.outA}ee, ${T.tint}f2 55%, #0B0C26f5)`;
   $('flKicker').textContent = `FLOOR ${run.floor + 1} OF ${run.floorsMax}`;
   $('flTitle').textContent = f.name.toUpperCase();
-  { const B = BOSSES[run.bossOrder[run.floor]]; $('flSub').innerHTML = `Boss: <b>${B.name}</b><br><small class="boss-rule">${B.tip}</small>`; }
+  { const B = BOSSES[run.bossOrder[run.floor]]; $('flSub').innerHTML = `Boss: <b>${B.name}</b>`; }
   const cs = floorCurses(run), sig = SIGNATURE[run.floor] || SIGNATURE[0];
-  $('flCurses').innerHTML = `<div class="curse sig"><i>★</i><div><b>${sig.name.toUpperCase()}</b><br><span>${sig.desc}</span></div></div>` + (cs.length ? cs.map((c) => `<div class="curse"><i>${CURSE_ICON[c]}</i><div><b>${CURSES[c].name}</b><br><span>${CURSES[c].desc}</span></div></div>`).join('') : '');
+  $('flCurses').innerHTML = `<div class="curse sig"><i>★</i><div><b>${sig.name.toUpperCase()}</b></div></div>` + (cs.length ? cs.map((c) => `<div class="curse"><i>${CURSE_ICON[c]}</i><div><b>${CURSES[c].name}</b><br><span>${CURSES[c].desc}</span></div></div>`).join('') : '');
   show('floorScreen');
   sfx.set();
   setTimeout(() => { if (run) warmTheme(floorOf(run).theme); }, 600);
 }
-$('flGo').onclick = () => openMap(true);
+$('flGo').onclick = () => { const b = $('flGo'); if (b.dataset.busy) return; pressThen(b, b, () => { b.classList.remove('pressed'); openMap(true); }); };
 
 function openMap(skipIntro) {
   if (run && run.floor >= CONFIG.freeFloors && !ownsFull()) return openPaywall('run');
@@ -492,7 +489,7 @@ function openMap(skipIntro) {
   $('mapCurses').innerHTML = rawFloorCurses(run).map((c) => live.includes(c) ? `<span class="curse-chip">${CURSE_ICON[c]} ${CURSES[c].name}</span>` : `<span class="curse-chip warded">${CURSE_ICON[c]} <s>${CURSES[c].name}</s> WARDED</span>`).join('');
   // the whole floor (sim.js floorMap): under every step still ahead, what it holds besides plain fights
   const fmap = floorMap(run), used = run.floorUsed || {};
-  { const B = BOSSES[run.bossOrder[run.floor]]; $('mapBoss').innerHTML = `<b>♛ ${B.name}</b><span>${B.tip}</span>`; }
+  { const B = BOSSES[run.bossOrder[run.floor]]; $('mapBoss').innerHTML = `<b>♛ ${B.name}</b>`; }
   $('mapSteps').innerHTML = Array.from({ length: STEPS }, (_, i) => {
     const kinds = i < run.room ? [] : [...new Set(fmap[i].map((d) => d.type).filter((t) => ['shop', 'treasure', 'locked', 'elite'].includes(t) && !(i === run.room && (run.stepUsed || []).includes(t)) && !(t === 'locked' && used.locked)))];
     const ico = kinds.map((t) => `<b class="mk mk-${t}" title="${ROOM_LABEL[t] || 'Vault'}">${NODE_ICON[t] || ''}</b>`).join('');
@@ -520,7 +517,7 @@ function renderDoors() {
   const doors = run.doors || [];
   box.className = 'doors' + (doors.length === 1 ? ' one' : doors.length >= 4 ? ' four' : '');
   $('doorsH').textContent = doors.length > 1 ? 'CHOOSE YOUR PATH' : run.room >= STEPS - 1 ? 'THE BOSS AWAITS' : 'NEXT ROOM';
-  box.innerHTML = '';
+  box.innerHTML = ''; delete box.dataset.busy;
   doors.forEach((d, i) => {
     const b = document.createElement('button');
     const noKey = d.type === 'locked' && !(run.keys > 0);
@@ -528,14 +525,15 @@ function renderDoors() {
     const blind = floorCurses(run).includes('blind') && d.type !== 'boss';
     const em = d.mod && ELITE_MODS[d.mod];
     const name = blind ? '???' : d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].name : d.type === 'puzzle' && d.reward === 'item' ? 'Perfect Shot' : em ? `${em.name} Elite` : DOOR_INFO[d.type][0];
-    const sub = d.type === 'boss' ? BOSSES[run.bossOrder[run.floor]].tip : d.cross ? ({ shop: 'Items (coins + key), repairs', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : em ? em.desc : DOOR_INFO[d.type][1];
+    const sub = d.type === 'boss' ? '' : d.cross ? ({ shop: 'Items (coins + key), repairs', treasure: 'Choose 1 of 3 items', puzzle: 'Solve it: random item' })[d.type] : em ? em.desc : DOOR_INFO[d.type][1];
     if (blind) b.classList.add('blind');
     const payout = doorPayout(run, d), danger = doorDanger(run, d);
     b.innerHTML = `<div class="dbig">${blind ? BLIND_ICON : NODE_ICON[d.type] || ''}</div>`
       + `<div class="dt ${d.type}">${name}</div>` + (payout && !blind ? `<div class="dr">${payout}</div>` : '') + (danger && !blind ? `<div class="dd d${danger}">DANGER ${'●'.repeat(danger)}<i>${'●'.repeat(4 - danger)}</i></div>` : '') + (sub && !blind ? `<div class="dr" style="background:rgba(255,255,255,.08);color:#fff">${sub}</div>` : '');
     b.onclick = () => {
-      if (noKey) { toast('<div class="t-k">LOCKED VAULT</div><div class="t-t">YOU NEED A KEY</div><div class="t-d">Keys come from battle rewards, crates, pickups and the shop.</div>', 1800); nope(b); return; }
-      selDoor = i; enterRoom();
+      if (noKey) { toast('<div class="t-k">LOCKED VAULT</div><div class="t-t">YOU NEED A KEY</div><div class="t-d">Keys drop from bosses, elite rooms, some battles, crates and pickups.</div>', 1800); nope(b); return; }
+      if (box.dataset.busy) return;
+      selDoor = i; pressThen(b, box, enterRoom);
     };
     box.appendChild(b);
   });
@@ -543,6 +541,13 @@ function renderDoors() {
   $('goBtn').textContent = !d ? 'GO!' : d.type === 'boss' ? 'FIGHT!' : d.type === 'treasure' ? 'OPEN' : d.type === 'locked' ? 'UNLOCK (1 KEY)' : d.type === 'shop' ? 'ENTER' : 'GO!';
 }
 
+// Building a room can take a moment on a phone: show the press at once, then do the work after the next paint,
+// so a tap never looks ignored (and a second tap can't start it twice).
+function pressThen(btn, group, fn) {
+  group.dataset.busy = '1';
+  btn.classList.add('pressed');
+  requestAnimationFrame(() => requestAnimationFrame(() => { delete group.dataset.busy; fn(); }));
+}
 function enterRoom() {
   const sel = (run.doors || [])[selDoor];
   if (sel && sel.type === 'locked' && !(run.keys > 0)) { toast('<div class="t-k">LOCKED VAULT</div><div class="t-t">YOU NEED A KEY</div>', 1500); return; }
@@ -1472,6 +1477,7 @@ function handleEventList(s, live) {
       }
       case 'boltPop': fx.burst(e.x, e.y, e.kind === 'acid' ? '#B8FF7A' : e.kind === 'crate' ? '#C8913A' : '#FFE0B8', 8, 140, 3.5, 0.35); if (live) sfx.clash(); break;
       case 'turretShot': fx.ring(e.x, e.y + 16, 16, '#FF8A5A', 0.2, 4); if (live) sfx.turret(); break;
+      case 'caveIn': fx.addShake(3); if (live) sfx.clash(); break;
       case 'boltHit': fx.ring(e.x, e.y, 40, '#FF5A6A', 0.3, 6); fx.text(e.x, e.y - 30, '-' + e.n, '#FF7A8C', 22); fx.addShake(5); if (live) { sfx.leak(); vibrate(40); } break;
       case 'boltMiss': fx.burst(e.x, e.y, '#8E97AA', 4, 70, 2.5, 0.3); break;
       case 'boltLand': fx.burst(e.x, e.y, '#C8913A', 8, 110, 3, 0.35); fx.addShake(2); if (live) sfx.fortHit(false); break;
@@ -1507,7 +1513,7 @@ function handleEventList(s, live) {
       case 'split': if (Math.random() < 0.5) fx.burst(e.x, e.y, C.green, 2, 70, 3, 0.3); break;
       case 'pod': fx.ring(e.x, e.y, 46, C.green, 0.35, 5); fx.burst(e.x, e.y, C.green, 8, 160, 4, 0.4); break;
       case 'heal': fx.text(70, LEAK_Y + 6, '+1', '#5CFF9D', 24); if (live) sfx.heal(); break;
-      case 'enrage': if (live) { toast(`<div class="t-k">${e.name ? e.name.toUpperCase() : 'THE BOSS'} IS</div><div class="t-t" style="color:#FF6A4D">ENRAGED</div><div class="t-d">Its fiercest move, again and again. Finish it!</div>`, 2400); vibrate([40, 40, 80]); } break;
+      case 'enrage': if (live) { toast(`<div class="t-k">${e.name ? e.name.toUpperCase() : 'THE BOSS'} IS</div><div class="t-t" style="color:#FF6A4D">ENRAGED</div><div class="t-d">It uses its strongest move over and over now. Finish it quickly.</div>`, 2400); vibrate([40, 40, 80]); } break;
       case 'enrageWarn': if (live) toast('<div class="t-k">15 SECONDS</div><div class="t-t" style="color:#FFC83D">UNTIL IT ENRAGES</div>', 2000); break;
       case 'staggered': if (live) { addCallout('STAGGERED', e.x, 210, 26); sfx.clash && sfx.clash(); } break;
       case 'meltdown': if (live) { addCallout('MELTDOWN!', e.x, 230, 32); fx.flash = 0.35; vibrate([30, 30, 60]); } break;

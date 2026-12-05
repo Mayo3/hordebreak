@@ -566,6 +566,7 @@ body.lowfx *, body.lowfx *::before, body.lowfx *::after { animation-iteration-co
 body.compact-hud #stagePill .lbl { display: none; }
 body.compact-hud .pill.coin { min-width: 0; }
 body.compact-hud #hud { gap: 6px; }
+body.compact-hud #itemStrip { display: none; }   /* phones: no item icons in the top bar (the pause menu lists them) */
 .syn.evo { border: 2px solid var(--evo); box-shadow: 0 0 14px color-mix(in srgb, var(--evo) 40%, transparent); }
 .syn.evo .sn small { color: var(--evo); font-size: 11px; letter-spacing: 1px; display: block; }
 
@@ -606,3 +607,7 @@ body.compact-hud #hud { gap: 6px; }
 #overScreen { justify-content: flex-start; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 #overScreen > :first-child { margin-top: auto; } #overScreen > :last-child { margin-bottom: auto; padding-bottom: 12px; }
 #overScreen > * { flex-shrink: 0; }
+
+/* a tapped door / ENTER shows the press at once while the room is built */
+.door.pressed { transform: translateY(2px) scale(.97); box-shadow: 0 2px 0 #10132F, 0 0 0 3px var(--gold), 0 0 28px rgba(255,200,61,.7); filter: brightness(1.15); }
+#flGo.pressed { transform: translateY(3px) scale(.97); filter: brightness(1.15); }

@@ -345,7 +345,8 @@ export function wardUseful(it, run) {
 // runes are kept here so runs saved before the change still load
 export const ITEM_BY_ID = Object.fromEntries([...ITEMS, ...RUNES, ...ACTIVES].map((it) => [it.id, it]));
 // near-duplicates retired from the pool (data kept so old saves load)
-for (const id of ['thunder', 'quickload', 'boots', 'spring']) { const i = ITEMS.findIndex((it) => it.id === id); if (i >= 0) ITEMS.splice(i, 1); }
+// pad-maze items went with the mazes (Dec 2026: mazes felt out of place)
+for (const id of ['thunder', 'quickload', 'boots', 'spring', 'pipefit', 'pressure', 'plumbing', 'compass']) { const i = ITEMS.findIndex((it) => it.id === id); if (i >= 0) ITEMS.splice(i, 1); }
 
 export function baseStats() {
   return {
@@ -365,7 +366,7 @@ export function baseStats() {
 
 // ---- starting cannons: picked at the start of a run; four are unlocked by playing ----
 export const CANNONS = [
-  { id: 'standard', name: 'Standard Cannon', desc: 'Balanced: no strengths, no weaknesses.', apply: () => {} },
+  { id: 'standard', name: 'Standard Cannon', desc: 'The plain cannon, with nothing traded away.', apply: () => {} },
   { id: 'gatling', name: 'Gatling', desc: 'Fire rate x1.8.', cons: 'Damage -40%, aim wobbles a little', apply: (s) => { s.fireRate *= 1.8; s.siege *= 0.6; s.wobble += 0.04; },
     unlock: (sv) => (sv.best || 0) >= 2, hint: 'Reach floor 2' },
   { id: 'shotgun', name: 'Shotgun', desc: 'Every shot fires 3 balls in a fan.', cons: 'Fire rate -40%, damage -15%', apply: (s) => { s.shots += 2; s.spread *= 2.2; s.fireRate *= 0.6; s.siege *= 0.85; },
@@ -466,7 +467,7 @@ SYNERGIES.push(
   { id: 'evo_blizzard', evo: true, color: '#BFF4FF', name: 'Blizzard', needs: [{ any: ['cryobarrel'] }, { any: ['coldfeet'] }],
     desc: 'EVOLUTION: icy balls chill every block near their hit.', apply: (s) => { s.evoBlizzard = true; } },
   { id: 'evo_overload', evo: true, color: '#B88BFF', name: 'Overload', needs: [{ any: ['overvolt'] }, { any: ['voltage'] }],
-    desc: 'EVOLUTION: charged balls zap 3 blocks on every hit, not just once.', apply: (s) => { s.evoOverload = true; } },
+    desc: 'EVOLUTION: charged balls zap 3 blocks on every hit instead of 1.', apply: (s) => { s.evoOverload = true; } },
   { id: 'evo_goldrush', evo: true, color: '#FFE066', name: 'Gold Rush', needs: [{ any: ['greedy'] }, { any: ['goldpads'] }],
     desc: 'EVOLUTION: coin blocks pay triple, and 1 block in 10 drops a coin.', apply: (s) => { s.evoGoldRush = true; } },
   { id: 'evo_bloodmoon', evo: true, color: '#FF3B5C', name: 'Blood Moon', needs: [{ any: ['pact'] }, { any: ['lastbreath'] }],
@@ -484,12 +485,13 @@ SYNERGIES.push(
 );
 export const EVO_COLOR = Object.fromEntries(SYNERGIES.filter((x) => x.evo).map((x) => [x.id.slice(4), x.color]));
 export const SYN_BY_ID = Object.fromEntries(SYNERGIES.map((x) => [x.id, x]));
+{ const i = SYNERGIES.findIndex((x) => x.id === 'waterworks'); if (i >= 0) SYNERGIES.splice(i, 1); }   // needs the retired maze items
 
 // Bullet combos: own items of two elements and half the soldiers carrying one element carry both.
 // A soldier with two elements gets a mixed effect (Isaac-style tear combos).
 export const COMBOS = [
   { id: 'steam', name: 'Steam Shot', a: 'burn', b: 'frost', color: '#E8F6FF',
-    desc: 'Fire + Frost: dies in a scalding steam cloud that burns AND freezes everything around it.' },
+    desc: 'Fire + Frost: dies in a cloud of scalding steam that both burns and freezes everything around it.' },
   { id: 'plasma', name: 'Plasma Shot', a: 'burn', b: 'charged', color: '#FF5CD6',
     desc: 'Fire + Storm: its lightning sets every block it jumps to on fire and hits +1 harder.' },
   { id: 'cryobolt', name: 'Cryo Bolt', a: 'frost', b: 'charged', color: '#7FD8FF',

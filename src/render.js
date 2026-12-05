@@ -593,6 +593,34 @@ function drawObstacles(ctx, st, now) {
   }
 }
 // soft navy drop shadow under a rounded shape, offset down-right like the blocks'
+// Art rendered in Blender is lit the same way on every floor, so on its own it looks stuck on. gradeArt() lights a
+// copy for the room's theme: a little of the floor's colour over all of it and shade toward its base (where it meets
+// the floor), made once per picture and theme. ao = how dark the base gets, tint = how much floor colour.
+const gradedArt = new WeakMap();
+function gradeArt(img, T, ao = 0.38, tint = 0.16) {
+  if (!img || !T) return img;
+  const key = T.key + ao + tint, hit = gradedArt.get(img);
+  if (hit && hit.key === key) return hit.c;
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+  if (!w || !h) return img;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, w, h);
+  g.globalCompositeOperation = 'source-atop';
+  g.globalAlpha = tint; g.fillStyle = T.tint; g.fillRect(0, 0, w, h); g.globalAlpha = 1;
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, 'rgba(255,250,235,.07)'); gr.addColorStop(0.5, 'rgba(12,10,36,0)'); gr.addColorStop(1, `rgba(12,10,36,${ao})`);
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  gradedArt.set(img, { key, c });
+  return c;
+}
+// a soft shadow on the floor under something that stands on it (bosses, bumpers, pylons...)
+function contactShadow(ctx, x, y, rx, ry, a = 0.4) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx);
+  const g = ctx.createRadialGradient(0, 0, rx * 0.2, 0, 0, rx);
+  g.addColorStop(0, `rgba(14,10,40,${a})`); g.addColorStop(0.6, `rgba(14,10,40,${a * 0.45})`); g.addColorStop(1, 'rgba(14,10,40,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+}
 function dropShadow(ctx, x, y, w, h, r) { ctx.fillStyle = 'rgba(30,25,90,.22)'; roundRect(ctx, x + 3, y + 7, w, h, r); ctx.fill(); }
 // a small pulsing warning sign above deadly ground
 function warnStripe(ctx, o, now) {
@@ -607,6 +635,19 @@ function warnStripe(ctx, o, now) {
 // point sits in it (fraction of width, height), and the size the render was made for (it is stretched to the trap).
 const TRAP_ART = { spikes: [110, 70, 0.5, 0.6, 84], tar: [124, 72, 0.5, 0.5, 110, 56], lava: [108, 70, 0.5, 0.5, 92, 52], bumper: [56, 60, 0.5, 0.52, 20],
   pylon: [60, 84, 0.5, 0.62], saw: [56, 56, 0.5, 0.5, 19], spinner: [140, 28, 0.5, 0.5, 130], barrier: [136, 40, 0.5, 0.5, 120] };
+// a shallow pit in the floor for a trap to sit in: darker inside, shaded under its top edge, lit along its bottom lip
+function floorSocket(ctx, x, y, w, h, round) {
+  const x0 = x - w / 2 - 5, y0 = y - h / 2 - 4, ww = w + 10, hh = h + 8, r = Math.min(hh / 2, 6 + round * 20);
+  ctx.save();
+  ctx.fillStyle = 'rgba(12,10,36,.3)'; roundRect(ctx, x0, y0, ww, hh, r); ctx.fill();
+  ctx.clip();
+  const g = ctx.createLinearGradient(0, y0, 0, y0 + hh * 0.55);
+  g.addColorStop(0, 'rgba(8,6,26,.45)'); g.addColorStop(1, 'rgba(8,6,26,0)');
+  ctx.fillStyle = g; ctx.fillRect(x0, y0, ww, hh);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x0 + r, y0 + hh + 0.5); ctx.lineTo(x0 + ww - r, y0 + hh + 0.5); ctx.stroke();
+}
 function drawTrapArt(ctx, st, now, o) {
   const kind = o.kind === 'wall' && o.style === 'barrier' ? 'barrier' : o.kind, A = TRAP_ART[kind], img = A && art('trap/' + kind);
   if (!img) return false;
@@ -616,8 +657,15 @@ function drawTrapArt(ctx, st, now, o) {
   if (kind === 'bumper') sx = sy = (o.r / base) * (1 + (o.flash || 0) * 0.18);
   if (kind === 'saw') { sx = sy = o.r / base; rot = o.spin || 0; }
   if (kind === 'spinner') { sx = o.len / base; rot = o.ang; }
+  // set into the arena: floor traps sit in a socket cut into the tiles, standing ones cast a shadow on the floor
+  if (kind === 'spikes' || kind === 'tar' || kind === 'lava') floorSocket(ctx, o.x, o.y, o.w, o.h || 26, kind === 'tar' ? 0.5 : 0.3);
+  else if (kind === 'bumper') contactShadow(ctx, o.x + 3, o.y + o.r * 0.55, o.r * 1.15, o.r * 0.5, 0.38);
+  else if (kind === 'pylon') contactShadow(ctx, o.x + 3, o.y + 12, 26, 11, 0.42);
+  else if (kind === 'saw') contactShadow(ctx, o.x + 4, o.y + o.r * 0.6, o.r * 1.05, o.r * 0.45, 0.3);
+  else if (kind === 'spinner') contactShadow(ctx, o.x + 3, o.y + 8, o.len * 0.5, 14, 0.3);
+  const T = THEMES[st.def.theme % THEMES.length];
   ctx.save(); ctx.translate(o.x, o.y); if (rot) ctx.rotate(rot); ctx.scale(sx, sy);
-  ctx.drawImage(img, -w * fx, -h * fy, w, h);
+  ctx.drawImage(gradeArt(img, T, kind === 'lava' ? 0.15 : 0.32, kind === 'lava' ? 0.06 : 0.16), -w * fx, -h * fy, w, h);
   ctx.restore();
   // what stays animated on top of the picture
   if (kind === 'lava') for (let k = 0; k < 3; k++) {
@@ -2053,6 +2101,15 @@ function drawCeiling(ctx, st, now) {
   // block rooms have no fort: a bouncy ceiling along the top
   const T = THEMES[st.def.theme % THEMES.length], top = topY(st);
   ctx.drawImage(ceilingArt(T), LANE_L, top - 60, LANE_R - LANE_L, 64);
+  if (!st.noFort) {
+    // a boss room: this strip is the foot of the wall behind the boss, in its shadow; the floor darkens toward it
+    const g = ctx.createLinearGradient(0, top - 60, 0, top + 4);
+    g.addColorStop(0, 'rgba(14,16,48,.6)'); g.addColorStop(1, 'rgba(14,16,48,.32)');
+    ctx.fillStyle = g; ctx.fillRect(LANE_L, top - 60, LANE_R - LANE_L, 64);
+    const fl = ctx.createLinearGradient(0, top + 4, 0, top + 70);
+    fl.addColorStop(0, 'rgba(14,16,48,.38)'); fl.addColorStop(1, 'rgba(14,16,48,0)');
+    ctx.fillStyle = fl; ctx.fillRect(LANE_L, top + 4, LANE_R - LANE_L, 66);
+  }
   if (now && art('ceiling/' + T.key)) arenaLights(ctx, T.key, artLights('ceiling/' + T.key), now);
   const p = st.topPad;
   if (p) {
@@ -2257,7 +2314,8 @@ function drawMachineAt(ctx, st, now, cx, ghost) {
   const scale = D.scale || BOSS_DRAW, w = BOSS_BOX[0] * scale, h = BOSS_BOX[1] * scale;
   const shake = M.trans > 0 ? Math.sin(now * 70) * 3 * Math.min(1, M.trans) : 0;
   const x = cx - w / 2 + shake, y = FORT_Y + 10 - BOSS_ORIGIN * h + Math.sin(now * 1.6) * 1.5;
-  const hull = bossLayer(boss, 'hull', st.phase), cover = bossLayer(boss, 'cover', st.phase), core = bossLayer(boss, 'core', st.phase);
+  const T = THEMES[st.def.theme % THEMES.length];
+  const hull = bossLayer(boss, 'hull', st.phase), cover = gradeArt(bossLayer(boss, 'cover', st.phase), T, 0.3, 0.14), core = bossLayer(boss, 'core', st.phase);
   if (ghost) { ctx.save(); ctx.globalAlpha = 0.32 + 0.12 * Math.sin(now * 9 + cx); }
   // the core glows brighter while it is open (a charging core builds up its glow)
   if (core) {
@@ -2301,7 +2359,7 @@ function drawMachineAt(ctx, st, now, cx, ghost) {
   if (!D.coverFront) drawCover();
   // the hull with its outline, cracks as it weakens, a white flash when hit
   const ratio = Math.max(0, f.hp / f.maxHp), crack = ratio < 0.25 ? 3 : ratio < 0.5 ? 2 : ratio < 0.8 ? 1 : 0;
-  ctx.drawImage(outlinedHull(hull), x, y, w, h);
+  ctx.drawImage(gradeArt(outlinedHull(hull), T, 0.42, 0.16), x, y, w, h);
   if (crack) ctx.drawImage(hullCracks(hull, crack, boss.length * 7919 + 13), x, y, w, h);
   if (!ghost && (f.flash > 0.05 || M.trans > 0)) {
     ctx.globalAlpha = Math.max(f.flash * 0.35, M.trans > 0 ? 0.25 + 0.25 * Math.sin(now * 30) : 0);
@@ -2353,6 +2411,10 @@ function drawMachine(ctx, st, now) {
     g.addColorStop(0, `rgba(255,40,40,${(0.28 + 0.12 * Math.sin(now * 4)).toFixed(2)})`); g.addColorStop(1, 'rgba(255,40,40,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, FORT_Y - 60, f.w * 0.75, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   }
+  // it stands on the floor: a soft shadow where it meets it (decoys too, fainter)
+  const sw = BOSS_BOX[0] * ((M.def.art && M.def.art.scale) || BOSS_DRAW) * 0.42;
+  for (const dx of M.decoys) contactShadow(ctx, dx, FORT_Y + 14, sw, 18, 0.2);
+  contactShadow(ctx, f.x, FORT_Y + 14, sw, 20, 0.5);
   for (const dx of M.decoys) withBossAnim(ctx, st, now, dx, () => drawMachineAt(ctx, st, now, dx, true));
   withBossAnim(ctx, st, now, f.x, () => drawMachineAt(ctx, st, now, f.x, false));
   // a charging core shows how full it is

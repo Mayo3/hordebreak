@@ -415,7 +415,7 @@ export const BLOCKS = {
   splitter: { name: 'Splitter', floor: 4, hpMul: 1.2, w: 1.3, tip: 'Breaks into two small blocks.' },
   heart:    { name: 'Heart', floor: 5, hpMul: 2, w: 0, tip: 'While it lives, every block slowly heals.' },
   absorber: { name: 'Absorber', floor: 5, hpMul: 1.2, w: 1.2, tip: 'Swallows balls until it is cracked (half damage).' },
-  turret:   { name: 'Turret', floor: 1, hpMul: 1.3, w: 0.5, tip: 'Shoots at your cannon: hit the shots with a ball to pop them, or break the turret.' },
+  turret:   { name: 'Turret', floor: 0, hpMul: 1.3, w: 0.9, tip: 'Shoots at your cannon: hit the shots with a ball to pop them, or break the turret.' },
   // parts of a boss machine (see BOSSES[..].machine): never in normal rooms
   gk_plate: { name: 'Plank Plate', floor: 99, hpMul: 1, w: 0, tip: '' },
   gk_launcher: { name: 'Launcher', floor: 99, hpMul: 1, w: 0, tip: '' },
@@ -517,7 +517,8 @@ export function healLife(run, frac = 0.2) { run.coreHp = Math.min(run.coreMax, r
 
 function pickBlockKind(st, L) {
   const f = st.def.floor, sig = (SIGNATURE[f] || SIGNATURE[0]).kinds;
-  const kinds = Object.entries(BLOCKS).filter(([k, b]) => (b.floor <= f || sig.includes(k)) && (b.w > 0));
+  const early = f === 0 && st.def.room < 2;   // the first two rooms: nothing that shoots back yet
+  const kinds = Object.entries(BLOCKS).filter(([k, b]) => (b.floor <= f || sig.includes(k)) && (b.w > 0) && !(early && k === 'turret'));
   const wOf = (k, b) => b.w * (b.floor === f && f > 0 ? 1.6 : 1) * (k === 'stone' ? Math.max(0.3, 1 - 0.14 * f) : 1) * (sig.includes(k) ? 3.5 : 1);
   let tot = 0; for (const [k, b] of kinds) tot += wOf(k, b);
   let roll = L() * tot;
@@ -607,9 +608,13 @@ function makeBlockField(st) {
   // time the field creeps down one (before any random rows). See spawnRow.
   const rMax = Math.max(0, ...cells.map(([, r]) => r)), first = Math.max(0, rMax - START_ROWS + 1);
   const queued = new Map();
+  // every room past the first two holds a few turrets, so there is always something shooting back
+  let turrets = tutorial || (def.floor === 0 && def.room < 2) ? 0 : Math.min(3, 1 + Math.floor(def.floor / 2)) + (def.type === 'elite' ? 1 : 0);
+  let placeable = cells.filter(([, r]) => r >= first).length;
   for (const [c, r] of cells) {
     let kind = pickBlockKind(st, L);
     if (heart) { kind = 'heart'; heart = false; }
+    if (r >= first) { if (turrets > 0 && kind !== 'heart' && kind !== 'turret' && L() < turrets / placeable) kind = 'turret'; if (kind === 'turret') turrets--; placeable--; }
     const depth = rMax - r, hp = base * BLOCKS[kind].hpMul * (0.85 + L() * 0.3) * Math.min(1.6, 1 + 0.12 * depth), jx = (L() - 0.5) * 4, jy = (L() - 0.5) * 4;
     if (r < first) { if (!queued.has(r)) queued.set(r, []); queued.get(r).push({ c, kind, hp, jx, extra: maybeStack(st, L, base) }); continue; }
     const x = BX0 + c * BCELL, y = by0(st) + (r - first) * ROW_H;
@@ -1378,9 +1383,9 @@ function makeObstacles(st) {
       const low = R() < 0.5 ? 'bars' : 'open';
       for (const o of layoutObstacles(st, low, 680)) if (out.every((q) => Math.hypot(q.x - o.x, q.y - o.y) > 90)) out.push(o);
     }
-    // pad mazes: from the second room on, about every other room (every room with Extra Rings)
+    // pad mazes: retired (they felt out of place); the code stays for old saves and the maze items' data
     const s = st.run.stats;
-    if ((def.floor > 0 || def.room >= 1) && (s.extraMaze || R() < 0.38 + 0.05 * def.floor) && (!st.walls || st.walls.maze)) {
+    if (false && (def.floor > 0 || def.room >= 1) && (s.extraMaze || R() < 0.38 + 0.05 * def.floor) && (!st.walls || st.walls.maze)) {
       const pads = def.floor >= 2 || R() < 0.35 ? 3 : 2;
       const rings = Math.min(pads + 1, 2 + (def.floor >= 2 ? 1 : 0) + s.mazeRings);
       const m = makePadMaze(st, pads, rings, R() < 0.5);
@@ -1752,10 +1757,10 @@ export function previewDoor(run, door) {
 
 // ---------------- puzzle rooms: no enemies, limited shots, break the targets ----------------
 export const PUZZLES = {
-  crystals: { name: 'Crystal Cave', tip: 'Break every crystal. Only 3 shots to spare' },
-  gallery: { name: 'Shooting Gallery', tip: 'The crystals move. Only 3 shots to spare' },
+  crystals: { name: 'Crystal Cave', tip: 'Break every crystal. You have 5 shots to spare' },
+  gallery: { name: 'Shooting Gallery', tip: 'The crystals move. You have 5 shots to spare' },
   sequence: { name: 'Rune Lock', tip: 'Hit the switches in order. A wrong hit resets them' },
-  perfect: { name: 'Perfect Shot', tip: 'One shot per crystal. Every shot must count' },
+  perfect: { name: 'Perfect Shot', tip: 'One shot per crystal, with none to spare' },
 };
 function makePuzzleStage(st) {
   const L = st.L = makeRng(hashStr(`${st.run.seed}:${st.run.floor}:${st.run.room}:puzzle`));
@@ -3003,7 +3008,7 @@ export const INTENTS = {
   conductors: { label: 'CONDUCTORS', desc: 'Charged blocks appear: break them while its eye is open', color: '#A88BFF' },
   grab:       { label: 'SHADOW HANDS', desc: 'Hands rise and grab balls that pass', color: '#9A7CFF' },
   darkness:   { label: 'DARKNESS', desc: 'The lights go out', color: '#5A4A9A' },
-  boulder:    { label: 'BOULDER', desc: 'Hits it enough and it flies back at Ograth', color: '#B8A890' },
+  boulder:    { label: 'BOULDER', desc: 'Hit one enough and it flies back at Ograth', color: '#B8A890' },
   fistslam:   { label: 'FIST SLAM', desc: 'Pounds one column: its blocks drop 2 rows', color: '#FF5A6A' },
   stomp:      { label: 'STOMP', desc: 'Every block is shaken sideways', color: '#C9A070' },
   shell:      { label: 'BIG SHELL', desc: 'A heavy shell at your cannon: shoot it down', color: '#FFC83D' },
@@ -3095,6 +3100,21 @@ function doIntent(st, k) {
 const boltHp = (st, k = 1) => Math.max(1, blockBaseHp(st.def) * 0.05 * k);
 const boltDmg = (st, k = 1) => Math.max(1, Math.round(blockBaseHp(st.def) * 0.325 * k));
 const aimAtCannon = (x, y) => Math.atan2(CANNON_X - x, PIVOT_Y - y);
+// Block rooms: now and then the ceiling sheds shards that fall at the cannon (a flash marks where first).
+// Pop them with a ball or take the hit. None in the first two rooms; more often and more of them deeper down.
+function caveIn(st, dt) {
+  const def = st.def, R = st.R;
+  if (def.floor === 0 && def.room < 2) return;
+  st.caveT = (st.caveT === undefined ? 5 + R() * 4 : st.caveT) - dt;
+  if (st.caveT > 0 || st.t < 2) return;
+  st.caveT = Math.max(5, 11 - 0.9 * def.floor) + R() * 3;
+  const n = 1 + (def.floor >= 2 ? 1 : 0) + (def.floor >= 4 ? 1 : 0) + (def.type === 'elite' ? 1 : 0);
+  for (let i = 0; i < n; i++) {
+    const x = clamp(laneL(st, CEIL_Y + 12) + 40 + R() * (laneR(st, CEIL_Y + 12) - laneL(st, CEIL_Y + 12) - 80), LANE_L + 30, LANE_R - 30);
+    fireBolt(st, x, CEIL_Y + 12, aimAtCannon(x, CEIL_Y + 12), 125 + 12 * def.floor, { delay: 0.9 + i * 0.35, kind: 'icicle', r: 9, hpK: 0.5, dmgK: 0.4 });
+  }
+  ev(st, { t: 'caveIn' });
+}
 function fireBolt(st, x, y, ang, sp, o = {}) {
   const hp = boltHp(st, o.hpK || 1);
   st.bolts.push({ x, y, vx: Math.sin(ang) * sp, vy: Math.cos(ang) * sp, r: o.r || 9, hp, maxHp: hp, dmg: boltDmg(st, o.dmgK || 1), kind: o.kind || 'spear', born: st.t, delay: o.delay || 0 });
@@ -3808,6 +3828,7 @@ export function step(st, dt, input) {
   }
   if (!st.puzzle && st.timeLimit) {
     updateBlocks(st, dt);
+    if (st.noFort && !st.result) caveIn(st, dt);
     const frozen = st.t < (st.transformUntil || 0) || st.t < (st.timeFreezeUntil || 0) || st.t < 1;
     if (!frozen && !st.turnMode && !st.creep) st.timeLeft -= dt;
     st.maxBalls = Math.max(st.maxBalls, st.players.length);
