@@ -1356,7 +1356,7 @@ function topUpTraps(st) {
     const roll = R();
     const o = def.floor === 0 ? { kind: 'crate', style: 'hedge', x, y, w: 74, h: 34, hp: 5 }
       : roll < 0.45 ? Object.assign(hazardAt(st, FLOOR_HAZARD[def.floor], x, y), { trap: true })
-      : { kind: roll < 0.75 ? 'spikes' : 'tar', x, y, w: roll < 0.75 ? 76 : 90, h: roll < 0.75 ? 26 : 48 };
+      : { kind: roll < 0.75 ? 'spikes' : 'tar', x, y, w: roll < 0.75 ? 76 : 90, h: roll < 0.75 ? 26 : 48, trap: true };   // trap: kept by the block-field filter
     const hw = (o.w || 2 * o.r) / 2, hh = (o.h || 2 * o.r) / 2;
     if (o.range && (x < 200 || x > 340)) continue;   // a sliding piston needs room to slide
     if (st.mazePath && y > 600) continue;
